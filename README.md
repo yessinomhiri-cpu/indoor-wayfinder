@@ -11,9 +11,9 @@
 | **Brief** | Cahier des charges v1.0 — 24 October 2026 (scope extended by the supervisor: whole SUP'COM building, floors, compass, GPS, WebGPU, immersive 3D walk, project layout, generic buildings, door states) |
 | **Repository** | [github.com/yessinomhiri-cpu/indoor-wayfinder](https://github.com/yessinomhiri-cpu/indoor-wayfinder) |
 | **Docs** | [Technical](docs/technical.md) · [User manual](docs/user-manual.md) · [Demo phone setup](docs/demo-phone-setup.md) · [Design notebook](docs/design-notebook.md) · [Changelog](CHANGELOG.md) · [Attribution](ATTRIBUTION.md) |
-| **Live demo** | [indoor-wayfinder-lyart.vercel.app](https://indoor-wayfinder-lyart.vercel.app) — v3.9.0 until v4.1.0 is deployed |
-| **App version** | `v4.1.0` |
-| **Last updated** | 2026-11-28 |
+| **Live demo** | [indoor-wayfinder-lyart.vercel.app](https://indoor-wayfinder-lyart.vercel.app) — v3.9.0 until v4.2.0 is deployed |
+| **App version** | `v4.2.0` |
+| **Last updated** | 2026-12-02 |
 
 ---
 
@@ -32,7 +32,7 @@
 4. **Route.** Dijkstra on a 25 cm walkable grid covering the four floors; stairs and lifts connect them, and the *Sans escaliers* strategy uses lifts only. Routes go in and out of rooms by their doors. French steps with compass directions.
 5. **Doors, lifts and stairs have a state.** **État du bâtiment** (menu): each outside entrance — the main entrance included — is open, closed or follows the opening hours (with a simulated time of day); lifts and stairs can be out of service; rooms can be closed. Routes change at once (another entrance, the lift instead of the stairs, « aucun accès » at night) and the glass doors slide open or shut in 3D with a green / red light.
 6. **3D map (WebGPU).** **Campus** shows a daylight exterior model of SUP'COM built from the real floor outlines (white towers, glazing, crown, arch, sign, flags, palms, sun shadows). **3D** is a cut-away of the chosen floor: furnished rooms, walls cut at 2.2 m, stairs, glass lifts, amphitheatres with tiers and seats. **Plan** is the top view, north up. Camera: drag to turn, right-drag / Maj-drag to pan, wheel or pinch to zoom toward the pointer, double-click to zoom in, two-finger twist, keyboard (arrows / ZQSD pan, A / E turn, + / − zoom), rail buttons (+, −, recentre).
-7. **Visite 3D: walk the building in first person.** The same scene seen from inside: full-height walls, suspended ceilings with LED panels, tiled floors, doors with frames and the room's name plate, classrooms with rows of tables and chairs facing a whiteboard and the teacher's desk, labs with computer benches, offices, meeting rooms, library shelves. **You** move: collisions with walls, closed doors and furniture, smooth sliding along walls, a gentle pull back to the route near tight door frames and wall ends. Stairs and lifts ask for the floor and climb you up with a short fade, the route is recalculated if you wander off, and on arrival the view turns toward the room.
+7. **Visite 3D: walk the building in first person.** The same scene seen from inside: full-height walls, suspended ceilings with LED panels, tiled floors, doors with frames and the room's name plate, classrooms with rows of tables and chairs facing a whiteboard and the teacher's desk, labs with computer benches, offices, meeting rooms, library shelves. Every room has its **door, closed, with its code on it**; doors open as you come and close behind you. **You** move: collisions with walls, closed doors and furniture (the camera never enters a wall), smooth sliding along walls, a pull back to the route near door frames and wall ends, and a short way round any obstacle you push against. Stairs and lifts ask for the floor and climb you up with a short fade, the route is recalculated if you wander off, and the walk ends **at the destination's door**: going through it shows « Vous êtes arrivé ».
 8. **AR and camera guidance.**
    - **AR mode (WebXR on WebGPU)** — the QR scan fixes the start, ARCore tracks every step, and the walked path is map-matched to the real walls. Chevrons on the floor, wall occluders, floor changes on the stairs.
    - **Camera mode (any Android phone)** — the camera image fills the screen and the 3D arrow is drawn on top; the compass turns it and the step counter moves you along the route.
@@ -66,7 +66,7 @@ All 3D is rendered by Three.js **r187** `WebGPURenderer` on the **WebGPU** backe
 ## Run it
 
 ```bash
-npm test                                  # 84 tests (Node, no browser needed)
+npm test                                  # 88 tests (Node, no browser needed)
 npm run serve                             # http://localhost:8000 serves src/ (HTTPS needed on the phone)
 npm run import-plans                      # re-import the SUP'COM plans + OpenStreetMap into src/assets/buildings/supcom/map.json
 npm run precache                          # refresh the Service Worker's file list after adding a file
@@ -145,7 +145,8 @@ Each QR code encodes a place id: `ENTREE_PRINCIPALE`, `ACCUEIL`, `AMPHI_KHAWAREZ
 
 ## Verified
 
-- **Node tests: 84/84** (`npm test`): routing over the four floors, access states (main entrance closed → another entrance; night → no way in unless a door is forced open; lifts / stairs out of service; closed rooms; saved state), route path sampling, AR guidance walks, camera-mode steps, voice, diagnostic verdicts, exterior data, QR decoding.
+- **Node tests: 88/88** (`npm test`): walkability (routes never inside a wall, 20 cm clearance on shortcuts, hairpin-safe progress, rooms entered by their doorways), routing over the four floors, access states (main entrance closed → another entrance; night → no way in unless a door is forced open; lifts / stairs out of service; closed rooms; saved state), route path sampling, AR guidance walks, camera-mode steps, voice, diagnostic verdicts, exterior data, QR decoding.
+- **Visite 3D, simulated player on 30 routes over all floors:** 29/29 destinations reached following the chevrons (lift-only routes too); arrival pop-up at the door; two independent QA agents' reports addressed.
 - **Visite 3D (Chrome, WebGPU), walked with the keyboard:** Entrée principale → Amphi IBN KHALDOUN (arrival in the amphitheatre) and Accueil → B2-05 (ground floor → floor 1 → floor 2 by the stairs, arrival in the classroom); classrooms, labs, offices and corridors checked in first person; phone layout at 375 × 812.
 - **Campus view and cut-away (Chrome, WebGPU):** exterior with sun shadows, furnished cut-away floors, route through doors.
 - **Simulated ARCore device** whose `XRGPUBinding` returns real GPU textures: AR session, frames, anchors, refused session.

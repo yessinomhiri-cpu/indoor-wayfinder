@@ -26,7 +26,7 @@ const KEYS = {
   left: ['KeyA', 'KeyQ', 'ArrowLeft'],           // Q on AZERTY is KeyA
   right: ['KeyD', 'ArrowRight'],
   run: ['ShiftLeft', 'ShiftRight'],
-  use: ['KeyE', 'Enter', 'NumpadEnter']
+  use: ['KeyE']
 };
 const MOUSE_SENSITIVITY = 0.0022;
 const DRAG_SENSITIVITY = 0.005;

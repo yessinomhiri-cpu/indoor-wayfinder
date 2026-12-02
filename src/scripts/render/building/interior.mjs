@@ -5,7 +5,7 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-26
- * Modified     : 2026-11-28
+ * Modified     : 2026-12-02
  * Version      : 4.1.0 (furniture, doors and name plates, tiled floors, LED ceilings for the walk; exact room regions from the plans)
  * Description  : Daylight interior of each SUP'COM floor for the cut-away
  *                3D view, generated from assets/campus/supcom.json:
@@ -132,6 +132,12 @@ export class BuildingInterior {
     return this.footprints.get(level) || null;
   }
 
+  /** @returns {import('./doorways.mjs').DoorSet|null} Doors of a floor (built floors only). */
+  doorsOf(level) {
+    const group = this.levels.get(level);
+    return (group && group.userData.doors) || null;
+  }
+
   /**
    * Keeps a route clear on a floor: furniture standing on `cells` is hidden.
    * @param {number} level
@@ -205,6 +211,7 @@ export class BuildingInterior {
     const doorways = buildDoorways(buildingMap, level);
     group.add(doorways.group);
     group.userData.plates = doorways.plates;
+    group.userData.doors = doorways.doors;
 
     group.traverse((child) => {
       if (child.isMesh && child.material !== this.materials.glass && child.material !== this.materials.ceiling) {
@@ -222,21 +229,26 @@ export class BuildingInterior {
    */
   #buildCeiling(level, base) {
     const { width, height, res, minX, minY } = this.buildingMap;
-    const cells = this.buildingMap.cells[this.buildingMap.levels.indexOf(level)];
+    const floorIndex = this.buildingMap.levels.indexOf(level);
+    const cells = this.buildingMap.cells[floorIndex];
+    const above = this.buildingMap.cells[floorIndex + 1] || null;
     const indoor = (v) => v > 0 && v <= 4;
+    // Roofed: indoor cells, and outdoor cells with the floor above over them
+    // (covered galleries and porches between the blocks)
+    const roofed = (i) => indoor(cells[i]) || (cells[i] > 4 && above !== null && above[i] > 0);
     const covered = new Uint8Array(width * height);
     const GROW = 3;
     for (let cy = 0; cy < height; cy++) {
       for (let cx = 0; cx < width; cx++) {
         const i = cy * width + cx;
-        if (indoor(cells[i])) { covered[i] = 1; continue; }
-        if (cells[i] !== 0) continue; // outdoor: open sky
+        if (roofed(i)) { covered[i] = 1; continue; }
+        if (cells[i] !== 0) continue; // open outdoor: sky
         search: for (let dy = -GROW; dy <= GROW; dy++) {
           const y = cy + dy;
           if (y < 0 || y >= height) continue;
           for (let dx = -GROW; dx <= GROW; dx++) {
             const x = cx + dx;
-            if (x >= 0 && x < width && indoor(cells[y * width + x])) { covered[i] = 1; break search; }
+            if (x >= 0 && x < width && roofed(y * width + x)) { covered[i] = 1; break search; }
           }
         }
       }

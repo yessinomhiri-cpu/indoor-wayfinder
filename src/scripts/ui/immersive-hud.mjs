@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-11-28
- * Version      : 4.1.0 (the user walks; mini-map, waypoint, stairs prompt)
+ * Modified     : 2026-12-02
+ * Version      : 4.2.0 (arrival pop-up, stairs fade; mini-map, waypoint, stairs prompt)
  * Description  : Screen of the first-person walk ("Visite 3D"): the next
  *                instruction and the distance left, a waypoint arrow toward
  *                the route, a mini-map of the floor that turns with the
@@ -57,6 +57,7 @@ export class ImmersiveHud {
     this.fade.className = 'walk-fade';
     this.fade.setAttribute('aria-hidden', 'true');
     this.hud.append(this.fade);
+    this.#buildArrival();
 
     $('btn-walk-close').addEventListener('click', () => this.close());
     document.addEventListener('keydown', (event) => {
@@ -74,6 +75,9 @@ export class ImmersiveHud {
   open(route, router, destinationId) {
     document.body.classList.add('is-immersive');
     this.hud.hidden = false;
+    this.arrival.hidden = true;
+    this.arrivalShown = false;
+    this.startedAt = performance.now();
     this.help.classList.remove('is-faded');
     this.movedOnce = false;
     const started = this.view.start(route, {
@@ -111,11 +115,11 @@ export class ImmersiveHud {
     // Instruction
     const card = formatInstruction(state.instruction, { arrived: state.arrived, offRoute: state.offRoute });
     this.instruction.textContent = state.arrived
-      ? `Arrivé : ${this.view.destination ? this.view.destination.name : 'destination'}`
+      ? `${this.view.unlinked ? 'Fin de l’itinéraire' : 'Arrivé'} : ${this.view.destination ? this.view.destination.name : 'destination'}`
       : [card.distance, card.text].filter(Boolean).join(' · ');
     this.icon.setAttribute('d', TURN_ICONS[state.arrived ? 'arrive' : card.icon] || TURN_ICONS.straight);
     this.sub.textContent = state.arrived
-      ? 'Vous êtes dans la salle. Échap / ✕ pour revenir au plan.'
+      ? (this.view.unlinked ? 'Accès non relié sur le plan. Échap / ✕ pour revenir au plan.' : 'Vous êtes dans la salle. Échap / ✕ pour revenir au plan.')
       : [formatRemaining(state.remaining, WALK_SPEED), this.buildingMap.levelName(state.level), state.offRoute ? 'hors itinéraire' : null].filter(Boolean).join(' · ');
     this.bar.style.width = `${Math.round(Math.min(1, state.progress) * 100)}%`;
 
@@ -124,7 +128,11 @@ export class ImmersiveHud {
     this.waypoint.style.transform = `rotate(${state.waypoint}deg)`;
     this.waypoint.classList.toggle('is-off', Boolean(state.offRoute));
 
+    // Arrival pop-up (once), the notice is then not needed
+    if (state.arrived && !this.arrivalShown) this.#showArrival(state);
+
     // Messages
+    if (this.arrivalShown) state.notice = null;
     this.notice.hidden = !state.notice;
     if (state.notice) this.notice.textContent = state.notice;
 
@@ -158,6 +166,49 @@ export class ImmersiveHud {
       button.addEventListener('click', () => this.view.useConnector(level));
       return button;
     }));
+  }
+
+  // ------------------------------------------------------------ arrival
+
+  #buildArrival() {
+    const box = document.createElement('section');
+    box.className = 'walk-arrival';
+    box.hidden = true;
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-labelledby', 'walk-arrival-title');
+    box.innerHTML = `
+      <div class="walk-arrival-badge" aria-hidden="true">✓</div>
+      <h2 id="walk-arrival-title" class="walk-arrival-title">Vous êtes arrivé</h2>
+      <p class="walk-arrival-name"></p>
+      <p class="walk-arrival-sub"></p>
+      <div class="walk-arrival-actions">
+        <button type="button" class="btn-action-secondary walk-arrival-stay">Visiter la salle</button>
+        <button type="button" class="btn-action-primary walk-arrival-close">Revenir au plan</button>
+      </div>`;
+    this.hud.append(box);
+    this.arrival = box;
+    box.querySelector('.walk-arrival-close').addEventListener('click', () => this.close());
+    box.querySelector('.walk-arrival-stay').addEventListener('click', () => { box.hidden = true; });
+  }
+
+  #showArrival(state) {
+    this.arrivalShown = true;
+    const goal = this.view.destination;
+    const seconds = Math.round(this.view.clock || 0);
+    const time = seconds >= 60 ? `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')} s` : `${seconds} s`;
+    const unlinked = this.view.unlinked;
+    this.arrival.classList.toggle('is-unlinked', Boolean(unlinked));
+    this.arrival.querySelector('.walk-arrival-badge').textContent = unlinked ? '!' : '✓';
+    this.arrival.querySelector('.walk-arrival-title').textContent = unlinked ? 'Fin de l’itinéraire' : 'Vous êtes arrivé';
+    this.arrival.querySelector('.walk-arrival-name').textContent = goal ? goal.name : 'Destination';
+    this.arrival.querySelector('.walk-arrival-sub').textContent = unlinked || [
+      goal ? this.buildingMap.levelName(goal.level) : null,
+      `${Math.round(this.view.walked || 0)} m parcourus en ${time}`
+    ].filter(Boolean).join(' · ');
+    this.arrival.hidden = false;
+    if (document.pointerLockElement) document.exitPointerLock(); // free the mouse for the buttons
+    if ('vibrate' in navigator) { try { navigator.vibrate([120, 60, 120]); } catch { /* not supported */ } }
+    this.arrival.querySelector('.walk-arrival-close').focus({ preventScroll: true });
   }
 
   // ------------------------------------------------------------ minimap

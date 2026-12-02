@@ -3,8 +3,8 @@
 **Projet :** Indoor Wayfinder — Navigation intérieure en réalité augmentée
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
-**Version :** 2.4 — Évaluation SUP'COM (2026/2027)
-**Dernière mise à jour :** 28 novembre 2026
+**Version :** 2.5 — Évaluation SUP'COM (2026/2027)
+**Dernière mise à jour :** 2 décembre 2026
 
 ---
 
@@ -40,7 +40,7 @@ Tout asset tri-dimensionnel ou visuel importé doit être consigné ci-dessous.
     *   **Source originale :** Aucun modèle, image ou texture importé — tables, chaises, bureaux, tableaux blancs, paillasses informatiques, étagères, plantes… construits par code à partir de pavés (`Soup.box`) avec couleurs par sommet ; sols carrelés, murs avec plinthe, faux plafonds à dalles et panneaux LED, plaques de nom dessinés sur canvas 2D par le code ; les plans SUP'COM ne contenant **aucun mobilier**, la disposition (rangées face au tableau, bureau face à la porte…) et le type de chaque salle (d'après son nom ou sa surface) sont une **disposition plausible inventée par l'équipe**, pas un relevé
     *   **Auteur / Créateur :** Équipe Indoor Wayfinder
     *   **Licence :** Code du projet (projet académique SUP'COM)
-    *   **Modifications apportées par l'équipe :** Portes placées sur les symboles de porte des plans (`floors[].doorways`, exportés par `src/scripts/tools/import-plans.mjs` : axe, largeur et salles de part et d'autre) ; nom de la salle sur la plaque côté couloir ; générique pour tout bâtiment importé
+    *   **Modifications apportées par l'équipe :** Portes placées sur les symboles de porte des plans (`floors[].doorways`, exportés par `src/scripts/tools/import-plans.mjs` : axe, largeur et salles de part et d'autre), fermées par défaut et ouvertes à l'approche pendant la visite ; code de la salle sur la porte (deux faces) et nom sur la plaque côté couloir ; générique pour tout bâtiment importé
 
 *   **Asset :** Visite 3D à la première personne (`src/scripts/render/immersive/immersive-view.mjs`, `player-controls.mjs`, `route-ribbon.mjs`, `src/scripts/ui/immersive-hud.mjs`)
     *   **Source originale :** Aucun asset importé — chevrons lumineux au sol, colonnes de lumière aux escaliers, balise de destination, mini-carte (canvas 2D) et flèche de direction générés par code
@@ -254,17 +254,21 @@ L'utilisation d'IA est un outil de complétion. Elle doit être documentée et m
     *   **Prompt ou usage principal :** Claude (Anthropic) : suppression du personnage guide et du déplacement automatique ; contrôles première personne (clavier ZQSD/WASD, verrouillage du pointeur, joystick tactile), collisions avec glissement le long des murs et aide douce vers l'itinéraire, escaliers/ascenseurs avec choix de l'étage, recalcul hors itinéraire, mini-carte ; types de salles, mobilier par type, portes et plaques de nom, plafonds à dalles LED, éclairage intérieur ; mobilier masqué sur l'itinéraire pour qu'il reste toujours praticable
     *   **Axe de vérification appliqué par l'étudiant :** Marches complètes au clavier dans Chrome WebGPU, en coupant les virages comme un utilisateur : Entrée principale → Amphi IBN KHALDOUN (arrivée) et Accueil → B2-05 (RDC → étage 1 → étage 2 par les escaliers, arrivée) ; coins de murs, passages en diagonale et mobilier qui bloquaient corrigés ; vues des salles de classe, labos, couloirs et plaques ; affichage téléphone 375 × 812 ; relecture par un agent réviseur indépendant (Claude, expérience utilisateur : murs collants, escalier téléporté, arrivée mal cadrée, plaques en miroir, départ manquant — corrigés) ; **performances et marche réelle sur le S23 encore à vérifier**
 
+*   **Composant ou Shader concerné :** Portes fermées, arrivée à la porte et fiabilité de la navigation v4.2.0 (`src/scripts/render/building/doorways.mjs` — `DoorSet`, `src/scripts/render/immersive/immersive-view.mjs` — `#moveBy`, `#wayAround`, `#toDoor`, `src/scripts/guidance/route-path.mjs` — `project`, `src/scripts/core/router.mjs` — `#lineClear`, `src/scripts/ui/immersive-hud.mjs` — fenêtre d'arrivée, `src/scripts/tests/walkability.test.mjs`)
+    *   **Prompt ou usage principal :** Claude (Anthropic) : portes intérieures fermées qui s'ouvrent à l'approche (animation dans la boucle), code de la salle sur chaque porte, fin de l'itinéraire à la porte de la destination et fenêtre « Vous êtes arrivé », dégagement latéral des raccourcis de l'itinéraire, réponses aux collisions (retour sur l'itinéraire, contournement par recherche en largeur), projection sur l'itinéraire sans saut entre les bras d'un demi-tour ; collisions avec les lignes de mur du plan, invites escalier / ascenseur mesurées jusqu'au point praticable, portes doubles qui s'ouvrent devant le marcheur ; deux agents testeurs indépendants (Claude) ont parcouru la visite pour chercher les blocages
+    *   **Axe de vérification appliqué par l'étudiant :** Joueur simulé image par image sur 30 itinéraires de tous les étages (départ entrée et accueil) : 29/29 destinations atteintes en suivant les chevrons, itinéraires sans escalier (ascenseur) compris ; rapport de l'agent testeur (31 marches, 233 salles) traité ; 4 nouveaux tests Node (88 au total) ; captures des portes, codes et plafonds ; recherche « webgl » vide
+
 *   **Composant ou Shader concerné :** Interface reconstruite v4.1.0 (`src/index.html`, `src/styles/controls.css`, `shell.css`, `route-card.css`, `search.css`, `walk.css`, `src/scripts/ui/search-results.mjs`, commandes de caméra de `src/scripts/render/map-view.mjs`)
     *   **Prompt ou usage principal :** Claude (Anthropic) : barre du haut réduite à un champ de recherche et un menu, rail d'outils à droite (étages, vues, zoom, recentrer, boussole), carte d'itinéraire compacte en bas ; recherche avec filtres par type, classement tolérant aux fautes, lettres trouvées surlignées, récents, clavier ↑ ↓ Entrée ; caméra : zoom vers le curseur, double-clic, inertie, rotation à deux doigts, clavier
     *   **Axe de vérification appliqué par l'étudiant :** Chrome desktop et 375 × 812 ; parcours clavier ; recherche « amphi », « B2 », filtres ; boutons de zoom et recentrage
 
 *   **Composant ou Shader concerné :** PWA, offline et icônes (`src/sw.mjs`, `src/manifest.webmanifest`, `src/assets/icons/`)
     *   **Prompt ou usage principal :** Génération du Service Worker (cache du shell, des données du campus et du build Three.js WebGPU), du manifeste et des icônes
-    *   **Axe de vérification appliqué par l'étudiant :** Cache `v4.1.0`, liste `APP_SHELL` régénérée par `npm run precache` (tous les modules et feuilles de style de `src/`), Service Worker module (`type: 'module'`), mise à jour d'une version précédente sans boucle de rechargement, vérification JSON du manifeste
+    *   **Axe de vérification appliqué par l'étudiant :** Cache `v4.2.0`, liste `APP_SHELL` régénérée par `npm run precache` (tous les modules et feuilles de style de `src/`), Service Worker module (`type: 'module'`), mise à jour d'une version précédente sans boucle de rechargement, vérification JSON du manifeste
 
 *   **Composant ou Shader concerné :** Documentation (`README.md`, `docs/technical.md`, `docs/user-manual.md`, `docs/demo-phone-setup.md`, `docs/design-notebook.md`, `docs/qr-codes/`, `ATTRIBUTION.md`, `CHANGELOG.md`)
     *   **Prompt ou usage principal :** Rédaction et mise à jour de la documentation technique, du manuel utilisateur, du design notebook UML, du guide téléphone, du README et des attributions
-    *   **Axe de vérification appliqué par l'étudiant :** Relecture croisée avec le code, les 84 tests et le cahier des charges ; liens vérifiés ; versions alignées sur v4.1.0
+    *   **Axe de vérification appliqué par l'étudiant :** Relecture croisée avec le code, les 88 tests et le cahier des charges ; liens vérifiés ; versions alignées sur v4.2.0
 
 ---
 

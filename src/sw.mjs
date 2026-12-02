@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Author       : Oussema Harrabi
  * Created      : 2026-11-05
- * Modified     : 2026-11-28
- * Version      : 4.1.0 (module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
+ * Modified     : 2026-12-02
+ * Version      : 4.2.0 (module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
  * Description  : Service Worker for the Indoor Wayfinder PWA. Precaches the
  *                app shell, the SUP'COM campus data and the pinned Three.js
  *                WebGPU build, serves navigations
@@ -15,7 +15,7 @@
  * ==========================================================================
  */
 
-const CACHE_NAME = 'indoor-wayfinder-v4.1.0';
+const CACHE_NAME = 'indoor-wayfinder-v4.2.0';
 const SCOPE_URL = self.registration.scope;
 
 /** Application files required to boot the shell offline. */

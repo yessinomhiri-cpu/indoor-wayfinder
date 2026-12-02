@@ -1,6 +1,6 @@
 # Documentation technique — Indoor Wayfinder
 
-**Version :** 4.1.0 — arborescence du superviseur, boucle d'animation, bâtiments génériques, états des portes, visite 3D à la première personne, intérieurs meublés, interface reconstruite
+**Version :** 4.2.0 — portes fermées qui s'ouvrent à l'approche, arrivée à la porte, navigation fiabilisée ; arborescence du superviseur, boucle d'animation, bâtiments génériques, états des portes, visite 3D à la première personne, intérieurs meublés, interface reconstruite
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
 
@@ -21,7 +21,7 @@ augmentée WebXR orienté par la boussole.
 | Localisation | QR (`getUserMedia` + `BarcodeDetector` / jsQR 1.4.0), GPS extérieur (Geolocation) |
 | Orientation | DeviceOrientation absolu (`deviceorientationabsolute`) |
 | Données | `src/assets/buildings/<id>/` : profil `building.json` + plan `map.json` généré par `src/scripts/tools/import-plans.mjs` (`npm run import-plans`) |
-| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v4.1.0` |
+| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v4.2.0` |
 | Hébergement | HTTPS : Vercel (actif) ; GitHub Pages (à activer par le propriétaire du dépôt, accès admin requis) |
 
 Aucune ligne du code de l'application ne crée d'autre contexte que WebGPU : `src/scripts/render/webgpu.mjs`
@@ -238,21 +238,37 @@ vue de la boucle d'animation : même scène que la carte, murs pleine hauteur
   et D → de côté, Maj courir (1,5 → 3,2 m/s, accélération lissée), souris
   avec verrouillage du pointeur (ou glisser), E escalier / ascenseur ; au
   toucher : joystick à gauche, regard à droite.
-- **Collisions** : corps de 0,24 m de rayon (9 points) testé contre les
-  cellules bloquées de la grille, les portes fermées et l'emprise du
-  mobilier, par sous-pas de 8 cm ; sur la ligne de l'itinéraire (± 1
-  cellule), seul le centre est testé, car l'itinéraire de la grille peut
-  passer en diagonale entre deux cellules de mur. Bloqué : glissement selon
-  la tangente du mur (normale estimée sur 16 directions), sinon pas vers la
-  ligne de l'itinéraire si elle est à moins de 2 m (en avant, sinon en
-  travers), sinon pas tourné de 20 à 80°.
+- **Collisions** : corps de 0,24 m de rayon (9 points ; 0,17 m sur la ligne
+  de l'itinéraire, pour les portes étroites) testé contre les cellules
+  bloquées de la grille, les portes fermées et l'emprise du mobilier, par
+  sous-pas de 8 cm, et à distance des lignes de mur du plan (0,16 m ;
+  0,09 m sur l'itinéraire), là où elles longent des cellules bloquées (une
+  ligne tracée en travers d'une ouverture de porte n'est pas un mur ; les
+  extrémités libres sont raccourcies de 15 cm). Bloqué près de l'itinéraire (< 2 m) : pas vers la ligne
+  de l'itinéraire (en avant, sinon en travers), puis glissement le long de
+  la ligne même (centre seul, extrémités de murs fins ; toujours à 4 cm au
+  moins des lignes de mur), puis glissement selon
+  la tangente du mur (normale estimée sur 16 directions), puis pas tourné de
+  20 à 80°. Loin de l'itinéraire : glissement le long des murs. Si l'on
+  pousse sans avancer pendant 0,6 s, une recherche en largeur sur la grille
+  (≈ 4 m) trouve le chemin autour de l'obstacle jusqu'à l'itinéraire.
+- **Progression** : la projection sur l'itinéraire part de la dernière
+  position (fenêtre −4 m / +8 m), pour ne pas sauter d'un bras à l'autre
+  d'un demi-tour autour d'un mur fin.
 - **Itinéraire** : ruban de chevrons animés au sol (`route-ribbon.mjs`),
   colonnes de lumière aux changements d'étage, balise à l'arrivée ; consigne,
   distance restante, flèche de direction et mini-carte tournante
   (`ui/immersive-hud.mjs`). Hors de l'itinéraire > 3,5 m pendant 1,2 s :
-  nouvel itinéraire depuis la position. Arrivée : dans la salle ou à 2,2 m.
-- **Étages** : à moins de 1,6 m d'un escalier / ascenseur, choix de l'étage
-  (l'étage de l'itinéraire est mis en avant) ; montée de la caméra en 1,1 s
+  nouvel itinéraire depuis la position.
+- **Arrivée à la porte** : la dernière étape est coupée là où l'itinéraire
+  entre dans la salle de destination, par sa porte du plan (un pas à
+  l'intérieur) ; dépasser de 30 cm le plan de la porte ouvre la fenêtre
+  « Vous êtes arrivé » (salle, étage, distance parcourue, temps de marche).
+  Salle non reliée sur le plan : « Fin de l'itinéraire · accès non relié ».
+- **Étages** : à moins de 1,8 m d'un escalier / ascenseur (mesuré aussi
+  jusqu'à son point praticable le plus proche et jusqu'à la fin de l'étape
+  de l'itinéraire), choix de l'étage parmi tous ceux qu'il dessert (celui de
+  l'itinéraire est mis en avant), arrivée là où l'itinéraire continue ; montée de la caméra en 1,1 s
   avec un fondu, arrivée face à la suite du trajet. À l'arrivée dans la
   salle, la vue se tourne vers son centre.
 - **Mobilier sur l'itinéraire** : certains plans font passer l'itinéraire par
@@ -273,7 +289,11 @@ vue de la boucle d'animation : même scène que la carte, murs pleine hauteur
   `InstancedMesh` par modèle.
 - **Portes** (`render/building/doorways.mjs`) : depuis `floors[].doorways`
   du plan (axe, largeur, salles de part et d'autre), cadre métallique,
-  battant replié à plat contre le mur, plaque avec le nom de la salle lisible côté couloir
+  battant **fermé** par défaut (deux battants au-delà de 1,2 m) qui s'ouvre
+  quand le marcheur est devant la porte (dans sa largeur, à moins de 1,8 m),
+  du côté opposé au marcheur, et se referme derrière lui (`DoorSet.update`,
+  système de la boucle d'animation), code de la salle sur le battant (deux
+  faces, 1,55 m), plaque avec le nom de la salle lisible côté couloir
   (atlas de texture, 3 appels de dessin par étage).
 - **Matières** (`render/building/interior-textures.mjs`) : carrelage teinté
   par type de salle, murs avec plinthe, faux plafond à dalles 60 cm et
@@ -414,7 +434,7 @@ du lieu, les modules sont entiers pour un décodage fiable. La planche
 git clone https://github.com/yessinomhiri-cpu/indoor-wayfinder.git
 cd indoor-wayfinder
 # aucune dépendance npm : Three.js et jsQR sont chargés depuis le CDN épinglé
-npm test                                    # 84 tests : routage, états d'accès, guidage AR, mode caméra, voix, diagnostic, extérieur
+npm test                                    # 88 tests : routage, états d'accès, guidage AR, mode caméra, voix, diagnostic, extérieur
 npm run serve                               # sert src/ sur http://localhost:8000
 ```
 

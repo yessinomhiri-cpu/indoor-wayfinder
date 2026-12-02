@@ -281,6 +281,8 @@ export class RouteFollower {
     // Next turn on this leg
     for (let i = 1; i < leg.points.length - 1; i++) {
       if (leg.cumulative[i] <= this.s + 0.5) continue;
+      // A last kink before the stairs / lift is not a turn worth announcing
+      if (leg.exit && length - leg.cumulative[i] < 1.5) break;
       const a = bearingOf(leg.points[i - 1][0], leg.points[i - 1][1], leg.points[i][0], leg.points[i][1]);
       const b = bearingOf(leg.points[i][0], leg.points[i][1], leg.points[i + 1][0], leg.points[i + 1][1]);
       const delta = wrapDeg(b - a);

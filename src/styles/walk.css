@@ -337,3 +337,95 @@ body.is-immersive .map-canvas-wrap {
     animation-duration: 0.4s;
   }
 }
+
+/* Arrival pop-up: the walker went through the destination's door */
+.walk-arrival {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  width: min(360px, calc(100% - 32px));
+  transform: translate(-50%, -50%);
+  padding: 22px 22px 18px;
+  border: 1px solid rgba(74, 222, 128, 0.45);
+  border-radius: 22px;
+  background: rgba(10, 15, 30, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  color: #f8fafc;
+  text-align: center;
+  pointer-events: auto;
+  animation: walk-arrival-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.walk-arrival[hidden] {
+  display: none;
+}
+
+.walk-arrival-badge {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 10px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 8px rgba(34, 197, 94, 0.18);
+  font-size: 1.8rem;
+  font-weight: 900;
+  color: #fff;
+}
+
+.walk-arrival-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #86efac;
+}
+
+.walk-arrival-name {
+  margin: 4px 0 2px;
+  font-size: 1.45rem;
+  font-weight: 800;
+}
+
+.walk-arrival-sub {
+  margin: 0 0 16px;
+  font-size: 0.85rem;
+  color: #cbd5e1;
+}
+
+.walk-arrival-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.walk-arrival-actions button {
+  flex: 1;
+  min-height: 44px;
+}
+
+@keyframes walk-arrival-in {
+  from { opacity: 0; transform: translate(-50%, -44%) scale(0.92); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .walk-arrival {
+    animation: none;
+  }
+}
+
+.walk-arrival.is-unlinked {
+  border-color: rgba(251, 191, 36, 0.5);
+}
+
+.walk-arrival.is-unlinked .walk-arrival-badge {
+  background: #f59e0b;
+  box-shadow: 0 0 0 8px rgba(245, 158, 11, 0.18);
+}
+
+.walk-arrival.is-unlinked .walk-arrival-title {
+  color: #fcd34d;
+}

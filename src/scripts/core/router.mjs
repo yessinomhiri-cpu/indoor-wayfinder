@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-11-28
- * Version      : 4.0.0 (access states: doors, lifts, stairs, places; doors named in the steps)
+ * Modified     : 2026-12-02
+ * Version      : 4.2.0 (shortcuts keep 20 cm free on each side; access states: doors, lifts, stairs, places)
  * Description  : Route finding on any building: Dijkstra on the graph whose
  *                nodes are the walkable cells of all floors (8-neighbour edges)
  *                and whose vertical edges are stairs and lifts. Route
@@ -25,6 +25,7 @@ import { buildSteps } from './route-steps.mjs';
 /** Cost multiplier per walkable class (1 = touching a wall … 4 = ≥ 0.75 m). */
 const CLEARANCE_COST = [Infinity, 2.6, 1.6, 1.15, 1];
 const SQRT2 = Math.SQRT2;
+const SHORTCUT_CLEARANCE = 0.2;  // metres free on each side of a smoothed route segment
 
 /**
  * Extra cost (metres) for walking out of a room that is not the start room:
@@ -627,10 +628,18 @@ export class Router {
     const samples = Math.ceil(distance / (buildingMap.res * 0.5));
     const roomA = buildingMap.roomIndex(level, buildingMap.cellIndex(x0, y0));
     const roomB = buildingMap.roomIndex(level, buildingMap.cellIndex(x1, y1));
+    // Side clearance: a walker's width must fit along the shortcut, so the
+    // line never slips between two wall cells that only touch at a corner
+    const px = distance ? (-(y1 - y0) / distance) * SHORTCUT_CLEARANCE : 0;
+    const py = distance ? ((x1 - x0) / distance) * SHORTCUT_CLEARANCE : 0;
     for (let s = 1; s < samples; s++) {
       const t = s / samples;
-      const index = buildingMap.cellIndex(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+      const x = x0 + (x1 - x0) * t;
+      const y = y0 + (y1 - y0) * t;
+      const index = buildingMap.cellIndex(x, y);
       if (buildingMap.walkClass(level, index) < 2) return false;
+      if (!buildingMap.walkClass(level, buildingMap.cellIndex(x + px, y + py))) return false;
+      if (!buildingMap.walkClass(level, buildingMap.cellIndex(x - px, y - py))) return false;
       const room = buildingMap.roomIndex(level, index);
       if (room && room !== roomA && room !== roomB) return false;
     }

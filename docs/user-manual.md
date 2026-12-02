@@ -43,12 +43,16 @@ le sol est détecté). Procédure complète pour l'équipe :
    - les **chevrons lumineux** au sol, la **flèche** en haut et la
      **mini-carte** (en haut à droite, tournée dans votre sens) montrent le
      chemin ; le bandeau donne la consigne et les mètres restants ;
-   - chaque porte porte la **plaque** de sa salle ; les salles de cours ont
-     leurs tables, leur tableau et le bureau de l'enseignant ;
+   - chaque salle a sa **porte**, fermée, avec son **code** dessus (et son
+     nom au-dessus, côté couloir) ; elle s'ouvre quand vous approchez et se
+     referme derrière vous ; les salles de cours ont leurs tables, leur
+     tableau et le bureau de l'enseignant ;
    - devant un **escalier** ou un **ascenseur**, choisissez l'étage (celui de
      l'itinéraire est mis en avant) ou appuyez sur **E** ;
    - si vous vous éloignez du trajet, un nouvel itinéraire part de là où vous
-     êtes ; « Arrivé » s'affiche quand vous entrez dans la salle ;
+     êtes ; l'itinéraire s'arrête à la **porte** de la salle : en la
+     franchissant, une fenêtre « Vous êtes arrivé » s'ouvre (**Visiter la
+     salle** pour continuer, **Revenir au plan**) ;
    - **✕** ou **Échap** revient au plan.
 6. **Guidage** — sur place, l'application vous guide avec le téléphone
    (pastille **AR** ou **CAMÉRA** sur le bouton). La carte en haut de l'écran
