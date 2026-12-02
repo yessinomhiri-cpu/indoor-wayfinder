@@ -1,0 +1,447 @@
+<!--
+  ==========================================================================
+  Module       : index.html
+  Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+  Team         : SUP'COM SIA – Indoor Wayfinder
+  Authors      : Amin, Yassine, Oussema
+  Created      : 2026-11-04
+  Modified     : 2026-11-28
+  Version      : 4.1.0 (full-screen shell: search bar, map rail, bottom dock, first-person walk)
+  Description  : Application shell. The WebGPU view fills the screen; the
+                 interface floats over it and stays small:
+                   - top: search bar ("Où allez-vous ?") and a menu;
+                   - right: floors, view mode, zoom, recentre, compass;
+                   - bottom: start point + QR scanner, then the route card;
+                   - search panel, building access, QR scanner, AR and
+                     camera guidance, first-person walk HUD.
+                 Scripts load as modules in <head> (scripts/main.mjs);
+                 styles live in styles/*.css.
+  ==========================================================================
+-->
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070913" />
+  <meta name="description" content="Indoor Wayfinder – parcourir le bâtiment en 3D et s'y faire guider en réalité augmentée" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Wayfinder" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Indoor Wayfinder</title>
+
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icons/icon-512.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/icon-180.png" />
+
+  <!-- Import map – Three.js r187 (WebGPU build) & jsQR (pinned) -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three":         "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/webgpu":  "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/tsl":     "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+      "jsqr":          "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm"
+    }
+  }
+  </script>
+
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/base.css" />
+  <link rel="stylesheet" href="styles/controls.css" />
+  <link rel="stylesheet" href="styles/shell.css" />
+  <link rel="stylesheet" href="styles/route-card.css" />
+  <link rel="stylesheet" href="styles/search.css" />
+  <link rel="stylesheet" href="styles/walk.css" />
+  <link rel="stylesheet" href="styles/guidance.css" />
+  <link rel="stylesheet" href="styles/camera.css" />
+  <link rel="stylesheet" href="styles/scan.css" />
+  <link rel="stylesheet" href="styles/access.css" />
+  <link rel="stylesheet" href="styles/fallback.css" />
+  <link rel="stylesheet" href="styles/accessibility.css" />
+
+  <script type="module" src="scripts/app/boot-guard.mjs"></script>
+  <script type="module" src="scripts/main.mjs"></script>
+</head>
+<body>
+  <noscript>
+    <div class="render-fallback noscript-fallback" role="alert">
+      <strong>JavaScript est requis.</strong> Activez JavaScript pour utiliser Indoor Wayfinder.
+    </div>
+  </noscript>
+
+  <!-- AR session canvas (WebXR) -->
+  <div id="scene-container" aria-hidden="true"></div>
+
+  <!-- ==================== Building view (WebGPU) + map chrome ==================== -->
+  <div id="map-view" class="map-view">
+    <div class="map-canvas-wrap">
+      <div id="map-3d" class="map-3d" role="img" aria-label="Vue 3D du bâtiment et de l'itinéraire"></div>
+      <div id="map-unsupported" class="map-unsupported" hidden>
+        WebGPU est requis pour la vue 3D. Utilisez Chrome à jour (Android 12+ ou ordinateur) — l'itinéraire reste disponible.
+      </div>
+
+      <!-- First-person walk HUD (scripts/ui/immersive-hud.mjs) -->
+      <div id="walk-hud" class="walk-hud" hidden>
+        <div class="walk-top">
+          <div class="walk-card" aria-live="polite">
+            <svg class="walk-turn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="walk-turn-icon" d="M12 20V5M6 11l6-6 6 6"/></svg>
+            <div class="walk-card-text">
+              <div id="walk-instruction" class="walk-instruction">Visite 3D</div>
+              <div id="walk-sub" class="walk-sub"></div>
+            </div>
+          </div>
+          <button id="btn-walk-close" class="round-btn walk-close" type="button" aria-label="Quitter la visite 3D">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="walk-progress" aria-hidden="true"><div id="walk-progress-bar"></div></div>
+        <div id="walk-waypoint" class="walk-waypoint" aria-hidden="true">
+          <svg viewBox="0 0 48 48"><path d="M24 4 38 40 24 32 10 40z"/></svg>
+        </div>
+        <div class="walk-crosshair" aria-hidden="true"></div>
+        <canvas id="walk-minimap" class="walk-minimap" width="320" height="320" aria-label="Mini-carte de l'étage"></canvas>
+        <div id="walk-notice" class="walk-notice" role="status" hidden></div>
+        <div id="walk-connector" class="walk-connector" hidden>
+          <div id="walk-connector-title" class="walk-connector-title">Escalier</div>
+          <div id="walk-connector-levels" class="walk-connector-levels"></div>
+        </div>
+        <div id="walk-help" class="walk-help">
+          <span><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher</span>
+          <span><kbd>Maj</kbd> courir</span>
+          <span><kbd>clic</kbd> regarder · <kbd>Échap</kbd> libérer</span>
+          <span><kbd>E</kbd> escalier / ascenseur</span>
+        </div>
+        <div id="walk-joystick" class="walk-joystick" aria-hidden="true"><div class="walk-joystick-knob"></div></div>
+        <span id="walk-stats" class="walk-stats" title="Boucle d'animation WebGPU (render/animation-loop.mjs)"></span>
+      </div>
+    </div>
+
+    <!-- Top: search + menu -->
+    <header class="topbar">
+      <button id="btn-destination" class="search-pill" type="button" aria-haspopup="dialog" aria-controls="destination-sheet" aria-expanded="false">
+        <svg class="search-pill-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
+        <span class="search-pill-text">Où allez-vous ? <small>salle, amphi, bureau…</small></span>
+        <svg class="search-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </button>
+      <div class="menu-wrap">
+        <button id="btn-menu" class="round-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="app-menu" aria-label="Menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div id="app-menu" class="app-menu" role="menu" hidden>
+          <button id="btn-access" class="menu-item" type="button" role="menuitem" aria-haspopup="dialog" aria-controls="access-sheet" aria-expanded="false" aria-pressed="false">
+            <span class="menu-icon" aria-hidden="true">🚪</span><span>État du bâtiment<small>portes, ascenseurs, horaires</small></span>
+          </button>
+          <button id="btn-gps" class="menu-item" type="button" role="menuitem" aria-pressed="false">
+            <span class="menu-icon" aria-hidden="true">📡</span><span>GPS<small>position à l'extérieur</small></span>
+          </button>
+          <button id="btn-survey" class="menu-item" type="button" role="menuitem" aria-pressed="false">
+            <span class="menu-icon" aria-hidden="true">✏️</span><span>Mode relevé<small>nommer les salles</small></span>
+          </button>
+          <a id="ar-support-badge" class="menu-item" href="diagnostic.html" role="menuitem">
+            <span class="menu-icon" aria-hidden="true">🧪</span><span>Diagnostic AR<small>vérification…</small></span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Building / floor / connectivity -->
+    <div class="context-chip">
+      <span id="network-status-badge" class="network-dot" role="status" aria-live="polite"><span id="network-status-label" class="visually-hidden">En ligne</span></span>
+      <strong id="map-title">Indoor Wayfinder</strong>
+      <span id="map-eyebrow">Chargement…</span>
+    </div>
+
+    <!-- Right rail: floors, view, zoom -->
+    <nav class="map-rail" aria-label="Commandes de la vue">
+      <div id="floor-tabs" class="rail-group" role="group" aria-label="Étage affiché">
+        <button class="rail-btn" type="button" data-floor="all" aria-pressed="false" title="Tous les étages">Tous</button>
+        <button class="rail-btn" type="button" data-floor="3" aria-pressed="false">3</button>
+        <button class="rail-btn" type="button" data-floor="2" aria-pressed="false">2</button>
+        <button class="rail-btn" type="button" data-floor="1" aria-pressed="false">1</button>
+        <button class="rail-btn" type="button" data-floor="0" aria-pressed="true">RDC</button>
+      </div>
+      <div class="rail-group" role="group" aria-label="Mode d'affichage">
+        <button id="btn-view-exterior" class="rail-btn" type="button" aria-pressed="true" title="Extérieur">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/></svg>
+          <span class="visually-hidden">Extérieur</span>
+        </button>
+        <button id="btn-view-3d" class="rail-btn" type="button" aria-pressed="false" title="Intérieur 3D (étage en coupe)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg>
+          <span class="visually-hidden">Intérieur 3D</span>
+        </button>
+        <button id="btn-view-top" class="rail-btn" type="button" aria-pressed="false" title="Plan vu de dessus">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg>
+          <span class="visually-hidden">Plan</span>
+        </button>
+      </div>
+      <div class="rail-group" role="group" aria-label="Zoom">
+        <button id="btn-zoom-in" class="rail-btn" type="button" aria-label="Zoomer">+</button>
+        <button id="btn-zoom-out" class="rail-btn" type="button" aria-label="Dézoomer">−</button>
+        <button id="btn-recenter" class="rail-btn" type="button" aria-label="Recentrer la vue" title="Recentrer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        </button>
+      </div>
+      <button id="btn-compass" class="compass is-off" type="button" aria-label="Activer la boussole">
+        <span id="compass-rose" class="compass-rose" aria-hidden="true"><span class="c-n">N</span><span class="c-e">E</span><span class="c-s">S</span><span class="c-o">O</span></span>
+        <span class="compass-needle" aria-hidden="true"></span>
+      </button>
+      <span id="compass-readout" class="visually-hidden" aria-live="polite">—</span>
+    </nav>
+    <span id="map-credit" class="map-credit"></span>
+  </div>
+
+  <!-- ==================== Floating UI (toast, AR HUD, survey, dock) ==================== -->
+  <div id="ui-overlay">
+    <div id="render-fallback" class="render-fallback" role="alert" hidden>
+      <strong>Application interrompue.</strong>
+      <span id="render-fallback-message">Le chargement a échoué. Vérifiez votre connexion, puis réinitialisez l'application.</span>
+      <button id="render-fallback-reset" class="render-fallback-reset" type="button">Réinitialiser l'application</button>
+    </div>
+
+    <div class="status-toast-wrapper">
+      <div id="status-toast" class="status-toast" role="status" aria-live="polite" aria-atomic="true">
+        <span id="status-message">Démarrage…</span>
+      </div>
+    </div>
+
+    <!-- Live AR guidance HUD (visible inside the immersive-ar session) -->
+    <section id="ar-hud" class="ar-hud" aria-live="polite" hidden>
+      <div id="ar-instruction" class="nav-card">
+        <div class="nav-card-main">
+          <div class="nav-turn" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path id="ar-turn-icon" d="M12 20V5M6 11l6-6 6 6"></path></svg>
+          </div>
+          <div class="nav-card-text">
+            <div id="ar-instruction-distance" class="nav-distance"></div>
+            <div id="ar-instruction-text" class="nav-text">Initialisation du suivi…</div>
+          </div>
+          <button class="voice-toggle" type="button" data-voice-toggle aria-pressed="true" aria-label="Guidage vocal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 5 6 9H2v6h4l5 4z"></path>
+              <path class="voice-on" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"></path>
+              <path class="voice-off" d="m22 9-6 6M16 9l6 6"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="nav-progress" aria-hidden="true"><div id="ar-progress" class="nav-progress-bar"></div></div>
+        <div id="ar-instruction-sub" class="nav-sub">Visez le sol et marchez lentement</div>
+      </div>
+      <div class="ar-bottom">
+        <canvas id="ar-minimap" class="ar-minimap" width="264" height="264" aria-label="Mini-carte orientée"></canvas>
+        <div class="ar-actions">
+          <div id="ar-calibration" class="ar-calibration">—</div>
+          <button id="btn-ar-lift" class="tool-btn" type="button" hidden>Je suis sorti de l’ascenseur</button>
+          <button id="btn-ar-align" class="tool-btn" type="button">Aligner sur le trajet</button>
+          <select id="ar-landmark" aria-label="Recaler la position sur un lieu proche">
+            <option value="">Je suis à…</option>
+          </select>
+          <button id="btn-ar-quit" class="tool-btn" type="button">Quitter AR</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Survey mode: name rooms, record missing passages -->
+    <section id="survey-panel" class="survey-panel" aria-labelledby="survey-title" hidden>
+      <h2 id="survey-title">Mode relevé</h2>
+      <p id="survey-help">Touchez une salle sur le plan pour lui donner le nom affiché sur sa porte.</p>
+      <div class="survey-row">
+        <input id="survey-name" type="text" placeholder="Nom de la salle (ex. Salle B12)" autocomplete="off" disabled />
+        <button id="btn-survey-save" class="tool-btn" type="button" disabled>Enregistrer</button>
+      </div>
+      <div class="survey-row">
+        <button id="btn-survey-passage" class="tool-btn" type="button" aria-pressed="false">Passage manquant</button>
+        <button id="btn-survey-undo" class="tool-btn" type="button">Annuler</button>
+        <button id="btn-survey-export" class="tool-btn" type="button">Exporter (<span id="survey-count">0</span>)</button>
+      </div>
+    </section>
+
+    <!-- Bottom dock: start point + scanner, then the route card -->
+    <div class="bottom-bar-container dock">
+      <p id="map-hint" class="map-hint">Chargement du plan…</p>
+
+      <section id="route-panel" class="route-card" aria-labelledby="route-title" hidden>
+        <div class="route-card-head">
+          <div class="route-card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
+          </div>
+          <div class="route-card-titles">
+            <h2 id="route-title" class="route-title">Destination</h2>
+            <p id="route-summary" class="route-summary"></p>
+          </div>
+          <button id="btn-close-route" class="round-btn small" type="button" aria-label="Fermer l'itinéraire">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="route-actions">
+          <button id="btn-immersive" class="action-btn btn-action-primary" type="button">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Visite 3D</span>
+          </button>
+          <button id="btn-start-ar" class="action-btn btn-action-secondary" type="button">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+            <span id="btn-start-ar-label">Guidage</span>
+            <span id="btn-start-ar-mode" class="btn-mode-chip">Caméra</span>
+          </button>
+          <button id="btn-start-camera" class="action-btn btn-action-secondary" type="button" hidden>Caméra</button>
+          <button id="btn-stop-ar" class="action-btn btn-action-secondary" type="button" hidden>Quitter AR</button>
+        </div>
+        <details class="route-details">
+          <summary>
+            <span>Étapes et options</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <label class="route-strategy"><input id="route-avoid-stairs" type="checkbox" /> Sans escaliers (ascenseurs)</label>
+          <ol id="route-steps" class="route-steps"></ol>
+          <button id="btn-rescan-route" class="link-btn" type="button">Rescanner ma position</button>
+        </details>
+      </section>
+
+      <div class="dock-row">
+        <div id="position-chip" class="position-chip" hidden>
+          <span class="position-dot" aria-hidden="true"></span>
+          <span class="position-text">Départ : <strong id="position-label">—</strong></span>
+          <button id="btn-rescan" class="link-btn" type="button">Changer</button>
+        </div>
+        <button id="btn-scan" class="scan-fab" type="button" aria-label="Scanner un QR code de position" aria-haspopup="dialog" aria-controls="scan-overlay" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4"/><rect x="7" y="7" width="10" height="10" rx="1"/></svg>
+          <span>Scanner</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Camera guidance mode (src/camera-guide.js) ==================== -->
+  <section id="camera-guide" class="camera-guide" aria-label="Guidage caméra" hidden>
+    <video id="camera-guide-video" class="camera-guide-video" playsinline muted autoplay></video>
+    <div id="camera-guide-canvas" class="camera-guide-canvas" aria-hidden="true"></div>
+    <div class="camera-guide-hud">
+      <div id="camera-guide-instruction" class="nav-card" aria-live="polite">
+        <div class="nav-card-main">
+          <div class="nav-turn" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path id="camera-guide-icon" d="M12 20V5M6 11l6-6 6 6"></path></svg>
+          </div>
+          <div class="nav-card-text">
+            <div id="camera-guide-distance" class="nav-distance"></div>
+            <div id="camera-guide-text" class="nav-text">Ouverture de la caméra…</div>
+          </div>
+          <button class="voice-toggle" type="button" data-voice-toggle aria-pressed="true" aria-label="Guidage vocal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 5 6 9H2v6h4l5 4z"></path>
+              <path class="voice-on" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"></path>
+              <path class="voice-off" d="m22 9-6 6M16 9l6 6"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="nav-progress" aria-hidden="true"><div id="camera-guide-progress" class="nav-progress-bar"></div></div>
+        <div id="camera-guide-sub" class="nav-sub">Tenez le téléphone devant vous</div>
+      </div>
+      <div id="camera-guide-hint" class="camera-guide-hint" hidden></div>
+      <div class="camera-guide-bottom">
+        <canvas id="camera-guide-minimap" class="ar-minimap camera-guide-minimap" width="220" height="220" aria-label="Mini-carte orientée"></canvas>
+        <button id="btn-camera-floor" class="tool-btn camera-guide-floor" type="button" hidden>Je suis à l’étage</button>
+        <div class="camera-guide-actions">
+          <button id="btn-camera-rescan" class="action-btn btn-action-secondary" type="button">Rescanner</button>
+          <button id="btn-camera-quit" class="action-btn btn-action-primary" type="button">Quitter</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="scan-overlay" class="scan-overlay" role="dialog" aria-modal="true" aria-labelledby="scan-title" aria-hidden="true" inert>
+    <!-- Camera video element (mirrors feed) -->
+    <video id="scan-video" playsinline muted autoplay style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1;"></video>
+    <canvas id="scan-canvas" style="display: none;"></canvas>
+
+    <div class="scan-top-bar" style="position: relative; z-index: 2;">
+      <div id="scan-title" class="scan-title-text">Scanner un repère AR</div>
+      <button id="btn-close-scan" class="icon-btn" type="button" aria-label="Fermer le scanner">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Viewfinder Reticle -->
+    <div class="scan-viewfinder-container" style="position: relative; z-index: 2;">
+      <div class="scan-viewfinder">
+        <div class="viewfinder-corner corner-tl"></div>
+        <div class="viewfinder-corner corner-tr"></div>
+        <div class="viewfinder-corner corner-bl"></div>
+        <div class="viewfinder-corner corner-br"></div>
+        <div class="scan-sweep-line"></div>
+      </div>
+
+      <div class="scan-guidance">
+        <p class="scan-guidance-primary">Scannez le QR code le plus proche</p>
+        <p class="scan-guidance-secondary">Cadrez un repère mural pour calibrer votre position intérieure et synchroniser le graphe AR.</p>
+        <!-- Shown when the camera cannot start: the reason and the fix -->
+        <div id="scan-error" class="scan-error" role="alert" hidden>
+          <strong id="scan-error-title" class="scan-error-title">Caméra indisponible</strong>
+          <p id="scan-error-text" class="scan-error-text"></p>
+          <div class="scan-error-actions">
+            <button id="btn-scan-retry" class="action-btn btn-action-primary" type="button">Réessayer</button>
+            <button id="btn-scan-pick-start" class="action-btn btn-action-secondary" type="button">Choisir mon départ</button>
+          </div>
+        </div>
+        <label class="qr-upload-btn">
+          <input id="qr-file-input" type="file" accept="image/*" />
+          <span>Importer une image QR</span>
+        </label>
+      </div>
+    </div>
+
+    <div style="height: 48px;"><!-- Spacer for visual balance --></div>
+  </div>
+
+  <div id="sheet-backdrop" class="sheet-backdrop" aria-hidden="true"></div>
+
+  <!-- ==================== Building access: doors, lifts, stairs, opening hours (scripts/ui/access-panel.mjs) ==================== -->
+  <section id="access-sheet" class="destination-sheet access-sheet" role="dialog" aria-modal="true" aria-labelledby="access-title" aria-hidden="true" inert>
+    <div class="sheet-drag-handle-bar"><div class="sheet-drag-pill"></div></div>
+    <div class="sheet-header">
+      <div>
+        <h2 id="access-title" class="sheet-title">État du bâtiment</h2>
+        <p id="access-subtitle" class="sheet-subtitle">Portes, ascenseurs et escaliers : l'itinéraire s'adapte</p>
+      </div>
+      <button id="btn-close-access" class="icon-btn" type="button" aria-label="Fermer l'état du bâtiment">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="access-content" class="access-content"></div>
+  </section>
+
+  <!-- ==================== Search panel ==================== -->
+  <section id="destination-sheet" class="search-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true" inert>
+    <div id="sheet-drag-handle-bar" class="search-panel-handle"><div class="sheet-drag-pill"></div></div>
+    <div class="search-head">
+      <button id="btn-close-destination" class="round-btn small" type="button" aria-label="Fermer la recherche">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="search-fields">
+        <label class="search-field from" for="start-select">
+          <span class="field-dot from" aria-hidden="true"></span>
+          <select id="start-select" class="start-select" aria-label="Départ">
+            <option value="">Départ : scannez un QR ou choisissez…</option>
+          </select>
+        </label>
+        <label class="search-field to">
+          <span class="field-dot to" aria-hidden="true"></span>
+          <input type="search" id="destination-search-input" class="search-input" placeholder="Rechercher : A1-07, amphi, bureau d'ordre…" aria-label="Rechercher une destination" autocomplete="off" enterkeyhint="go" />
+        </label>
+      </div>
+    </div>
+    <h2 id="sheet-title" class="visually-hidden">Choisir une destination</h2>
+    <p id="sheet-subtitle" class="search-subtitle">Départ et arrivée quelconques</p>
+    <div id="search-filters" class="search-filters" role="group" aria-label="Filtrer par type"></div>
+    <div id="destination-list-scroll" class="destination-list-scroll" role="listbox" aria-label="Destinations">
+      <p id="destinations-loading" class="no-results-msg" role="status" style="display: block;">Chargement du plan du bâtiment…</p>
+      <div id="no-destinations-found" class="no-results-msg" role="status">Aucun lieu ne correspond à votre recherche.</div>
+    </div>
+  </section>
+</body>
+</html>

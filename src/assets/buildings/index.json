@@ -1,0 +1,10 @@
+{
+  "default": "supcom",
+  "buildings": [
+    {
+      "id": "supcom",
+      "name": "SUP'COM",
+      "profile": "supcom/building.json"
+    }
+  ]
+}

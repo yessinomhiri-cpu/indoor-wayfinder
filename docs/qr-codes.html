@@ -8,7 +8,7 @@
   Modified     : 2026-11-12
   Version      : 3.0.0
   Description  : Printable QR boards for the real SUP'COM building: one QR
-                 per place of assets/campus/supcom.json (official places,
+                 per place of src/assets/buildings/supcom/map.json (official places,
                  stairs, lifts and every detected room), filterable by floor.
   ==========================================================================
 -->
@@ -156,7 +156,7 @@
 
   <header>
     <h1>🧭 Indoor Wayfinder – QR codes SUP'COM</h1>
-    <p>Chaque QR encode l'identifiant d'un lieu de <code>assets/campus/supcom.json</code> (plans SUP'COM, 4 niveaux).
+    <p>Chaque QR encode l'identifiant d'un lieu de <code>src/assets/buildings/supcom/map.json</code> (plans SUP'COM, 4 niveaux).
        Collez-le sur le mur au point indiqué : le scan place l'utilisateur à cet endroit.</p>
     <div class="instructions">
       <label>Niveau :
@@ -209,7 +209,7 @@
       }
     }
 
-    fetch('../assets/campus/supcom.json')
+    fetch('../src/assets/buildings/supcom/map.json')
       .then((response) => response.json())
       .then((campus) => { places = campus.places; render(); })
       .catch(() => { container.textContent = 'Plan du campus introuvable.'; });

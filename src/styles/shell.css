@@ -1,0 +1,645 @@
+/**
+ * ==========================================================================
+ * File         : styles/shell.css
+ * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Description  : Full-screen layout: the WebGPU view fills the screen and
+ *                small floating pieces sit over it — search bar and menu
+ *                (top), context chip, right rail (floors, view, zoom,
+ *                compass), bottom dock (start point, scanner, route card),
+ *                status toast and survey panel.
+ * ==========================================================================
+ */
+
+:root {
+  --gutter: max(12px, env(safe-area-inset-left, 0px));
+  --top-safe: max(12px, env(safe-area-inset-top, 0px));
+  --bottom-safe: max(12px, env(safe-area-inset-bottom, 0px));
+}
+
+/* ------------------------------------------------------------ the view */
+
+.map-view {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+.map-view[hidden] {
+  display: none;
+}
+
+.map-canvas-wrap {
+  position: absolute;
+  inset: 0;
+}
+
+.map-3d {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #13203a, #070913 70%);
+}
+
+.map-3d canvas {
+  display: block;
+  cursor: grab;
+}
+
+.map-3d canvas:active {
+  cursor: grabbing;
+}
+
+.map-unsupported {
+  position: absolute;
+  inset: auto 16px 50% 16px;
+  padding: 1rem;
+  border-radius: 16px;
+  background: rgba(13, 18, 33, 0.9);
+  color: #e2e8f0;
+  text-align: center;
+}
+
+.map-unsupported[hidden] {
+  display: none;
+}
+
+.map-credit {
+  position: fixed;
+  left: var(--gutter);
+  bottom: 2px;
+  z-index: 2;
+  font-size: 10px;
+  color: rgba(226, 232, 240, 0.55);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------ top bar */
+
+.topbar {
+  position: fixed;
+  top: var(--top-safe);
+  left: var(--gutter);
+  right: var(--gutter);
+  z-index: 20;
+  display: flex;
+  gap: 8px;
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.search-pill {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 16px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 999px;
+  background: rgba(13, 18, 33, 0.82);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  color: #f1f5f9;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.search-pill-logo {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: #22d3ee;
+}
+
+.search-pill-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.98rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.search-pill-text small {
+  margin-left: 6px;
+  font-weight: 500;
+  color: #94a3b8;
+}
+
+.search-pill-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: #94a3b8;
+}
+
+.search-pill:focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: 2px;
+}
+
+.topbar .round-btn {
+  width: 50px;
+  height: 50px;
+}
+
+.menu-wrap {
+  position: relative;
+}
+
+.app-menu {
+  position: absolute;
+  right: 0;
+  top: 58px;
+  width: 260px;
+  padding: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 18px;
+  background: rgba(13, 18, 33, 0.95);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+.app-menu[hidden] {
+  display: none;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menu-item small {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: #94a3b8;
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: rgba(51, 65, 85, 0.6);
+  outline: none;
+}
+
+.menu-item[aria-pressed="true"] {
+  background: rgba(34, 211, 238, 0.16);
+}
+
+.menu-icon {
+  width: 26px;
+  font-size: 1.1rem;
+  text-align: center;
+}
+
+.ar-support-badge.is-ready small,
+#ar-support-badge.is-ready small {
+  color: #4ade80;
+}
+
+/* ---------------------------------------------------- context chip */
+
+.context-chip {
+  position: fixed;
+  top: calc(var(--top-safe) + 58px);
+  left: var(--gutter);
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 2 * var(--gutter) - 70px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(13, 18, 33, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  font-size: 0.76rem;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.context-chip strong {
+  color: #fff;
+}
+
+.network-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 6px #22c55e;
+}
+
+.network-dot.is-offline {
+  background: #f59e0b;
+  box-shadow: 0 0 6px #f59e0b;
+}
+
+/* ------------------------------------------------------------ right rail */
+
+.map-rail {
+  position: fixed;
+  right: var(--gutter);
+  top: calc(var(--top-safe) + 62px);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 16px;
+  background: rgba(13, 18, 33, 0.8);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.rail-btn {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 40px;
+  border: 0;
+  background: none;
+  color: #cbd5e1;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.rail-btn + .rail-btn {
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.rail-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.rail-btn:hover {
+  background: rgba(51, 65, 85, 0.55);
+}
+
+.rail-btn[aria-pressed="true"] {
+  background: #22d3ee;
+  color: #04121f;
+}
+
+.rail-btn:focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: -2px;
+}
+
+#btn-zoom-in,
+#btn-zoom-out {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+/* Compass */
+.compass {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 50%;
+  background: rgba(13, 18, 33, 0.8);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  cursor: pointer;
+}
+
+.compass-rose {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.2s linear;
+}
+
+.compass-rose span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 9px;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+
+.compass-rose .c-n { left: 50%; top: 14%; color: #f87171; }
+.compass-rose .c-e { left: 86%; top: 50%; }
+.compass-rose .c-s { left: 50%; top: 86%; }
+.compass-rose .c-o { left: 14%; top: 50%; }
+
+.compass-needle {
+  position: absolute;
+  left: 50%;
+  top: 26%;
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 11px solid #22d3ee;
+  transform: translateX(-50%);
+}
+
+.compass.is-off .compass-rose {
+  opacity: 0.4;
+}
+
+/* ------------------------------------------------------------ overlay */
+
+#ui-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+#ui-overlay > * {
+  pointer-events: auto;
+}
+
+/* Toast */
+.status-toast-wrapper {
+  position: fixed;
+  top: calc(var(--top-safe) + 96px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  pointer-events: none !important;
+}
+
+#status-toast {
+  max-width: min(92%, 520px);
+  padding: 0.55rem 1rem;
+  border-radius: 999px;
+  background: rgba(13, 18, 33, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  color: #f1f5f9;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-align: center;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+#status-toast.toast-hidden {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+/* ------------------------------------------------------------ bottom dock */
+
+.dock {
+  position: fixed;
+  left: var(--gutter);
+  right: var(--gutter);
+  bottom: var(--bottom-safe);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+  margin: 0 auto;
+  pointer-events: none !important;
+}
+
+.dock > * {
+  pointer-events: auto;
+}
+
+.map-hint {
+  align-self: center;
+  max-width: 100%;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(13, 18, 33, 0.65);
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  text-align: center;
+  pointer-events: none !important;
+}
+
+body.has-route-panel .map-hint {
+  display: none;
+}
+
+.dock-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.position-chip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 50px;
+  padding: 0 8px 0 14px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 999px;
+  background: rgba(13, 18, 33, 0.82);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  font-size: 0.84rem;
+  color: #cbd5e1;
+}
+
+.position-chip[hidden] {
+  display: none;
+}
+
+.position-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.position-text strong {
+  color: #fff;
+}
+
+.position-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.25);
+}
+
+.scan-fab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 50px;
+  margin-left: auto;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #22d3ee 0%, #2563eb 100%);
+  box-shadow: 0 10px 28px rgba(37, 99, 235, 0.4);
+  color: #fff;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.scan-fab svg {
+  width: 22px;
+  height: 22px;
+}
+
+.scan-fab:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Short screens (phones): a more compact rail so it stays clear of the route card */
+@media (max-height: 900px) and (max-width: 899px) {
+  .map-rail {
+    gap: 6px;
+  }
+
+  .rail-btn {
+    width: 42px;
+    height: 34px;
+    font-size: 0.74rem;
+  }
+
+  .compass {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+/* Small screens: the chip and the scanner share the row */
+@media (max-width: 380px) {
+  .scan-fab span {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------ survey */
+
+.survey-panel {
+  position: fixed;
+  top: calc(var(--top-safe) + 96px);
+  left: var(--gutter);
+  right: 72px;
+  z-index: 25;
+  max-width: 460px;
+  padding: 12px 14px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 18px;
+  background: rgba(13, 18, 33, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: #e2e8f0;
+}
+
+.survey-panel[hidden] {
+  display: none;
+}
+
+.survey-panel h2 {
+  margin-bottom: 4px;
+  font-size: 0.95rem;
+  color: #fbbf24;
+}
+
+.survey-panel p {
+  font-size: 0.8rem;
+  color: #cbd5e1;
+}
+
+.survey-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.survey-row input {
+  flex: 1;
+  min-width: 140px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.6);
+  color: #fff;
+  font: inherit;
+}
+
+/* ------------------------------------------------------------ modes */
+
+/* The AR session and the camera guidance take the whole screen */
+body.is-ar-session .topbar,
+body.is-ar-session .context-chip,
+body.is-ar-session .map-rail,
+body.is-ar-session .dock,
+body.is-ar-session .survey-panel,
+body.is-camera-guide .topbar,
+body.is-camera-guide .context-chip,
+body.is-camera-guide .map-rail,
+body.is-camera-guide .dock {
+  display: none;
+}
+
+/* First-person walk: only the walk HUD */
+body.is-immersive .topbar,
+body.is-immersive .context-chip,
+body.is-immersive .map-rail,
+body.is-immersive .map-credit,
+body.is-immersive #ui-overlay .dock,
+body.is-immersive .survey-panel {
+  display: none;
+}
+
+/* Wide screens: the route card on the left, under the search bar */
+@media (min-width: 900px) {
+  .topbar {
+    margin: 0;
+    width: 420px;
+  }
+
+  .dock {
+    margin: 0;
+    width: 420px;
+  }
+}

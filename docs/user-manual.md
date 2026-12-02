@@ -1,6 +1,6 @@
 # Manuel utilisateur — Indoor Wayfinder
 
-**Version :** 3.8.0
+**Version :** 4.1.0
 **Public :** visiteurs, étudiants, candidats, personnel de SUP'COM
 
 ## Ce dont vous avez besoin
@@ -12,7 +12,7 @@
 - Le lien HTTPS de l'application. Rien à installer ; vous pouvez l'ajouter à
   l'écran d'accueil depuis le menu Chrome.
 
-**Vérifier son téléphone :** touchez le badge **AR : …** en haut de
+**Vérifier son téléphone :** menu ☰ → **Diagnostic AR** en haut de
 l'application. La page *Diagnostic AR WebGPU* liste ce qui manque et comment
 le corriger, puis propose un test AR de 20 s (l'écran se teinte en vert quand
 le sol est détecté). Procédure complète pour l'équipe :
@@ -20,27 +20,42 @@ le sol est détecté). Procédure complète pour l'équipe :
 
 ## Utilisation pas à pas
 
-La barre **① Scanner → ② Destination → ③ Guidage** en bas de l'écran montre
-où vous en êtes (✓ = fait) ; touchez une étape pour l'ouvrir.
-
-1. **Ouvrez le lien** dans Chrome. Le plan 3D de SUP'COM s'affiche.
-2. **Indiquez où vous êtes :**
-   - **SCANNER** → cadrez le QR code le plus proche ; ou
-   - **DESTINATION** → champ **Départ** ; ou
-   - touchez le plan à l'endroit où vous vous trouvez ; ou
-   - dehors, **GPS** (précision affichée).
-3. **DESTINATION** → cherchez un amphi, un service ou une salle (ex. `A1-07`).
-   Toutes les salles des 4 niveaux sont listées avec leur distance.
-4. Le panneau **Itinéraire** donne la distance, la durée, les changements
-   d'étage et les consignes (« Marchez 22 m vers le Sud-Ouest », « Prenez
-   l'escalier jusqu'à l'étage 3 »). Cochez **Sans escaliers** pour passer par
-   les ascenseurs.
-5. **Démarrer le guidage** : l'application choisit le mode (pastille **AR**
-   ou **CAMÉRA** sur le bouton). La carte en haut de l'écran montre l'icône
-   du prochain virage, la distance en grand, l'action (« Tournez à gauche »),
-   une barre de progression et les mètres restants. Une **voix** annonce les
-   virages (« Dans 10 mètres, tournez à gauche ») et le téléphone vibre au
-   moment de tourner ; le bouton 🔊/🔇 coupe la voix.
+1. **Ouvrez le lien** dans Chrome. La maquette 3D de SUP'COM s'affiche.
+2. **Où allez-vous ?** — touchez le champ en haut de l'écran et tapez un
+   amphi, un service ou une salle (`amphi`, `B2-05`, `accueil`…). Les filtres
+   (Amphis, Salles, Labos, Bureaux, Services, Accès) réduisent la liste, les
+   lettres trouvées sont surlignées, vos destinations récentes viennent en
+   premier ; au clavier, ↑ ↓ puis Entrée.
+3. **Départ** — la pastille en bas indique d'où part l'itinéraire. Pour le
+   changer : **Scanner** (QR code le plus proche), **Changer** (liste des
+   lieux), toucher le plan, ou dehors **GPS** (menu ☰).
+4. La **carte d'itinéraire** en bas donne la destination, la distance, la
+   durée et les changements d'étage ; **Étapes et options** déplie les
+   consignes (« Marchez 22 m vers le Sud-Ouest », « Prenez l'escalier jusqu'à
+   l'étage 2 ») et la case **Sans escaliers**.
+5. **Visite 3D** — parcourez vous-même le trajet, à la première personne,
+   dans le bâtiment en 3D :
+   - **Z Q S D** (ou W A S D / flèches) pour marcher, **Maj** pour courir ;
+   - **la souris** pour regarder : cliquez dans la vue pour la capturer,
+     **Échap** pour la libérer (ou glissez avec le bouton enfoncé) ;
+   - sur un téléphone : le **joystick** en bas à gauche fait marcher, glisser
+     sur la moitié droite fait tourner la tête ;
+   - les **chevrons lumineux** au sol, la **flèche** en haut et la
+     **mini-carte** (en haut à droite, tournée dans votre sens) montrent le
+     chemin ; le bandeau donne la consigne et les mètres restants ;
+   - chaque porte porte la **plaque** de sa salle ; les salles de cours ont
+     leurs tables, leur tableau et le bureau de l'enseignant ;
+   - devant un **escalier** ou un **ascenseur**, choisissez l'étage (celui de
+     l'itinéraire est mis en avant) ou appuyez sur **E** ;
+   - si vous vous éloignez du trajet, un nouvel itinéraire part de là où vous
+     êtes ; « Arrivé » s'affiche quand vous entrez dans la salle ;
+   - **✕** ou **Échap** revient au plan.
+6. **Guidage** — sur place, l'application vous guide avec le téléphone
+   (pastille **AR** ou **CAMÉRA** sur le bouton). La carte en haut de l'écran
+   montre l'icône du prochain virage, la distance en grand, l'action
+   (« Tournez à gauche »), une barre de progression et les mètres restants.
+   Une **voix** annonce les virages et le téléphone vibre au moment de
+   tourner ; le bouton 🔊/🔇 coupe la voix.
 
    **Mode AR** : tenez-vous à l'endroit du QR scanné et tenez le téléphone
    devant vous, caméra vers le couloir. Marchez normalement :
@@ -75,23 +90,35 @@ où vous en êtes (✓ = fait) ; touchez une étape pour l'ouvrir.
      une fois arrivé ;
    - **Rescanner** au QR suivant pour corriger la position (la caméra se
      rouvre toute seule), **Quitter** pour revenir au plan.
-6. Au QR suivant, **Scanner** pour recaler la position ; l'itinéraire est
+7. Au QR suivant, **Scanner** pour recaler la position ; l'itinéraire est
    recalculé. Le téléphone vibre à l'arrivée.
-7. **Quitter AR** termine le guidage.
+8. **Quitter AR** termine le guidage.
 
 ## Comprendre l'écran
 
 | Élément | Signification |
 |---|---|
-| **RDC / 1 / 2 / 3 / Tous** | Étage affiché dans la vue 3D |
-| **3D / Campus / Plan** | **3D** : vue en coupe de l'étage choisi, en plein jour (salles, murs coupés, escaliers, ascenseurs vitrés, amphithéâtres avec gradins et sièges), « Tous » empile les étages ; **Campus** (vue d'ouverture du site) : maquette extérieure de SUP'COM en plein jour (tours, aile vitrée, arche d'entrée, drapeaux, parvis) — toucher un étage, un lieu ou lancer un itinéraire revient à la vue 3D ; plan vu de dessus, nord en haut |
-| Rose N / E / S / O | Boussole ; touchez-la pour l'activer, la lecture indique le cap (« NE 47° ») |
-| **GPS** | Position à l'extérieur des bâtiments |
-| **Relevé** | Mode équipe : nommer une salle, signaler une porte absente du plan |
-| Ligne cyan + chevrons | Itinéraire ; trait vertical rouge = escalier, vert = ascenseur |
-| Balise cyan | Destination |
-| Pastille verte « Vous êtes ici » | Dernière position connue |
-| Badge **AR : WebGPU prête / flag WebGPU-XR / non disponible** | État de la réalité augmentée ; touchez-le pour le diagnostic |
+| Champ **Où allez-vous ?** (en haut) | Recherche d'une destination |
+| Menu **☰** | **État du bâtiment**, **GPS**, **Relevé**, **Diagnostic AR** |
+| Pastille sous le champ | Bâtiment, étage affiché, état du réseau |
+| **Tous / 3 / 2 / 1 / RDC** (à droite) | Étage affiché |
+| Icônes maison / cube / carte | **Campus** : maquette extérieure de SUP'COM en plein jour ; **3D** : vue en coupe de l'étage (salles meublées, murs coupés, escaliers, ascenseurs vitrés, amphithéâtres) ; **Plan** : vue de dessus, nord en haut |
+| **+ / −** et ⌖ | Zoom et recentrage sur l'itinéraire ou le bâtiment |
+| Rose N / E / S / O | Boussole ; touchez-la pour l'activer |
+| Ligne cyan + chevrons | Itinéraire |
+| Balise | Destination |
+| Pastille **Départ** + **Scanner** (en bas) | Point de départ ; scanner un QR code |
+
+**Bouger la vue 3D :** glisser pour tourner, clic droit ou Maj + glisser pour
+déplacer, molette ou pincement pour zoomer vers le doigt / le curseur,
+double-clic pour zoomer, rotation à deux doigts ; au clavier : flèches
+(déplacer), A / E (tourner), + / − (zoom).
+
+**État du bâtiment** (menu ☰) : ouvrir ou fermer l'entrée principale et les
+autres entrées (ou les laisser suivre les horaires, avec une heure simulée),
+mettre un ascenseur ou un escalier hors service, fermer une salle ;
+l'itinéraire change aussitôt et les portes vitrées s'ouvrent ou se ferment
+en 3D (voyant vert / rouge).
 
 ## Bon à savoir
 
@@ -112,7 +139,7 @@ où vous en êtes (✓ = fait) ; touchez une étape pour l'ouvrir.
 | « QR code inconnu » | Le QR n'appartient pas au plan de SUP'COM |
 | Vue 3D absente | WebGPU requis : Chrome à jour (Android 12+) |
 | « AR : flag WebGPU-XR » | Activez `chrome://flags/#webxr-webgpu-binding` et relancez Chrome |
-| AR indisponible, cause inconnue | Touchez le badge AR : le diagnostic indique le maillon manquant |
+| AR indisponible, cause inconnue | Menu ☰ → **Diagnostic AR** : le diagnostic indique le maillon manquant |
 | Message « touchez à nouveau Guidage AR » | Touchez encore une fois : la configuration simplifiée démarre |
 | Flèche mal orientée | Recalibrez la boussole (8), rescannez un QR, reposez la flèche |
 | « sol estimé » dans le bandeau AR | Visez le sol quelques secondes, bougez lentement, allumez la lumière ; sinon le guidage continue à hauteur estimée |

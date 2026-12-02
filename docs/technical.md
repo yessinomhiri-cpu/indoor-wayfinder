@@ -1,6 +1,6 @@
 # Documentation technique — Indoor Wayfinder
 
-**Version :** 3.8.0 — campus SUP'COM, WebGPU, guidage AR, mode caméra, maquette extérieure (vue Campus) et vue en coupe des étages
+**Version :** 4.1.0 — arborescence du superviseur, boucle d'animation, bâtiments génériques, états des portes, visite 3D à la première personne, intérieurs meublés, interface reconstruite
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
 
@@ -20,47 +20,69 @@ augmentée WebXR orienté par la boussole.
 | AR | WebXR `immersive-ar` + `hit-test` + `anchors` + `dom-overlay`, fonctionnalité de session **`webgpu`** (`XRGPUBinding`) |
 | Localisation | QR (`getUserMedia` + `BarcodeDetector` / jsQR 1.4.0), GPS extérieur (Geolocation) |
 | Orientation | DeviceOrientation absolu (`deviceorientationabsolute`) |
-| Données | `assets/campus/supcom.json` généré par `scripts/build-campus.mjs` |
-| Hors ligne | Service Worker `sw.js`, cache `indoor-wayfinder-v3.9.0` |
+| Données | `src/assets/buildings/<id>/` : profil `building.json` + plan `map.json` généré par `src/scripts/tools/import-plans.mjs` (`npm run import-plans`) |
+| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v4.1.0` |
 | Hébergement | HTTPS : Vercel (actif) ; GitHub Pages (à activer par le propriétaire du dépôt, accès admin requis) |
 
-Aucune ligne du code de l'application ne crée de contexte WebGL : `src/gpu.js`
+Aucune ligne du code de l'application ne crée d'autre contexte que WebGPU : `src/scripts/render/webgpu.mjs`
 ne construit un `WebGPURenderer` que si `navigator.gpu.requestAdapter()`
 renvoie un adaptateur, et rejette le renderer si Three.js n'est pas sur le
 backend WebGPU.
 
-## 3. Arborescence
+## 3. Arborescence (structure demandée par le superviseur)
 
 ```
-indoor-wayfinder/
-├── index.html               UI, import map (three@0.187.0 webgpu), styles
-├── manifest.json            PWA
-├── sw.js                    cache hors ligne
-├── diagnostic.html          diagnostic AR WebGPU du téléphone de démo
+project-root/
+├── docs/                         documentation, QR codes, captures
 ├── src/
-│   ├── main.js              NavigationService : contrôleur, état, UI
-│   ├── navigation.js        CampusMap, CampusRouter (Dijkstra), stratégies, étapes
-│   ├── view3d.js            CampusView3D : campus 3D WebGPU, palettes jour / nuit
-│   ├── exterior.js          CampusExterior : maquette extérieure (vue Campus)
-│   ├── exterior-textures.js textures procédurales de la maquette
-│   ├── interior.js          CampusInterior : intérieur des étages (vue en coupe)
-│   ├── mesh-soup.js         construction de maillages fusionnés
-│   ├── ar.js                ARGuide : immersive-ar sur WebGPU, flèche, chevrons
-│   ├── gpu.js               détection WebGPU, fabrique WebGPURenderer
-│   ├── diagnostic.js        vérification de la chaîne AR WebGPU + test AR réel
-│   ├── geo.js               Compass, GpsTracker
-│   ├── survey.js            SurveyStore (mode relevé)
-│   └── scanner.js           QR caméra / image
-├── assets/campus/
-│   ├── supcom.json          plan du campus généré (≈ 1,2 Mo)
-│   └── corrections.json     passages et noms relevés sur place
-├── scripts/
-│   ├── build-campus.mjs     import ArcGIS SUP'COM + OpenStreetMap
-│   ├── test-navigation.mjs  tests Node : campus, routage, boussole
-│   ├── test-guidance.mjs    tests Node : marches AR simulées
-│   └── test-diagnostic.mjs  tests Node : verdict du diagnostic
-└── docs/                    documentation, QR codes
+│   ├── assets/
+│   │   ├── buildings/index.json  liste des bâtiments
+│   │   ├── buildings/supcom/     building.json (profil), map.json (plan généré), corrections.json
+│   │   └── icons/                icônes PWA
+│   ├── scripts/
+│   │   ├── main.mjs              point d'entrée court : vérifie WebGPU, lance l'application
+│   │   ├── app/                  app.mjs (contrôleur / façade), boot-guard.mjs
+│   │   ├── core/                 building.mjs (BuildingMap), building-loader.mjs, router.mjs,
+│   │   │                         strategies.mjs, route-steps.mjs, geometry.mjs, access.mjs,
+│   │   │                         room-types.mjs, survey-store.mjs
+│   │   ├── render/               animation-loop.mjs (boucle d'animation), webgpu.mjs (renderer),
+│   │   │   │                     map-view.mjs (vue 3D), labels.mjs
+│   │   │   ├── building/         exterior, interior, furniture, doorways, doors, textures,
+│   │   │   │                     interior-textures, mesh-soup
+│   │   │   └── immersive/        immersive-view (visite 3D), player-controls, route-ribbon
+│   │   ├── xr/                   ar-session.mjs (WebXR Device API), camera-guide.mjs
+│   │   ├── guidance/             ar-guidance, route-path, route-follower, nav-format, voice
+│   │   ├── sensors/              geo.mjs (boussole, GPS), qr-scanner.mjs
+│   │   ├── ui/                   search-results, immersive-hud, access-panel
+│   │   ├── diagnostic/           diagnostic.mjs
+│   │   ├── tools/                import-plans.mjs, update-precache.mjs (Node, non chargés)
+│   │   └── tests/                *.test.mjs (node --test)
+│   ├── styles/                   tokens, base, controls, shell, route-card, search, walk,
+│   │                             guidance, camera, scan, access, fallback, accessibility, diagnostic
+│   ├── index.html                scripts `type="module"` dans le <head>, import map
+│   ├── diagnostic.html
+│   ├── sw.mjs                    Service Worker module
+│   └── manifest.webmanifest
+├── ATTRIBUTION.md · CHANGELOG.md · README.md · package.json
 ```
+
+### 3.1 Où se font le rendu et la WebXR Device API
+
+| Rôle | Fichier |
+|---|---|
+| **Boucle d'animation** : une seule par page ; à chaque image, `update(time)` de chaque système (portes, ruban d'itinéraire, visite), puis `render()` de la vue active ; statistiques i/s, ms, appels | `src/scripts/render/animation-loop.mjs` |
+| **Renderer WebGPU** (jamais d'autre backend) | `src/scripts/render/webgpu.mjs` |
+| Vue 3D de la carte (vue de la boucle hors visite) | `src/scripts/render/map-view.mjs` |
+| Visite 3D (vue de la boucle pendant la marche) | `src/scripts/render/immersive/immersive-view.mjs` |
+| **WebXR Device API** : `immersive-ar`, hit test, ancres, `XRGPUBinding` ; la session XR fournit `xrFrame` à la boucle | `src/scripts/xr/ar-session.mjs` |
+
+### 3.2 Bâtiments génériques
+
+`core/building-loader.mjs` lit `assets/buildings/index.json`, puis le profil
+`<id>/building.json` (nom, niveaux, entrée, horaires, réglages d'import,
+apparence) et le plan `<id>/map.json`. Le code ne contient aucun nom de salle
+ni coordonnée propre à SUP'COM : un autre bâtiment s'ajoute par un nouveau
+dossier et `npm run import-plans`.
 
 ## 4. Données du campus
 
@@ -80,7 +102,7 @@ indoor-wayfinder/
 ### 4.2 Import
 
 ```bash
-node scripts/build-campus.mjs
+npm run import-plans          # node src/scripts/tools/import-plans.mjs
 ```
 
 1. Conversion WGS84 → mètres locaux (origine : « Entrée principale »,
@@ -109,7 +131,7 @@ par un passage relevé.
 
 ## 5. Routage
 
-`CampusRouter.findRoute(from, to)` — `from` / `to` : id de lieu, code de salle,
+`Router.findRoute(from, to)` (`src/scripts/core/router.mjs`) — `from` / `to` : id de lieu, code de salle,
 alias QR ou point `{ level, x, y }` (toucher sur le plan, GPS).
 
 - Graphe : nœuds = cellules praticables des 4 niveaux, 8 voisins, coût =
@@ -130,7 +152,7 @@ alias QR ou point `{ level, x, y }` (toucher sur le plan, GPS).
 
 ## 6. Vue 3D (WebGPU)
 
-`CampusView3D` : murs extrudés (2,9 m), dalles depuis les cellules
+`MapView` (`src/scripts/render/map-view.mjs`) : murs extrudés (2,9 m), dalles depuis les cellules
 intérieures, portes / escaliers / ascenseurs en traits, niveaux espacés de
 3,6 m, bâtiments OSM extrudés. Sélecteur RDC / 1 / 2 / 3 / Tous ; étages
 inférieurs atténués ; vue orbite (glisser, pincer, deux doigts = déplacer)
@@ -140,13 +162,13 @@ chevrons animés, balise de destination, marqueur de position et cap.
 
 ### 6.1 Maquette extérieure (vue Campus)
 
-Le site s'ouvre sur cette vue. Le bouton **Campus** affiche `CampusExterior` (`src/exterior.js`), construit
+Le site s'ouvre sur cette vue. Le bouton **Campus** affiche `Exterior` (`src/scripts/render/building/exterior.mjs`), construit
 une fois au démarrage, et passe la scène en palette de jour
 (`#applyEnvironment` : ciel, brouillard, lumières, sol, zones OSM par type) ;
 les étages intérieurs sont masqués. Choisir un étage, un lieu ou un itinéraire
 revient à la vue 3D (`onViewModeChange` met à jour la barre d'outils).
 
-- **Données** : `scripts/build-campus.mjs` écrit `floors[].outline` (marching
+- **Données** : `src/scripts/tools/import-plans.mjs` écrit `floors[].outline` (marching
   squares sur l'emprise de chaque étage à 0,5 m, Douglas–Peucker 0,3 m ;
   anneaux extérieurs anti-horaires, cours intérieures horaires) et
   `exterior.apron` (emprise du RDC dilatée de 6 m).
@@ -169,7 +191,7 @@ revient à la vue 3D (`onViewModeChange` met à jour la barre d'outils).
   OSM et hors parvis d'entrée), lampadaires, voies OSM en rubans, ciel en
   dégradé qui suit la caméra, soleil d'après-midi avec ombres (PCF, 2048²),
   actif seulement dans cette vue.
-- **Textures** : `src/exterior-textures.js`, dessinées sur canvas (aucune
+- **Textures** : `src/scripts/render/building/textures.mjs`, dessinées sur canvas (aucune
   image externe). Référence : vidéo officielle SUP'COM (voir `ATTRIBUTION.md`).
 
 ### 6.2 Vue en coupe des étages (bouton 3D)
@@ -177,7 +199,7 @@ revient à la vue 3D (`onViewModeChange` met à jour la barre d'outils).
 Le bouton **3D** et les onglets d'étage montrent la même maquette de jour,
 coupée : le bâtiment extérieur est un `ClippingGroup` (plan de coupe WebGPU,
 ombres coupées aussi) coupé à `niveau × 3,6 m + 2,2 m`, et `CampusInterior`
-(`src/interior.js`) affiche l'intérieur de l'étage choisi. « Tous » empile les
+(`src/scripts/render/building/interior.mjs`) affiche l'intérieur de l'étage choisi. « Tous » empile les
 quatre intérieurs sans l'enveloppe ; « Plan » garde le plan de nuit vu de
 dessus. Chaque étage est construit à son premier affichage.
 
@@ -194,6 +216,70 @@ dessus. Chaque étage est construit à son premier affichage.
 - **Interaction** : toucher le sol d'une salle place la position (sol de
   l'étage affiché) ; itinéraire, balise et étiquettes dessinés dans la coupe.
 
+### 6.3 États d'accès du bâtiment
+
+`AccessControl` (`src/scripts/core/access.mjs`) tient l'état de chaque entrée
+extérieure (`auto` = selon les horaires du profil, `open`, `closed`), des
+ascenseurs et escaliers (en service ou non) et des salles fermées, avec une
+heure simulée. `blockedCells(niveau)` donne les cellules des portes fermées ;
+le routeur les évite, enlève les connecteurs hors service et explique un
+échec (« bâtiment fermé », « aucun ascenseur en service »). Le panneau
+**État du bâtiment** (`ui/access-panel.mjs`) modifie l'état ; il est sauvegardé
+(`toJSON` / `restore`). `render/building/doors.mjs` fait coulisser les portes
+vitrées (système de la boucle d'animation) avec un voyant vert / rouge.
+
+### 6.4 Visite 3D à la première personne
+
+`ImmersiveView` (`src/scripts/render/immersive/immersive-view.mjs`) devient la
+vue de la boucle d'animation : même scène que la carte, murs pleine hauteur
+(3,2 m), plafonds, sans coupe ni étiquettes.
+
+- **Contrôles** (`player-controls.mjs`) : Z/W ↑ avancer, S ↓ reculer, Q/A ←
+  et D → de côté, Maj courir (1,5 → 3,2 m/s, accélération lissée), souris
+  avec verrouillage du pointeur (ou glisser), E escalier / ascenseur ; au
+  toucher : joystick à gauche, regard à droite.
+- **Collisions** : corps de 0,24 m de rayon (9 points) testé contre les
+  cellules bloquées de la grille, les portes fermées et l'emprise du
+  mobilier, par sous-pas de 8 cm ; sur la ligne de l'itinéraire (± 1
+  cellule), seul le centre est testé, car l'itinéraire de la grille peut
+  passer en diagonale entre deux cellules de mur. Bloqué : glissement selon
+  la tangente du mur (normale estimée sur 16 directions), sinon pas vers la
+  ligne de l'itinéraire si elle est à moins de 2 m (en avant, sinon en
+  travers), sinon pas tourné de 20 à 80°.
+- **Itinéraire** : ruban de chevrons animés au sol (`route-ribbon.mjs`),
+  colonnes de lumière aux changements d'étage, balise à l'arrivée ; consigne,
+  distance restante, flèche de direction et mini-carte tournante
+  (`ui/immersive-hud.mjs`). Hors de l'itinéraire > 3,5 m pendant 1,2 s :
+  nouvel itinéraire depuis la position. Arrivée : dans la salle ou à 2,2 m.
+- **Étages** : à moins de 1,6 m d'un escalier / ascenseur, choix de l'étage
+  (l'étage de l'itinéraire est mis en avant) ; montée de la caméra en 1,1 s
+  avec un fondu, arrivée face à la suite du trajet. À l'arrivée dans la
+  salle, la vue se tourne vers son centre.
+- **Mobilier sur l'itinéraire** : certains plans font passer l'itinéraire par
+  une salle meublée ; les meubles à moins de 0,5 m du trajet sont masqués
+  pendant la visite et ne bloquent pas.
+
+### 6.5 Intérieurs meublés
+
+- **Type de salle** (`core/room-types.mjs`) : d'après le nom (amphi, labo,
+  bureau, bibliothèque, buvette, sanitaires…) ou, sinon, la surface.
+- **Mobilier** (`render/building/furniture.mjs`) : repère de la salle par
+  l'axe principal de ses cellules ; le « devant » est le côté opposé aux
+  portes. Salle de cours : tableau blanc, bureau de l'enseignant, rangées de
+  tables à deux chaises face au tableau ; labo : paillasses avec écrans et
+  tabourets ; bureau : bureau, écran, chaise, armoire, plante ; réunion,
+  bibliothèque, buvette, réserve. Une pièce n'est posée que si son emprise
+  tient dans la salle, loin des murs, sans chevaucher une autre. Une
+  `InstancedMesh` par modèle.
+- **Portes** (`render/building/doorways.mjs`) : depuis `floors[].doorways`
+  du plan (axe, largeur, salles de part et d'autre), cadre métallique,
+  battant replié à plat contre le mur, plaque avec le nom de la salle lisible côté couloir
+  (atlas de texture, 3 appels de dessin par étage).
+- **Matières** (`render/building/interior-textures.mjs`) : carrelage teinté
+  par type de salle, murs avec plinthe, faux plafond à dalles 60 cm et
+  panneaux LED émissifs ; éclairage intérieur chaud et lampe qui suit le
+  marcheur.
+
 ## 7. Réalité augmentée
 
 `ARGuide.prepare()` (au démarrage) : `immersive-ar` supporté ?
@@ -208,7 +294,7 @@ affichée et le toucher suivant utilise `['webgpu', 'hit-test']`.
 Avec Three.js r187, la boucle `setAnimationLoop` est posée **avant**
 `renderer.xr.setSession()`.
 
-**Localisation en continu (`src/ar-guidance.js`).** Le QR scanné fixe le point
+**Localisation en continu (`src/scripts/guidance/ar-guidance.mjs`).** Le QR scanné fixe le point
 de départ ; ARCore suit chaque pas et chaque rotation (pose de la caméra
 WebXR). La transformation monde AR → plan (angle φ, translation δ) part de la
 boussole puis est corrigée par **correspondance cartographique** toutes les
@@ -229,7 +315,7 @@ ascenseur, épingle de destination, **murs réels en occulteurs invisibles**
 qui tourne avec l'utilisateur, la pièce traversée, la confiance, une
 mini-carte orientée et les boutons Aligner / Je suis à… / Quitter.
 
-**Précision mesurée (simulation, `scripts/test-guidance.mjs`) :** erreur
+**Précision mesurée (simulation, `src/scripts/tests/guidance.test.mjs`) :** erreur
 moyenne < 0,6 m et alignement à moins de 3° malgré une boussole faussée de
 ±15° ; dans un grand espace ouvert avec dérive forte et utilisateur hors
 itinéraire, l'erreur peut atteindre quelques mètres → « Je suis à… » ou
@@ -241,7 +327,7 @@ La liaison WebXR/WebGPU n'est pas encore activée par défaut dans Chrome
 (Chrome Platform Status, fonctionnalité 5077077997649920).
 
 **Sol non détecté (risque « Hit Testing instable »).** `FloorEstimator`
-(`ar-guidance.js`) donne la hauteur du sol : médiane des derniers impacts
+(`guidance/ar-guidance.mjs`) donne la hauteur du sol : médiane des derniers impacts
 ARCore situés 0,7 à 2,4 m sous le téléphone (*détecté*) ; sinon 1,45 m sous
 le téléphone, lissé sur 1,2 s pour ne pas suivre les mouvements de la main
 mais suivre les escaliers (*estimé*, annoncé après 3 s). Les impacts d'un
@@ -260,11 +346,11 @@ est dessinée sans test de profondeur pour ne jamais être masquée par les murs
 
 ### 7.1 Mode Caméra (sans ARCore)
 
-`CameraGuide` (`camera-guide.js`) : flux `getUserMedia` (caméra arrière) en
+`CameraGuide` (`xr/camera-guide.mjs`) : flux `getUserMedia` (caméra arrière) en
 plein écran, canvas WebGPU transparent par-dessus (`createWebGPURenderer({
 alpha: true })`) avec la même flèche (`createGuideArrow`). Lacet de la flèche
 = `targetBearing − cap boussole` ; tangage de la caméra virtuelle = `beta −
-90°` (inclinaison du téléphone). `RouteFollower` (`route-follower.js`) fait
+90°` (inclinaison du téléphone). `RouteFollower` (`guidance/route-follower.mjs`) fait
 du *pedestrian dead reckoning* contraint à l'itinéraire : `StepDetector`
 détecte les pas sur la norme de `accelerationIncludingGravity` (moyenne lente
 1 s, rapide 50 ms, seuil 1,2 m/s², ≥ 320 ms entre deux pas) ; chaque pas
@@ -274,8 +360,8 @@ Sans boussole (ordinateur + webcam), le clavier simule la marche.
 
 ### 7.2 Interface de guidage et voix
 
-`nav-format.js` découpe l'instruction (« Dans 6 m, tournez à gauche » →
-« 6 m » + « Tournez à gauche » + icône). `voice.js` : `VoiceAnnouncer`
+`guidance/nav-format.mjs` découpe l'instruction (« Dans 6 m, tournez à gauche » →
+« 6 m » + « Tournez à gauche » + icône). `guidance/voice.mjs` : `VoiceAnnouncer`
 (pur, testé) décide quoi dire et quand (12 m puis 3 m avant chaque virage,
 escalier une fois, demi-tour au plus toutes les 8 s, arrivée une fois) ;
 `Voice` parle via `speechSynthesis` (fr-FR), préférence en `localStorage`.
@@ -291,7 +377,7 @@ immobile avec itinéraire), 720 → 20 (sans itinéraire).
 
 `activate` ne recharge plus les onglets (`client.navigate` supprimé) : la
 page se recharge une seule fois après une mise à jour, et attend la fin
-d'un guidage en cours (`registerServiceWorker` dans `main.js`).
+d'un guidage en cours (`registerServiceWorker` dans `app/app.mjs`, `type: 'module'`).
 
 ## 8. Boussole et GPS
 
@@ -317,7 +403,7 @@ Cartes prêtes : `docs/qr-codes/` ; planche par niveau : `docs/qr-codes.html`.
 Lien direct : `?depart=ID&destination=ID`.
 
 **Génération.** Les cartes sont produites hors ligne avec Python `qrcode` +
-Pillow à partir de `assets/campus/supcom.json` : le payload est l'identifiant
+Pillow à partir de `src/assets/buildings/supcom/map.json` : le payload est l'identifiant
 du lieu, les modules sont entiers pour un décodage fiable. La planche
 `docs/qr-codes.html` interroge QuickChart pour imprimer toutes les salles d'un
 étage. Détail des fichiers : `docs/qr-codes/README.md`.
@@ -328,12 +414,11 @@ du lieu, les modules sont entiers pour un décodage fiable. La planche
 git clone https://github.com/yessinomhiri-cpu/indoor-wayfinder.git
 cd indoor-wayfinder
 # aucune dépendance npm : Three.js et jsQR sont chargés depuis le CDN épinglé
-npm test                                    # 68 tests : routage, guidage AR, mode caméra, diagnostic, contours extérieurs
-python -m http.server 8000                  # puis http://localhost:8000
+npm test                                    # 84 tests : routage, états d'accès, guidage AR, mode caméra, voix, diagnostic, extérieur
+npm run serve                               # sert src/ sur http://localhost:8000
 ```
 
-**Sur le téléphone de démo :** `diagnostic.html` (badge **AR : …** de
-l'application) vérifie HTTPS, Chrome Android, adaptateur WebGPU
+**Sur le téléphone de démo :** `src/diagnostic.html` (menu → **Diagnostic AR**) vérifie HTTPS, Chrome Android, adaptateur WebGPU
 `xrCompatible`, device GPU (rendu de test), WebXR, `immersive-ar` (ARCore),
 `XRGPUBinding` (flag), caméra, BarcodeDetector, boussole, Wake Lock,
 vibration, Service Worker et cache hors ligne. Son **test AR réel** ouvre une
@@ -346,7 +431,7 @@ de détection du sol et ancre. Procédure complète :
 ## 12. Déploiement
 
 HTTPS obligatoire (caméra, WebXR, WebGPU, Service Worker). Après une
-modification d'un fichier mis en cache, augmenter `CACHE_NAME` dans `sw.js`.
+modification d'un fichier mis en cache, augmenter `CACHE_NAME` dans `src/sw.mjs` puis lancer `npm run precache`.
 
 Déploiement actif (Vercel) :
 
@@ -359,5 +444,7 @@ Adresse : <https://indoor-wayfinder-lyart.vercel.app>.
 GitHub Pages est demandé par le cahier des charges, mais le site
 `github.io/indoor-wayfinder` est encore en 404 : seul le propriétaire du
 dépôt (accès admin) peut l'activer dans **Settings → Pages → Deploy from a
-branch → main / (root)**. Une fois activé, le même build statique est servi
-en HTTPS ; aucun serveur applicatif n'est nécessaire.
+branch** ou, le site étant le dossier `src/`, par une action GitHub Pages qui
+publie `src/`. Une fois activé, le même site statique est servi en HTTPS ;
+aucun serveur applicatif n'est nécessaire. Sur Vercel, le dossier de sortie
+est `src/`.
