@@ -5,14 +5,19 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-11-28
- * Version      : 4.0.0
+ * Modified     : 2026-12-02
+ * Version      : 4.2.0 (closed doors that open as the walker comes; code on every door)
  * Description  : Interior doors of one floor, from the doorways of the plan
- *                data (every door symbol, any building): a metal frame, a
- *                wooden leaf standing open into the room it serves, and the
- *                room's name plate above the door, on the corridor side (on
- *                both sides between two rooms). Plates share one texture
- *                atlas: three draw calls per floor.
+ *                data (every door symbol, any building):
+ *                  - a metal frame;
+ *                  - a wooden leaf, CLOSED by default, hinged on one post and
+ *                    swinging into the room it serves; during the walk the
+ *                    leaves near the walker open smoothly and close behind
+ *                    (DoorSet.update, a system of the animation loop);
+ *                  - the room's code on the leaf itself, on both faces, at
+ *                    eye height (moves with the leaf);
+ *                  - the room's name on a plate above the door, corridor side.
+ *                One texture atlas for every label; four draw calls per floor.
  * ==========================================================================
  */
 
@@ -22,36 +27,177 @@ import { createPlateAtlas } from './interior-textures.mjs';
 
 const DOOR_HEIGHT = 2.1;
 const FRAME = 0.07;
-const OPEN_ANGLE = THREE.MathUtils.degToRad(176); // folded flat against the wall, clear of the way in
-const PLATE_HEIGHT = 2.32;     // centre of the plate above the door
+const LEAF_THICKNESS = 0.045;
+const OPEN_ANGLE = THREE.MathUtils.degToRad(90); // fully open
+const OPEN_DEPTH = 1.8;        // the door opens when the walker is in front of it, this close (m)
+const DOUBLE_DOOR = 1.2;       // wider openings get two leaves
+const OPEN_SPEED = 2.2;        // open / close progress per second
+const PLATE_HEIGHT = 2.32;     // centre of the name plate above the door
 const PLATE_W = 0.62;
+const LEAF_PLATE_HEIGHT = 1.55;
+const LEAF_PLATE_W = 0.34;
 const WALL_OFFSET = 0.16;      // from the wall axis to its face
 
 const frameMaterial = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.45, metalness: 0.5, side: THREE.DoubleSide });
-const leafMaterial = new THREE.MeshStandardMaterial({ color: 0x9a6b43, roughness: 0.6, side: THREE.DoubleSide });
+const leafMaterial = new THREE.MeshStandardMaterial({ color: 0x9a6b43, roughness: 0.6 });
+// Leaf geometry: hinge at the local origin, leaf along +x (scaled to the width)
+const leafGeometry = new THREE.BoxGeometry(1, DOOR_HEIGHT - 0.02, LEAF_THICKNESS).translate(0.5, (DOOR_HEIGHT - 0.02) / 2, 0);
+
+/**
+ * The doors of one floor: closed leaves that open near the walker.
+ */
+export class DoorSet {
+  constructor(doors, leafMesh, leafPlates, base) {
+    this.doors = doors;
+    this.leafCount = doors.reduce((n, door) => n + door.leaves.length, 0);
+    this.leafMesh = leafMesh;
+    this.leafPlates = leafPlates;
+    this.base = base;
+    this.moving = new Set();
+    this.matrix = new THREE.Matrix4();
+    this.rotation = new THREE.Quaternion();
+    this.axis = new THREE.Vector3(0, 1, 0);
+    this.position = new THREE.Vector3();
+    this.scale = new THREE.Vector3();
+    doors.forEach((door) => this.#place(door));
+    leafMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Leaf matrices and code plate of one door from its opening (0 shut … 1 open). */
+  #place(door) {
+    for (const leaf of door.leaves) {
+      const angle = leaf.angle + OPEN_ANGLE * door.swing * leaf.turn * smooth(door.open);
+      this.rotation.setFromAxisAngle(this.axis, angle);
+      this.position.set(leaf.hinge[0], this.base, -leaf.hinge[1]);
+      this.scale.set(leaf.width, 1, 1);
+      this.matrix.compose(this.position, this.rotation, this.scale);
+      this.leafMesh.setMatrixAt(leaf.index, this.matrix);
+      if (this.leafPlates && door.plate >= 0 && leaf === door.leaves[0]) writeLeafPlates(this.leafPlates.geometry, door, leaf, angle, this.base);
+    }
+  }
+
+  /**
+   * Animation-loop system during the walk: a door opens when the walker is
+   * in front of it (within its width, OPEN_DEPTH away), away from the
+   * walker; the others close.
+   * @param {number} delta – Seconds since the last frame.
+   * @param {{x:number, y:number}|null} walker – null: close every door.
+   */
+  update(delta, walker) {
+    let changed = false;
+    for (const door of this.doors) {
+      let near = false;
+      let side = 0;
+      if (walker) {
+        const rx = walker.x - door.x;
+        const ry = walker.y - door.y;
+        const across = rx * door.nx + ry * door.ny;
+        const along = Math.abs(rx * door.ny - ry * door.nx);
+        near = Math.abs(across) < OPEN_DEPTH && along < door.half + 0.5;
+        side = Math.sign(across);
+      }
+      // A shut door opens away from the walker
+      if (near && door.open === 0 && side) door.swing = -side;
+      const target = near ? 1 : 0;
+      if (door.open === target) continue;
+      door.open = target > door.open ? Math.min(1, door.open + OPEN_SPEED * delta) : Math.max(0, door.open - OPEN_SPEED * delta);
+      this.#place(door);
+      changed = true;
+    }
+    if (changed) {
+      this.leafMesh.instanceMatrix.needsUpdate = true;
+      if (this.leafPlates) this.leafPlates.geometry.attributes.position.needsUpdate = true;
+    }
+  }
+
+  /** Every door shut at once (map views). */
+  closeAll() {
+    for (const door of this.doors) {
+      if (!door.open) continue;
+      door.open = 0;
+      this.#place(door);
+    }
+    this.leafMesh.instanceMatrix.needsUpdate = true;
+    if (this.leafPlates) this.leafPlates.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
+/** Ease in-out of the opening. */
+function smooth(t) {
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Writes the two code plates of a leaf (front and back faces, 6 vertices
+ * each) into the shared geometry, for the leaf turned to plan `angle`.
+ */
+function writeLeafPlates(geometry, door, leaf, angle, base) {
+  const position = geometry.attributes.position;
+  const normal = geometry.attributes.normal;
+  const lx = Math.cos(angle);
+  const ly = Math.sin(angle);
+  const nx = -ly;
+  const ny = lx;
+  const centre = leaf.width * 0.55;
+  const cx = leaf.hinge[0] + lx * centre;
+  const cy = leaf.hinge[1] + ly * centre;
+  const h = LEAF_PLATE_W / door.plateAspect;
+  const y0 = base + LEAF_PLATE_HEIGHT - h / 2;
+  const y1 = base + LEAF_PLATE_HEIGHT + h / 2;
+  const w = LEAF_PLATE_W / 2;
+  const off = LEAF_THICKNESS / 2 + 0.004;
+  let k = door.plate * 12;
+  for (const side of [1, -1]) {
+    // Face toward side·n; text runs to the reader's right (−side·leaf direction)
+    const px = cx + nx * off * side;
+    const py = cy + ny * off * side;
+    const rx = -lx * side;
+    const ry = -ly * side;
+    const corners = [
+      [px - rx * w, y0, py - ry * w], [px + rx * w, y0, py + ry * w], [px + rx * w, y1, py + ry * w],
+      [px - rx * w, y0, py - ry * w], [px + rx * w, y1, py + ry * w], [px - rx * w, y1, py - ry * w]
+    ];
+    for (const [x, y, z] of corners) {
+      position.setXYZ(k, x, y, -z);
+      normal.setXYZ(k, nx * side, 0, -ny * side);
+      k++;
+    }
+  }
+}
 
 /**
  * buildDoorways
  * -------------
  * @param {import('../../core/building.mjs').BuildingMap} buildingMap
  * @param {number} level
- * @returns {{group: THREE.Group, plates: THREE.Mesh|null}}
+ * @returns {{group: THREE.Group, plates: THREE.Mesh|null, doors: DoorSet|null}}
  */
 export function buildDoorways(buildingMap, level) {
   const floor = buildingMap.getFloor(level);
   const group = new THREE.Group();
   group.name = `doorways-${level}`;
   const doorways = (floor && floor.doorways) || [];
-  if (!doorways.length) return { group, plates: null };
+  if (!doorways.length) return { group, plates: null, doors: null };
   const base = level * buildingMap.floorHeight + 0.15;
 
   const frames = new Soup();
-  const leaves = [];
+  const doors = [];
+  let leafCount = 0;
   const plates = [];
+  const labels = [];
+  const labelIndex = new Map();
+  const label = (text) => {
+    if (!labelIndex.has(text)) { labelIndex.set(text, labels.length); labels.push(text); }
+    return labelIndex.get(text);
+  };
   const nameOf = (id) => {
     const place = buildingMap.getPlace(id);
     if (!place) return null;
     return place.official || place.surveyed ? place.name : (place.code || place.name);
+  };
+  const codeOf = (id) => {
+    const place = buildingMap.getPlace(id);
+    return place ? (place.code || place.name) : null;
   };
 
   for (const d of doorways) {
@@ -67,64 +213,95 @@ export function buildDoorways(buildingMap, level) {
     frames.box(b, [b[0] + ax * FRAME, b[1] + ay * FRAME], 0.22, base, base + DOOR_HEIGHT + FRAME);
     frames.box(a, b, 0.22, base + DOOR_HEIGHT, base + DOOR_HEIGHT + FRAME);
 
-    // Leaf: hinged at `a` on the room's wall face, folded back flat against that wall
+    // Leaves, shut across the opening: one hinged at `a`, or two (double
+    // door) hinged at both posts; they open into the room unless the walker
+    // comes from it
     const intoSide = d.rooms && d.rooms[0] ? 1 : d.rooms && d.rooms[1] ? -1 : 1;
-    const swing = OPEN_ANGLE * intoSide;
-    const dirX = ax * Math.cos(swing) + nx * Math.sin(swing);
-    const dirY = ay * Math.cos(swing) + ny * Math.sin(swing);
-    const leafW = d.width - 0.04;
-    const hx = a[0] + nx * intoSide * (WALL_OFFSET + 0.03);
-    const hy = a[1] + ny * intoSide * (WALL_OFFSET + 0.03);
-    leaves.push({ x: hx + dirX * leafW / 2, y: hy + dirY * leafW / 2, angle: Math.atan2(dirY, dirX), width: leafW });
+    const served = d.rooms && (d.rooms[0] || d.rooms[1]);
+    const code = served && codeOf(served);
+    const leaves = d.width > DOUBLE_DOOR
+      ? [
+          { index: leafCount++, hinge: [a[0] + ax * 0.01, a[1] + ay * 0.01], angle: d.angle, turn: 1, width: d.width / 2 - 0.02 },
+          { index: leafCount++, hinge: [b[0] - ax * 0.01, b[1] - ay * 0.01], angle: d.angle + Math.PI, turn: -1, width: d.width / 2 - 0.02 }
+        ]
+      : [{ index: leafCount++, hinge: [a[0] + ax * 0.01, a[1] + ay * 0.01], angle: d.angle, turn: 1, width: d.width - 0.03 }];
+    doors.push({
+      x: d.x,
+      y: d.y,
+      nx,
+      ny,
+      half,
+      swing: intoSide,
+      leaves,
+      open: 0,
+      plate: -1,
+      label: code ? label(code) : -1
+    });
 
-    // Plates: on the side opposite the room, naming it
+    // Name plates above the door: on the side opposite the room, naming it
     for (const [index, sign] of [[0, -1], [1, 1]]) {
       const id = d.rooms && d.rooms[index];
       const name = id && nameOf(id);
       if (!name) continue;
-      plates.push({ name, x: d.x + nx * WALL_OFFSET * sign, y: d.y + ny * WALL_OFFSET * sign, faceX: nx * sign, faceY: ny * sign });
+      plates.push({ label: label(name), x: d.x + nx * WALL_OFFSET * sign, y: d.y + ny * WALL_OFFSET * sign, faceX: nx * sign, faceY: ny * sign });
     }
   }
 
-  const frameMesh = new THREE.Mesh(frames.geometry(), frameMaterial);
-  group.add(frameMesh);
-
-  const leafMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, DOOR_HEIGHT - 0.02, 0.045).translate(0, (DOOR_HEIGHT - 0.02) / 2, 0), leafMaterial, leaves.length);
-  const matrix = new THREE.Matrix4();
-  const rotation = new THREE.Quaternion();
-  const axis = new THREE.Vector3(0, 1, 0);
-  leaves.forEach((leaf, i) => {
-    rotation.setFromAxisAngle(axis, leaf.angle); // local x along the leaf (plan angle)
-    matrix.compose(new THREE.Vector3(leaf.x, base, -leaf.y), rotation, new THREE.Vector3(leaf.width, 1, 1));
-    leafMesh.setMatrixAt(i, matrix);
-  });
-  leafMesh.instanceMatrix.needsUpdate = true;
+  group.add(new THREE.Mesh(frames.geometry(), frameMaterial));
+  const leafMesh = new THREE.InstancedMesh(leafGeometry, leafMaterial, leafCount);
+  leafMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.add(leafMesh);
   group.traverse((child) => { if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; } });
 
   let plateMesh = null;
-  if (plates.length) {
-    const atlas = createPlateAtlas(plates.map((p) => p.name));
-    const soup = new Soup();
-    const h = PLATE_W / atlas.aspect;
-    plates.forEach((p, i) => {
-      // Quad facing (faceX, faceY): text runs to the reader's right
-      const rx = -p.faceY;
-      const ry = p.faceX;
-      const w = PLATE_W / 2;
-      const y0 = base + PLATE_HEIGHT - h / 2;
-      const y1 = base + PLATE_HEIGHT + h / 2;
-      const normal = [p.faceX, 0, -p.faceY];
-      soup.quad(
-        [p.x - rx * w, y0, -(p.y - ry * w)], [p.x + rx * w, y0, -(p.y + ry * w)],
-        [p.x + rx * w, y1, -(p.y + ry * w)], [p.x - rx * w, y1, -(p.y - ry * w)],
-        [normal, normal], atlas.uv(i)
-      );
-    });
-    plateMesh = new THREE.Mesh(soup.geometry(), new THREE.MeshBasicMaterial({ map: atlas.texture, toneMapped: false, side: THREE.FrontSide }));
-    plateMesh.name = 'door-plates';
-    group.add(plateMesh);
-  }
-  return { group, plates: plateMesh };
-}
+  let leafPlates = null;
+  if (labels.length) {
+    const atlas = createPlateAtlas(labels);
+    const plateMaterial = new THREE.MeshBasicMaterial({ map: atlas.texture, toneMapped: false, side: THREE.FrontSide });
 
+    // Name plates above the doors (static)
+    if (plates.length) {
+      const soup = new Soup();
+      const h = PLATE_W / atlas.aspect;
+      for (const p of plates) {
+        const rx = -p.faceY; // text runs to the reader's right
+        const ry = p.faceX;
+        const w = PLATE_W / 2;
+        const y0 = base + PLATE_HEIGHT - h / 2;
+        const y1 = base + PLATE_HEIGHT + h / 2;
+        const normal = [p.faceX, 0, -p.faceY];
+        soup.quad(
+          [p.x - rx * w, y0, -(p.y - ry * w)], [p.x + rx * w, y0, -(p.y + ry * w)],
+          [p.x + rx * w, y1, -(p.y + ry * w)], [p.x - rx * w, y1, -(p.y - ry * w)],
+          [normal, normal], atlas.uv(p.label)
+        );
+      }
+      plateMesh = new THREE.Mesh(soup.geometry(), plateMaterial);
+      plateMesh.name = 'door-plates';
+      group.add(plateMesh);
+    }
+
+    // Code plates on the leaves (moved with them): 12 vertices per door
+    const labelled = doors.filter((door) => door.label >= 0);
+    if (labelled.length) {
+      const count = labelled.length * 12;
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      const uvs = new Float32Array(count * 2);
+      labelled.forEach((door, i) => {
+        door.plate = i;
+        door.plateAspect = atlas.aspect;
+        const [u0, v0, u1, v1] = atlas.uv(door.label);
+        uvs.set([u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1, u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1], i * 24);
+      });
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      leafPlates = new THREE.Mesh(geometry, plateMaterial);
+      leafPlates.name = 'door-codes';
+      leafPlates.frustumCulled = false; // vertices move with the doors
+      group.add(leafPlates);
+    }
+  }
+  const doorSet = new DoorSet(doors, leafMesh, leafPlates, base);
+  return { group, plates: plateMesh, doors: doorSet };
+}

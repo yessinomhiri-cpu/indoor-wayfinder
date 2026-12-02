@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-11-28
- * Version      : 4.0.0
+ * Modified     : 2026-12-02
+ * Version      : 4.2.0 (projection with a hint: no jump between the arms of a hairpin)
  * Description  : A route as ONE continuous path in 3D: the walking legs of
  *                every floor joined by the stair / lift segments between
  *                floors. A distance s along it gives the plan position,
@@ -137,24 +137,32 @@ export class RoutePath {
   }
 
   /** @returns {number} Distance along the path of the point nearest (x, y) on a floor. */
-  project(level, x, y) {
+  project(level, x, y, near = null) {
     let best = 0;
-    let bestDistance = Infinity;
+    let bestScore = Infinity;
+    let found = false;
     for (let i = 0; i + 1 < this.points.length; i++) {
       const a = this.points[i];
       const b = this.points[i + 1];
       if (a.level !== level && b.level !== level) continue;
+      // With a hint (the walker's last position on the route): only nearby
+      // segments, so a hairpin round a thin wall end never makes it jump arms
+      if (near !== null && (this.cumulative[i + 1] < near - 4 || this.cumulative[i] > near + 8)) continue;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const span = dx * dx + dy * dy;
       const t = span ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / span)) : 0;
       const distance = Math.hypot(a.x + dx * t - x, a.y + dy * t - y);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = this.cumulative[i] + (this.cumulative[i + 1] - this.cumulative[i]) * t;
+      const along = this.cumulative[i] + (this.cumulative[i + 1] - this.cumulative[i]) * t;
+      // Small preference for continuity: going back along the route costs a little
+      const score = near === null ? distance : distance + Math.max(0, near - along) * 0.1;
+      if (score < bestScore) {
+        bestScore = score;
+        best = along;
+        found = true;
       }
     }
-    return best;
+    return found || near === null ? best : this.project(level, x, y);
   }
 }
 

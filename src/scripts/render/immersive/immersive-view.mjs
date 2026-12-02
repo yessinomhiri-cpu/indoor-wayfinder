@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-11-28
- * Version      : 4.1.0 (the user walks: ZQSD / mouse / joystick, collisions)
+ * Modified     : 2026-12-02
+ * Version      : 4.2.0 (route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
  * Description  : First-person walk through the building, driven by the user
  *                like a game: the same WebGPU scene as the map (building,
  *                furnished rooms, doors with name plates, ceilings, sky)
@@ -32,8 +32,9 @@ const RUN_SPEED = 3.2;
 const ACCELERATION = 10;           // velocity easing (1/s)
 const EYE_HEIGHT = 1.62;
 const RADIUS = 0.24;               // walker's body radius for collisions (keeps the eyes off the walls)
-const ROUTE_RADIUS = 0;            // on the route line itself: the grid route may slip diagonally between two wall cells
-const CONNECTOR_REACH = 1.6;       // stairs / lift usable within this distance
+const SQUEEZE_CLEARANCE = 0.04;    // even squeezing along the route, never closer to a wall line
+const ROUTE_RADIUS = 0.17;         // on the route line (narrow doors); still clear of the wall faces
+const CONNECTOR_REACH = 1.8;       // stairs / lift usable within this distance
 const OFF_ROUTE = 3.5;             // metres from the route before rerouting
 const ARRIVAL = 2.2;
 const UPDATE_EVERY_MS = 100;
@@ -45,7 +46,7 @@ export class ImmersiveView {
    */
   constructor(mapView) {
     this.map = mapView;
-    this.camera = new THREE.PerspectiveCamera(72, 1, 0.05, 1500);
+    this.camera = new THREE.PerspectiveCamera(72, 1, 0.08, 1500);
     this.camera.rotation.order = 'YXZ';
     this.active = false;
     this.onUpdate = () => {};
@@ -80,16 +81,25 @@ export class ImmersiveView {
    */
   start(route, { router, destinationId, onUpdate = () => {}, onEnd = () => {}, onReroute = () => {} }) {
     if (this.active) this.stop();
+    this.destination = this.map.buildingMap.getPlace(destinationId);
+    route = this.#toDoor(route);
     const path = new RoutePath(route, this.map.buildingMap.floorHeight);
     if (!path.valid) return false;
     this.#ensureControls();
     this.router = router;
     this.destinationId = destinationId;
-    this.destination = this.map.buildingMap.getPlace(destinationId);
     this.onUpdate = onUpdate;
     this.onEnd = onEnd;
     this.onReroute = onReroute;
     this.arrived = false;
+    this.unlinked = null;
+    this.walked = 0;
+    this.clock = 0;
+    this.escapeUntil = 0;   // timers and caches of the previous walk
+    this.watch = null;
+    this.wayCache = null;
+    this.climb = null;
+    this.lookAt = null;
     this.offRouteSince = null;
     this.notice = null;
     this.velocity = { x: 0, y: 0 };
@@ -99,7 +109,7 @@ export class ImmersiveView {
     this.group = new THREE.Group();
     this.group.name = 'walk';
     // Ceiling light over the walker: local shading on walls and furniture
-    this.lamp = new THREE.PointLight(0xfff1dc, 7, 11, 1.4);
+    this.lamp = new THREE.PointLight(0xfff1dc, 3, 10, 1.4);
     this.group.add(this.lamp);
     this.map.scene.add(this.group);
     this.map.enterImmersive();
@@ -133,7 +143,10 @@ export class ImmersiveView {
     this.ribbon?.dispose();
     this.ribbon = null;
     // Every piece of furniture back for the map views
-    for (const level of this.clearedLevels || []) this.map.interior.clearFurnitureAlong(level, new Set());
+    for (const level of this.clearedLevels || []) {
+      this.map.interior.clearFurnitureAlong(level, new Set());
+      this.map.interior.doorsOf(level)?.closeAll();
+    }
     this.clearedLevels = new Set();
     this.shownLevel = undefined;
     this.map.exitImmersive();
@@ -145,13 +158,19 @@ export class ImmersiveView {
     const near = this.nearConnector;
     if (!this.active || !near) return;
     const target = level ?? near.suggested ?? (near.levels.length === 1 ? near.levels[0] : null);
+    if (!near.levels.includes(target)) return;
     if (target === null || target === undefined || target === this.player.level) return;
     const map = this.map.buildingMap;
-    const cell = map.snap(target, near.connector.x, near.connector.y, 6);
-    if (cell < 0) return;
-    const [x, y] = map.cellCentre(cell);
-    this.climb = { from: this.player.level * map.floorHeight + WALK_SURFACE, start: performance.now(), duration: 1100 };
+    // Arrive where the route goes on (the next leg's start), else at the
+    // connector's walkable spot on that floor
+    const next = this.route.legs.find((leg, i) => i > 0 && leg.level === target && this.route.legs[i - 1].exit && this.route.legs[i - 1].exit.id === near.connector.id);
+    const spot = next ? next.points[0] : this.#anchor(near.connector, target);
+    if (!spot) return;
+    const [x, y] = spot;
+    const floors = Math.abs(target - this.player.level);
+    this.climb = { from: this.player.level * map.floorHeight + WALK_SURFACE, t: 0, duration: near.connector.kind === 'lift' ? 1.4 : 1.1 * floors };
     this.player = { x, y, level: target };
+    this.s = null; // progress found again on the new floor
     this.velocity = { x: 0, y: 0 };
     this.notice = `${near.connector.kind === 'lift' ? 'Ascenseur' : 'Escalier'} → ${map.levelName(target)}`;
     this.noticeUntil = performance.now() + 2200;
@@ -175,13 +194,15 @@ export class ImmersiveView {
     if (!this.active) return;
     const map = this.map.buildingMap;
 
+    this.clock = (this.clock || 0) + delta; // walk time (s), for timers
     // Look
     const look = this.controls.consumeLook();
     this.yaw -= look.x;
     this.pitch = THREE.MathUtils.clamp(this.pitch - look.y, -1.2, 1.1);
     // Arrival: the view turns smoothly toward the room (until the user looks)
     if (this.lookAt) {
-      if (look.x || look.y || performance.now() > this.lookAt.until) {
+      this.lookAt.left -= delta;
+      if (look.x || look.y || this.lookAt.left <= 0) {
         this.lookAt = null;
       } else {
         const diff = Math.atan2(Math.sin(this.lookAt.yaw - this.yaw), Math.cos(this.lookAt.yaw - this.yaw));
@@ -190,7 +211,8 @@ export class ImmersiveView {
       }
     }
     // Stairs / lift: a short climb to the new floor, no walking meanwhile
-    const climbing = this.climb && performance.now() < this.climb.start + this.climb.duration;
+    if (this.climb) this.climb.t += delta;
+    const climbing = Boolean(this.climb && this.climb.t < this.climb.duration);
     if (this.climb && !climbing) this.climb = null;
 
     // Move (relative to where the walker looks), eased, with collisions
@@ -207,24 +229,40 @@ export class ImmersiveView {
     const k = Math.min(1, delta * ACCELERATION);
     this.velocity.x += (targetX - this.velocity.x) * k;
     this.velocity.y += (targetY - this.velocity.y) * k;
+    const before = [this.player.x, this.player.y];
     this.#moveBy(this.velocity.x * delta, this.velocity.y * delta);
+    this.walked = (this.walked || 0) + Math.hypot(this.player.x - before[0], this.player.y - before[1]);
+    // Progress watch: walking but not moving for 0.6 s → escape mode for 1 s
+    if (forward || strafe) {
+      const watch = (this.watch ||= { x: this.player.x, y: this.player.y, t: this.clock });
+      if (Math.hypot(this.player.x - watch.x, this.player.y - watch.y) > 0.25) {
+        this.watch = { x: this.player.x, y: this.player.y, t: this.clock };
+      } else if (this.clock - watch.t > 0.6) {
+        this.escapeUntil = this.clock + 1;
+        this.watch = { x: this.player.x, y: this.player.y, t: this.clock };
+      }
+    } else {
+      this.watch = null;
+    }
     const moving = Math.hypot(this.velocity.x, this.velocity.y);
     this.bob += moving * delta * 5.2;
 
     this.#followRoute();
     this.#findConnector();
+    // Doors near the walker open, the others close behind
+    this.map.interior.doorsOf(this.player.level)?.update(delta, this.player);
 
     // Camera at the eyes
     let base = this.player.level * map.floorHeight + WALK_SURFACE;
     if (climbing) {
-      const t = (performance.now() - this.climb.start) / this.climb.duration;
+      const t = this.climb.t / this.climb.duration;
       const eased = t * t * (3 - 2 * t);
       base = this.climb.from + (base - this.climb.from) * eased;
     }
     const bob = Math.sin(this.bob) * 0.025 * Math.min(1, moving / WALK_SPEED);
     this.camera.position.set(this.player.x, base + EYE_HEIGHT + bob, -this.player.y);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
-    this.lamp.position.set(this.player.x - Math.sin(this.yaw) * 1.2, base + 2.9, -this.player.y - Math.cos(this.yaw) * 1.2);
+    this.lamp.position.set(this.player.x - Math.sin(this.yaw) * 1.2, base + 2.2, -this.player.y - Math.cos(this.yaw) * 1.2);
     const canvas = this.map.renderer.domElement;
     const aspect = (canvas.clientWidth || 1) / (canvas.clientHeight || 1);
     if (Math.abs(this.camera.aspect - aspect) > 1e-3) {
@@ -259,16 +297,116 @@ export class ImmersiveView {
 
   /**
    * True when the walker's body overlaps something solid. The body is
-   * RADIUS wide, narrower on the route line so the route always fits.
+   * RADIUS wide, a little narrower on the route line (doorways). `squeeze`:
+   * only the centre, on the route line — the last resort where the grid
+   * route turns tightly round a wall end, so the route is always passable.
    */
-  #blocked(x, y) {
+  #blocked(x, y, squeeze = false) {
     const map = this.map.buildingMap;
     const core = this.routeCore && this.routeCore.get(this.player.level);
-    const r = core && core.has(map.cellIndex(x, y)) ? ROUTE_RADIUS : RADIUS;
-    if (!r) return this.#solid(x, y);
+    const onRoute = core && core.has(map.cellIndex(x, y));
+    if (squeeze) return !onRoute || this.#solid(x, y) || this.#nearWall(x, y, SQUEEZE_CLEARANCE);
+    const r = onRoute ? ROUTE_RADIUS : RADIUS;
+    // The plan's wall lines themselves (wall ends and thin partitions the grid misses)
+    if (this.#nearWall(x, y, onRoute ? 0.09 : 0.16)) return true;
     const d = r * Math.SQRT1_2;
     for (const [dx, dy] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [d, d], [d, -d], [-d, d], [-d, -d]]) {
       if (this.#solid(x + dx, y + dy)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Wall lines of a floor (walls and columns of the plan) in a 2 m spatial
+   * hash. Partitions drawn across a doorway are left out (they are doors).
+   */
+  #wallSegments(level) {
+    this.segments ||= new Map();
+    if (this.segments.has(level)) return this.segments.get(level);
+    const map = this.map.buildingMap;
+    const floor = map.getFloor(level);
+    // Openings: interior doorways and the outside entrances of this floor
+    const openings = [
+      ...((floor && floor.doorways) || []),
+      ...map.doors.filter((door) => door.level === level).flatMap((door) => door.openings || [])
+    ];
+    const hash = new Map();
+    const key = (ix, iy) => ix * 65536 + iy;
+    const segments = [];
+    for (const part of [...((floor && floor.walls) || []), ...((floor && floor.columns) || [])]) {
+      for (let i = 0; i + 3 < part.length; i += 2) {
+        const segment = [part[i], part[i + 1], part[i + 2], part[i + 3]];
+        if (Math.hypot(segment[2] - segment[0], segment[3] - segment[1]) < 1e-3) continue;
+        if (openings.some((d) => distanceToSegment(d.x, d.y, segment) < d.width / 2 - 0.1)) continue;
+        segments.push(...this.#solidParts(level, segment));
+      }
+    }
+    // Loose wall ends (door posts, wall tips) are trimmed by 15 cm: the grid
+    // routes may pass right round them; the faces still block
+    const ends = new Map();
+    const endKey = (x, y) => `${Math.round(x * 50)},${Math.round(y * 50)}`;
+    for (const [x0, y0, x1, y1] of segments) {
+      for (const k of [endKey(x0, y0), endKey(x1, y1)]) ends.set(k, (ends.get(k) || 0) + 1);
+    }
+    for (const segment of segments) {
+      const [x0, y0, x1, y1] = segment;
+      const length = Math.hypot(x1 - x0, y1 - y0);
+      const cut = Math.min(0.15, length / 2 - 0.01);
+      const ux = (x1 - x0) / length;
+      const uy = (y1 - y0) / length;
+      if (ends.get(endKey(x0, y0)) === 1) { segment[0] += ux * cut; segment[1] += uy * cut; }
+      if (ends.get(endKey(x1, y1)) === 1) { segment[2] -= ux * cut; segment[3] -= uy * cut; }
+    }
+    for (const segment of segments) {
+      {
+        const [x0, y0, x1, y1] = segment;
+        for (let ix = Math.floor(Math.min(x0, x1) / 2) - 1; ix <= Math.floor(Math.max(x0, x1) / 2) + 1; ix++) {
+          for (let iy = Math.floor(Math.min(y0, y1) / 2) - 1; iy <= Math.floor(Math.max(y0, y1) / 2) + 1; iy++) {
+            const k = key(ix, iy);
+            if (!hash.has(k)) hash.set(k, []);
+            hash.get(k).push(segment);
+          }
+        }
+      }
+    }
+    const lookup = (x, y) => hash.get(key(Math.floor(x / 2), Math.floor(y / 2))) || [];
+    this.segments.set(level, lookup);
+    return lookup;
+  }
+
+  /**
+   * The parts of a wall line that lie along the grid's walls: a line drawn
+   * across an opening the plan import carved (door symbol) is a door there,
+   * not a wall — collisions then agree with the routes.
+   */
+  #solidParts(level, [x0, y0, x1, y1]) {
+    const map = this.map.buildingMap;
+    const cells = map.cells[map.levels.indexOf(level)];
+    const solidNear = (x, y) => {
+      const cell = map.cellIndex(x, y);
+      return cell < 0 || !cells[cell];
+    };
+    const length = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.ceil(length / 0.05));
+    const parts = [];
+    let start = null;
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      const solid = solidNear(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+      if (solid && start === null) start = t;
+      if ((!solid || k === steps) && start !== null) {
+        const end = solid ? t : (k - 1) / steps;
+        if (end > start) parts.push([x0 + (x1 - x0) * start, y0 + (y1 - y0) * start, x0 + (x1 - x0) * end, y0 + (y1 - y0) * end]);
+        start = null;
+      }
+    }
+    return parts;
+  }
+
+  /** True when a wall line of the plan is closer than r to (x, y). */
+  #nearWall(x, y, r) {
+    for (const segment of this.#wallSegments(this.player.level)(x, y)) {
+      if (distanceToSegment(x, y, segment) < r) return true;
     }
     return false;
   }
@@ -311,7 +449,7 @@ export class ImmersiveView {
    */
   #towardRoute(x, y, step, ahead = 0.6) {
     if (!this.path) return null;
-    const s = this.path.project(this.player.level, x, y);
+    const s = this.path.project(this.player.level, x, y, this.s ?? null);
     const near = this.path.at(s);
     const off = Math.hypot(near.x - x, near.y - y);
     if (near.level !== this.player.level || off > 2 || (!ahead && off < 0.02)) return null;
@@ -321,6 +459,61 @@ export class ImmersiveView {
     const length = Math.hypot(tx, ty);
     if (length < 1e-3) return null;
     return [x + (tx / length) * step, y + (ty / length) * step];
+  }
+
+  /**
+   * Breadth-first search on the grid from the walker's cell to the route
+   * (cells with room for the body, no furniture), at most ~4 m away; returns
+   * one step toward the third cell of that way. Cached for a short while.
+   */
+  #wayAround(x, y, step) {
+    const map = this.map.buildingMap;
+    const level = this.player.level;
+    const core = this.routeCore && this.routeCore.get(level);
+    if (!core) return null;
+    const start = map.cellIndex(x, y);
+    if (start < 0) return null;
+    let way = this.wayCache && this.wayCache.start === start && this.clock - this.wayCache.at < 0.5 ? this.wayCache.way : null;
+    if (!way) {
+      const width = map.width;
+      const parent = new Map([[start, -1]]);
+      const queue = [start];
+      let goal = -1;
+      for (let head = 0; head < queue.length && queue.length < 2500; head++) {
+        const cell = queue[head];
+        if (cell !== start && core.has(cell)) { goal = cell; break; }
+        const cx = cell % width;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const next = cell + dy * width + dx;
+          if (cx + dx < 0 || cx + dx >= width || parent.has(next)) continue;
+          if (map.walkClass(level, next) < 2 && !core.has(next)) continue;
+          if (this.footprints && this.footprints[next]) continue;
+          parent.set(next, cell);
+          queue.push(next);
+        }
+      }
+      if (goal < 0) return null;
+      way = [];
+      for (let cell = goal; cell !== -1; cell = parent.get(cell)) way.unshift(cell);
+      this.wayCache = { start, at: this.clock, way };
+    }
+    const target = map.cellCentre(way[Math.min(3, way.length - 1)]);
+    const dx = target[0] - x;
+    const dy = target[1] - y;
+    const length = Math.hypot(dx, dy);
+    return length > 1e-3 ? [x + (dx / length) * step, y + (dy / length) * step] : null;
+  }
+
+  /** Collision probe (tests and ?debug): would the walker's body fit at (x, y)? */
+  fits(x, y, squeeze = false) {
+    return !this.#blocked(x, y, squeeze);
+  }
+
+  /** Distance from (x, y) to the route on the walker's floor (Infinity on another floor). */
+  #offRoute(x, y) {
+    if (!this.path) return Infinity;
+    const near = this.path.at(this.path.project(this.player.level, x, y, this.s ?? null));
+    return near.level === this.player.level ? Math.hypot(near.x - x, near.y - y) : Infinity;
   }
 
   /** Spawned inside furniture or a wall: move to the nearest free spot. */
@@ -347,27 +540,58 @@ export class ImmersiveView {
       const sx = dx / steps;
       const sy = dy / steps;
       if (!this.#blocked(px + sx, py + sy)) { px += sx; py += sy; continue; }
-      // Wall sliding: keep the part of the step along the wall (no jitter)
-      const normal = this.#wallNormal(px, py);
-      if (normal) {
-        const into = sx * normal[0] + sy * normal[1];
-        if (into < 0) {
-          const tx = sx - into * normal[0];
-          const ty = sy - into * normal[1];
-          // (only a real glance off the wall: walking straight into it is left to the route pull)
-          if (Math.hypot(tx, ty) > 0.35 * Math.hypot(sx, sy) && !this.#blocked(px + tx, py + ty)) { px += tx; py += ty; continue; }
-        }
-      }
-      // Door magnetism: blocked near the route → step toward the route line
-      // (a little ahead, else straight across to it, e.g. off a wall corner);
-      // the route line is always wide enough for the walker
       const step = Math.hypot(sx, sy);
-      const assist = [this.#towardRoute(px, py, step, 0.6), this.#towardRoute(px, py, step, 0)]
-        .find((point) => point && !this.#blocked(point[0], point[1]));
-      if (assist) { [px, py] = assist; continue; }
-      // Corners: the same step turned a little more each time
-      const slid = this.#slide(px, py, sx, sy);
-      if (slid) { [px, py] = slid; continue; }
+      // Blocked. Candidates, in order:
+      //  - slide along the wall (keep the part of the step along it);
+      //  - route pull: a step toward the route line, a little ahead or straight
+      //    across (the route line is always wide enough for the walker);
+      //  - wedged on the route itself: squeeze along it;
+      //  - the step turned a little more each time (corners).
+      // Near the route (2 m), the route pull comes first, so a wall or a door
+      // frame near the route funnels the walker back onto it; far from it,
+      // plain wall sliding.
+      const slideAlong = () => {
+        const normal = this.#wallNormal(px, py);
+        if (!normal) return null;
+        const into = sx * normal[0] + sy * normal[1];
+        if (into >= 0) return null;
+        const tx = sx - into * normal[0];
+        const ty = sy - into * normal[1];
+        // only a real glance off the wall (not walking straight into it)
+        return Math.hypot(tx, ty) > 0.35 * step ? [px + tx, py + ty] : null;
+      };
+      // Forward pulls only for a step that already heads that way (walking
+      // back into a wall must not carry the walker on along the route)
+      const heading = (point) => (point && (point[0] - px) * sx + (point[1] - py) * sy > 0 ? point : null);
+      const pullAhead = () => heading(this.#towardRoute(px, py, step, 0.6));
+      const pullAcross = () => this.#towardRoute(px, py, step, 0);
+      const turned = () => this.#slide(px, py, sx, sy);
+      const off = this.#offRoute(px, py);
+      // squeeze: on the route line itself, along it, centre only (thin wall ends)
+      const squeeze = Object.assign(() => {
+        if (off > 0.35) return null;
+        const p = this.path.at(Math.min(this.path.length, this.path.project(this.player.level, px, py, this.s ?? null) + step));
+        return p.level === this.player.level ? heading([p.x, p.y]) : null;
+      }, { squeeze: true });
+      const order = off > 0.15 && off < 2 ? [pullAhead, pullAcross, squeeze, slideAlong, turned]
+        : off < 2 ? [pullAhead, squeeze, slideAlong, pullAcross, turned]
+          : [slideAlong, turned];
+      let moved = null;
+      // Pushing forward without getting anywhere: go round the obstacle first
+      if (this.clock < (this.escapeUntil || 0) && off < 4) {
+        const around = this.#wayAround(px, py, step);
+        if (around && !this.#blocked(around[0], around[1])) { moved = around; this.lastMove = 'around'; }
+      }
+      for (const candidate of moved ? [] : order) {
+        const point = candidate();
+        if (point && !this.#blocked(point[0], point[1], Boolean(candidate.squeeze))) { moved = point; this.lastMove = candidate.name || 'squeeze'; break; }
+      }
+      // Still wedged near the route (a nook beside it): a short way round the obstacle
+      if (!moved && off < 4) {
+        const around = this.#wayAround(px, py, step);
+        if (around && !this.#blocked(around[0], around[1])) { moved = around; this.lastMove = 'around'; }
+      }
+      if (moved) { [px, py] = moved; continue; }
       break;
     }
     this.player.x = px;
@@ -379,6 +603,7 @@ export class ImmersiveView {
   #setRoute(route, path = new RoutePath(route, this.map.buildingMap.floorHeight)) {
     this.route = route;
     this.path = path;
+    this.s = null; // progress on the new path (projection hint)
     this.follower = new RouteFollower(route);
     this.#clearRouteCells();
     if (this.shownLevel !== undefined) this.#applyFurniture(this.shownLevel);
@@ -435,7 +660,7 @@ export class ImmersiveView {
   #followRoute() {
     const { player } = this;
     const path = this.path;
-    const s = path.project(player.level, player.x, player.y);
+    const s = path.project(player.level, player.x, player.y, this.s ?? null);
     const pose = path.at(s);
     this.s = s;
     const sameFloor = pose.level === player.level;
@@ -444,21 +669,109 @@ export class ImmersiveView {
     // Arrival
     const goal = this.destination;
     const inGoalRoom = goal && goal.level === player.level && this.map.buildingMap.roomAt(player.level, this.map.buildingMap.cellIndex(player.x, player.y)) === goal.id;
-    if (goal && !this.arrived && goal.level === player.level && (inGoalRoom || Math.hypot(goal.x - player.x, goal.y - player.y) < ARRIVAL)) {
+    const door = this.goalDoor;
+    let reached = false;
+    if (door && door.level === player.level && door.nx !== undefined) {
+      // Through the door: 30 cm past its plane, within its width (or anywhere in the room)
+      const rx = player.x - door.x;
+      const ry = player.y - door.y;
+      const depth = (rx * door.nx + ry * door.ny) * door.into;
+      const along = Math.abs(rx * door.ny - ry * door.nx);
+      reached = depth > 0.3 && (along < door.half + 0.3 || inGoalRoom);
+    } else if (door) {
+      reached = inGoalRoom; // opening without a door symbol: once inside the room
+    } else {
+      reached = inGoalRoom || Boolean(goal && goal.level === player.level && Math.hypot(goal.x - player.x, goal.y - player.y) < ARRIVAL);
+    }
+    // End of a route that cannot reach the room (no doorway to it on the plan)
+    const unlinked = this.route.steps && this.route.steps.find((step) => step.kind === 'warning' && /aucune porte vers ce local/.test(step.text));
+    const atEnd = sameFloor && s > path.length - 0.6 && this.distanceToRoute < 1;
+    if (goal && !this.arrived && (reached || (atEnd && (unlinked || !door)))) {
+      this.unlinked = unlinked && !reached ? unlinked.text : null;
       this.arrived = true;
-      this.#faceRoom(goal);
-      this.notice = `Vous êtes arrivé : ${goal.name}`;
+      if (!this.unlinked) this.#faceRoom(goal);
+      if (this.ribbon && this.ribbon.beacon) this.ribbon.beacon.visible = false; // the walker stands in it
+      this.notice = this.unlinked ? 'Fin de l’itinéraire : accès non relié sur le plan' : `Vous êtes arrivé : ${goal.name}`;
       this.noticeUntil = performance.now() + 6000;
       this.#emit(true);
     }
 
     // Off the route for a while: a new route from here
-    if (!this.arrived && this.distanceToRoute > OFF_ROUTE) {
-      this.offRouteSince = this.offRouteSince ?? performance.now();
-      if (performance.now() - this.offRouteSince > 1200) this.#reroute();
+    const atRouteConnector = this.climb || (this.nearConnector && this.nearConnector.suggested !== null);
+    if (!this.arrived && !atRouteConnector && this.distanceToRoute > OFF_ROUTE) {
+      this.offRouteSince = this.offRouteSince ?? this.clock;
+      if (this.clock - this.offRouteSince > 1.2) this.#reroute();
     } else {
       this.offRouteSince = null;
     }
+  }
+
+  /**
+   * The walk ends at the destination's door, not in the middle of the room:
+   * the last leg is cut where it enters the room, through the doorway of the
+   * plan (one step inside). Also sets `goalDoor`.
+   */
+  #toDoor(route) {
+    this.goalDoor = null;
+    const goal = this.destination;
+    const map = this.map.buildingMap;
+    if (!goal || !route || !route.found || !route.legs.length) return route;
+    const last = route.legs[route.legs.length - 1];
+    if (last.level !== goal.level || last.points.length < 2) return route;
+    // First point of the last leg inside the room
+    let entry = null;
+    let segment = -1;
+    for (let i = 0; i + 1 < last.points.length && !entry; i++) {
+      const [x0, y0] = last.points[i];
+      const [x1, y1] = last.points[i + 1];
+      const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.1));
+      for (let k = 0; k <= steps; k++) {
+        const x = x0 + ((x1 - x0) * k) / steps;
+        const y = y0 + ((y1 - y0) * k) / steps;
+        if (map.roomAt(goal.level, map.cellIndex(x, y)) === goal.id) { entry = [x, y]; segment = i; break; }
+      }
+    }
+    if (!entry || segment < 0) return route;
+    // The plan's doorway of that room nearest to where the route goes in
+    const doorways = (map.getFloor(goal.level).doorways || []).filter((d) => d.rooms && d.rooms.includes(goal.id));
+    let door = null;
+    for (const d of doorways) {
+      const distance = Math.hypot(d.x - entry[0], d.y - entry[1]);
+      if (distance < 2.5 && (!door || distance < door.distance)) door = { ...d, distance };
+    }
+    const points = last.points.slice(0, segment + 1);
+    let end;
+    if (door) {
+      const nx = -Math.sin(door.angle);
+      const ny = Math.cos(door.angle);
+      const into = door.rooms[0] === goal.id ? 1 : -1;
+      points.push([door.x - nx * into * 0.6, door.y - ny * into * 0.6], [door.x, door.y]);
+      end = [door.x + nx * into * 0.7, door.y + ny * into * 0.7];
+      this.goalDoor = { x: door.x, y: door.y, level: goal.level, nx, ny, into, half: door.width / 2 };
+    } else {
+      end = entry;
+      this.goalDoor = { x: entry[0], y: entry[1], level: goal.level };
+    }
+    points.push(end);
+    const length = (pts) => pts.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+    const saved = length(last.points) - length(points);
+    return {
+      ...route,
+      distance: Math.max(0, (route.distance || 0) - saved),
+      legs: [...route.legs.slice(0, -1), { ...last, points }]
+    };
+  }
+
+  /** Nearest walkable spot of a connector on a floor (cached). */
+  #anchor(connector, level) {
+    const key = `${connector.id}:${level}`;
+    this.anchors ||= new Map();
+    if (!this.anchors.has(key)) {
+      const map = this.map.buildingMap;
+      const cell = map.snap(level, connector.x, connector.y, 24);
+      this.anchors.set(key, cell >= 0 ? map.cellCentre(cell) : null);
+    }
+    return this.anchors.get(key);
   }
 
   /** Turns the view toward the middle of the destination room. */
@@ -474,14 +787,14 @@ export class ImmersiveView {
     }
     const [tx, ty] = n ? [sx / n, sy / n] : [goal.x, goal.y];
     if (Math.hypot(tx - this.player.x, ty - this.player.y) < 0.5) return;
-    this.lookAt = { yaw: -Math.atan2(tx - this.player.x, ty - this.player.y), until: performance.now() + 2500 };
+    this.lookAt = { yaw: -Math.atan2(tx - this.player.x, ty - this.player.y), left: 2.5 };
   }
 
   #reroute() {
     this.offRouteSince = null;
     const route = this.router.findRoute({ level: this.player.level, x: this.player.x, y: this.player.y, maxSnap: 4 }, this.destinationId);
     if (!route || !route.found || !route.legs.length) return;
-    this.#setRoute(route);
+    this.#setRoute(this.#toDoor(route));
     this.notice = 'Nouvel itinéraire depuis votre position';
     this.noticeUntil = performance.now() + 2500;
     this.onReroute(route);
@@ -495,16 +808,20 @@ export class ImmersiveView {
     for (const connector of map.connectors) {
       if (!connector.levels.includes(player.level) || connector.levels.length < 2) continue;
       if (this.map.access && !this.map.access.isConnectorAvailable(connector.id)) continue;
-      const distance = Math.hypot(connector.x - player.x, connector.y - player.y);
+      // Some connector points lie inside the stair block or the lift shaft:
+      // measure also to its nearest walkable spot and to where the route's
+      // leg ends at it
+      const spots = [[connector.x, connector.y], this.#anchor(connector, player.level)];
+      const leg = this.route.legs.find((l) => l.level === player.level && l.exit && l.exit.id === connector.id);
+      if (leg) spots.push(leg.points[leg.points.length - 1]);
+      const distance = Math.min(...spots.filter(Boolean).map(([x, y]) => Math.hypot(x - player.x, y - player.y)));
       if (distance < CONNECTOR_REACH && (!near || distance < near.distance)) near = { connector, distance };
     }
     if (near) {
       const legIndex = this.route.legs.findIndex((leg) => leg.level === player.level && leg.exit && leg.exit.id === near.connector.id);
       const routeNext = legIndex >= 0 ? this.route.legs[legIndex + 1]?.level : null;
-      const reachable = near.connector.kind === 'stairs'
-        ? near.connector.levels.filter((l) => Math.abs(l - player.level) === 1)
-        : near.connector.levels.filter((l) => l !== player.level);
-      near.levels = reachable;
+      // Stairs and lifts serve every floor they reach (several flights at once)
+      near.levels = near.connector.levels.filter((l) => l !== player.level);
       // Highlighted floor: only when the route leaves this floor by this connector
       near.suggested = routeNext ?? null;
     }
@@ -515,6 +832,7 @@ export class ImmersiveView {
 
   #showLevel(level, initial = false) {
     if (this.shownLevel === level && !initial) return;
+    if (this.shownLevel !== undefined) this.map.interior.doorsOf(this.shownLevel)?.closeAll();
     this.shownLevel = level;
     this.map.showImmersiveLevel(level);
     this.#applyFurniture(level);
@@ -558,4 +876,13 @@ export class ImmersiveView {
       stats: this.map.loop.stats
     });
   }
+}
+
+/** Distance from (x, y) to the segment [x0, y0, x1, y1]. */
+function distanceToSegment(x, y, [x0, y0, x1, y1]) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const span = dx * dx + dy * dy;
+  const t = span ? Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / span)) : 0;
+  return Math.hypot(x0 + dx * t - x, y0 + dy * t - y);
 }

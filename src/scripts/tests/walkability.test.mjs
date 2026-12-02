@@ -1,0 +1,132 @@
+/**
+ * ==========================================================================
+ * Module       : tests/walkability.test.mjs
+ * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Team         : SUP'COM SIA – Indoor Wayfinder
+ * Authors      : Amin, Yassine, Oussema
+ * Created      : 2026-12-02
+ * Modified     : 2026-12-02
+ * Version      : 4.2.0
+ * Description  : Node tests of what makes a route walkable in the 3D visit:
+ *                  - routes never cross a wall, not even diagonally between
+ *                    two wall cells that only touch at a corner;
+ *                  - smoothed route segments leave room for the walker on
+ *                    both sides;
+ *                  - the projection on the route keeps to the walker's
+ *                    stretch of it (no jump between the two arms of a
+ *                    hairpin round a thin wall end);
+ *                  - every room with a doorway on the plan can be reached
+ *                    and the route's last leg goes in by a doorway.
+ * ==========================================================================
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadTestBuilding } from './helpers.mjs';
+import { Router } from '../core/router.mjs';
+import { RoutePath } from '../guidance/route-path.mjs';
+
+const buildingMap = loadTestBuilding();
+const router = new Router(buildingMap);
+
+/**
+ * Every 5 cm along each leg: the route is not inside a wall cell. A point is
+ * inside only if it stays in wall cells when nudged 1 cm in every direction
+ * (a diagonal grid step may graze the exact corner of a wall cell).
+ */
+function crossesWall(route) {
+  for (const leg of route.legs) {
+    const cells = buildingMap.cells[buildingMap.levels.indexOf(leg.level)];
+    for (let i = 0; i + 1 < leg.points.length; i++) {
+      const [x0, y0] = leg.points[i];
+      const [x1, y1] = leg.points[i + 1];
+      const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.05));
+      for (let k = 0; k <= steps; k++) {
+        const x = x0 + ((x1 - x0) * k) / steps;
+        const y = y0 + ((y1 - y0) * k) / steps;
+        const inside = [[0.01, 0.01], [0.01, -0.01], [-0.01, 0.01], [-0.01, -0.01]]
+          .every(([dx, dy]) => !cells[buildingMap.cellIndex(x + dx, y + dy)]);
+        if (inside) return { level: leg.level, x, y };
+      }
+    }
+  }
+  return null;
+}
+
+const SAMPLE = ['AMPHI_IBN_KHALDOUN', 'B2-05', 'A0-30', 'C0-06', 'B0-21', 'A2-01', 'A3-13', 'B3-10', 'C1-13', 'B1-09'];
+
+test('routes never go through a wall (sampled every 5 cm)', () => {
+  for (const from of ['ENTREE_PRINCIPALE', 'ACCUEIL']) {
+    for (const to of SAMPLE) {
+      const route = router.findRoute(from, to);
+      assert.ok(route.found, `${from} → ${to}`);
+      const hit = crossesWall(route);
+      assert.equal(hit, null, `${from} → ${to} crosses a wall at ${JSON.stringify(hit)}`);
+    }
+  }
+});
+
+test('shortcuts keep 20 cm free on each side', () => {
+  const route = router.findRoute('ENTREE_PRINCIPALE', 'B2-05');
+  let checked = 0;
+  for (const leg of route.legs) {
+    for (let i = 0; i + 1 < leg.points.length; i++) {
+      const [x0, y0] = leg.points[i];
+      const [x1, y1] = leg.points[i + 1];
+      const length = Math.hypot(x1 - x0, y1 - y0);
+      if (length < 1) continue; // grid steps, not shortcuts
+      const px = (-(y1 - y0) / length) * 0.2;
+      const py = ((x1 - x0) / length) * 0.2;
+      for (let t = 0.1; t < 0.9; t += 0.1) {
+        const x = x0 + (x1 - x0) * t;
+        const y = y0 + (y1 - y0) * t;
+        assert.ok(buildingMap.walkClass(leg.level, buildingMap.cellIndex(x + px, y + py)) > 0, `left of (${x.toFixed(2)}, ${y.toFixed(2)})`);
+        assert.ok(buildingMap.walkClass(leg.level, buildingMap.cellIndex(x - px, y - py)) > 0, `right of (${x.toFixed(2)}, ${y.toFixed(2)})`);
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked > 20);
+});
+
+test('projection with a hint stays on the walker\'s stretch of a hairpin', () => {
+  // A U-turn: out along y = 0, back along y = 0.4 (two arms 40 cm apart)
+  const route = { found: true, legs: [{ level: 0, points: [[0, 0], [10, 0], [10, 0.4], [0, 0.4]] }] };
+  const path = new RoutePath(route, buildingMap.floorHeight);
+  // Halfway between the arms, near the start: without a hint the nearest arm wins…
+  const free = path.project(0, 2, 0.21);
+  assert.ok(free > 15, 'global projection picks the return arm');
+  // …with the walker's progress (s ≈ 2) it stays on the way out
+  const hinted = path.project(0, 2, 0.21, 2);
+  assert.ok(Math.abs(hinted - 2) < 0.5, `hinted ${hinted}`);
+});
+
+test('rooms with a doorway: the route goes in by one of them (≥ 85 % of the rooms)', () => {
+  const floor = buildingMap.getFloor(2);
+  const rooms = [...new Set(floor.doorways.flatMap((d) => d.rooms || []).filter(Boolean))].slice(0, 20);
+  assert.ok(rooms.length >= 10);
+  let byDoor = 0;
+  for (const id of rooms) {
+    const route = router.findRoute('ACCUEIL', id);
+    assert.ok(route.found, id);
+    const last = route.legs[route.legs.length - 1];
+    // The last leg enters the room within 2.5 m of one of its doorways
+    let entry = null;
+    for (let i = 0; i + 1 < last.points.length && !entry; i++) {
+      const [x0, y0] = last.points[i];
+      const [x1, y1] = last.points[i + 1];
+      const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.1));
+      for (let k = 0; k <= steps && !entry; k++) {
+        const x = x0 + ((x1 - x0) * k) / steps;
+        const y = y0 + ((y1 - y0) * k) / steps;
+        if (buildingMap.roomAt(last.level, buildingMap.cellIndex(x, y)) === id) entry = [x, y];
+      }
+    }
+    if (!entry) { byDoor++; continue; } // ends at its door already
+    const doors = floor.doorways.filter((d) => d.rooms && d.rooms.includes(id));
+    if (doors.some((d) => Math.hypot(d.x - entry[0], d.y - entry[1]) < 3)) byDoor++;
+    // (the others have an opening the plan draws without a door symbol: the
+    // walk then ends where the route goes in)
+  }
+  assert.ok(byDoor / rooms.length >= 0.85, `${byDoor}/${rooms.length} by a doorway`);
+});

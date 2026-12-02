@@ -3,6 +3,62 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.2.0] - 2026-12-02
+
+**Doors that open as you come, arrival at the door, a walk you can rely on.**
+
+### Changed
+
+- **Every room has its door, closed.** Interior doors are shut by default;
+  each opens smoothly when the walker is in front of it (within its width,
+  1.8 m away), away from the walker, and closes behind (a system of the
+  animation loop); openings wider than 1.2 m get a double door. The room's
+  code is on the door itself, on both faces, at eye height; the name plate
+  stays above the door.
+- **Arrival at the door.** The walk now ends at the destination's doorway
+  (one step inside), not in the middle of the room; going 30 cm past the
+  door's plane shows a pop-up « Vous êtes arrivé » with the room, the floor,
+  the distance walked and the walk time, and two buttons (visit the room /
+  back to the plan). Rooms the plan does not connect (no doorway reachable)
+  end with « Fin de l'itinéraire · accès non relié » instead.
+- **Navigation made reliable** (30 routes on all floors walked by a
+  simulated player, then a QA agent):
+  - routes keep 20 cm free on each side of their shortcuts, so they never
+    slip between two wall cells that touch only at a corner;
+  - the walker's body is 0.24 m wide (0.17 m on the route line, for narrow
+    doors) and also keeps clear of the plan's wall lines (wall ends and thin
+    partitions the grid misses; lines across a door opening are doors), so
+    the camera does not go into a wall;
+  - when blocked near the route, the walker is pulled back onto the route
+    line (or squeezed along it at thin wall ends) before sliding along the
+    wall; pushing without getting anywhere for 0.6 s finds a short way round
+    the obstacle (breadth-first search on the grid);
+  - the progress along the route keeps to the walker's stretch of it (no
+    jump between the two arms of a U-turn round a wall end);
+  - stairs and lifts: the prompt is measured to the connector's walkable
+    spot and to where the route reaches it (some connector points lie inside
+    the stair block or the lift shaft), stairs serve every floor they reach,
+    the walker arrives where the route goes on, and no false « Nouvel
+    itinéraire » after a climb;
+  - « Dans 2 m, tournez à droite » just before the stairs became « Dans 2 m,
+    l'escalier »; Entrée is left to the buttons (E takes the stairs);
+  - the walker's lamp is softer and lower (no glare on the ceiling);
+  - stairs climb, arrival turn and the off-route timer run on the walk's own
+    clock (no freeze after a pause).
+- **Ceilings:** outdoor ground-floor cells with the floor above over them
+  (covered galleries, porches) get a ceiling too.
+
+### Added
+
+- `src/scripts/tests/walkability.test.mjs`: routes never inside a wall,
+  shortcut clearance, hairpin-safe projection, rooms entered by their
+  doorways — 88 tests.
+- `ImmersiveView.fits(x, y)`: collision probe for tests and `?debug`.
+- A second QA agent (31 walks, scan of the 233 rooms) found the stairs /
+  lift prompts, early arrival, wall clipping and door issues fixed above;
+  re-checked with the simulated player: 29/29 routes reached, lift-only
+  routes included.
+
 ## [4.1.0] - 2026-11-28
 
 **You walk SUP'COM yourself: first-person 3D visit, furnished rooms, rebuilt UI.**
