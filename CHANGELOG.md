@@ -3,6 +3,102 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.1.0] - 2026-11-28
+
+**You walk SUP'COM yourself: first-person 3D visit, furnished rooms, rebuilt UI.**
+
+### Changed
+
+- **Visite 3D is now driven by the user.** The blue guide character and the
+  automatic "video" walk are gone. Z Q S D / W A S D / arrows walk, Shift
+  runs, the mouse looks (pointer lock, or drag), E takes the stairs or the
+  lift; on a phone a joystick (bottom left) walks and the right half looks.
+  Collisions with walls, closed doors and furniture (body 0.24 m wide, so
+  the eyes stay off the walls; only the centre on the route line, which may
+  slip diagonally between two wall cells), smooth sliding along the wall's
+  tangent, and a gentle pull back to the route line when you walk straight
+  into a wall end or a door frame. Stairs and lifts: floor choice (the
+  route's next floor highlighted), a 1.1 s climb with a short fade, arrival
+  facing the way on. Rerouting when you leave the route; on arrival the view
+  turns toward the room.
+- **Interiors look like a university:** rooms get a type from their name or
+  area (classroom, office, lab, library, meeting room, cafeteria, storage,
+  sanitary) and matching furniture — rows of tables with two chairs facing a
+  whiteboard and the teacher's desk, computer benches with stools, desks
+  with monitors, cabinets, shelves, plants. Every doorway of the plans gets
+  a metal frame, a wooden leaf folded flat against the wall (never in the
+  way) and the room's name plate on the corridor side, readable from there. Tiled floors tinted by room type, walls
+  with skirting, suspended ceilings with LED panels that meet every wall,
+  warm indoor light and a lamp that follows the walker.
+- **New UI, built from scratch:** a slim top bar (search pill + menu), a
+  context chip, a right rail (floors, view modes, zoom, recentre, compass),
+  a compact route card and a start chip at the bottom. Big header and footer
+  bars removed; on wide screens the panels sit on the left.
+- **Search:** type filters (Amphis, Salles, Labos, Bureaux, Services, Accès),
+  ranking by exact code, start of name, start of word, anywhere, letters in
+  order; matched letters highlighted; recent destinations first; ↑ ↓ Entrée.
+- **Map camera:** zoom toward the pointer (wheel, pinch, double-click),
+  eased rotation with inertia, two-finger twist, keyboard (arrows / ZQSD
+  pan, A / E turn, + / − zoom), +, − and recentre buttons.
+- Outside entrances: a 2 m double glass door in the façade, which stays
+  closed around it, instead of cutting the whole plan opening (up to 7 m).
+- Choosing a destination with no start uses the building's entrance as the
+  start (changeable on the chip), so **Visite 3D** works at once; the search
+  field takes the keyboard as soon as it opens.
+- The walk's remaining distance matches the route card (stairs' height not
+  counted). Map labels shrink near the camera instead of covering the map.
+- Classrooms always try to fit the teacher's desk (closer to the board in
+  small rooms).
+
+### Added
+
+- `src/scripts/render/immersive/player-controls.mjs`,
+  `render/building/furniture.mjs`, `doorways.mjs`, `interior-textures.mjs`,
+  `core/room-types.mjs`, `ui/search-results.mjs`; `styles/controls.css`,
+  `shell.css`, `route-card.css`, `search.css`, `walk.css`.
+- An independent reviewer agent walked both test routes and listed the
+  problems fixed above (sticky walls, stairs teleport, arrival framing,
+  mirrored plates, Visite 3D without a start).
+- `floors[].doorways` in the plan data (`npm run import-plans`): axis, width
+  and the rooms on each side of every door symbol (111 on the ground floor).
+
+### Removed
+
+- The guide runner (`render/immersive/guide-runner.mjs`) and the old header,
+  action bar and destination styles.
+
+## [4.0.0] - 2026-11-28
+
+**Supervisor's project layout, explicit animation loop, any building, door states.**
+
+### Changed
+
+- **Project layout** as given by the supervisor: `docs/`, `src/assets/`,
+  `src/scripts/{main.mjs, app, core, render, xr, guidance, sensors, ui,
+  diagnostic, tools, tests}`, `src/styles/*.css` (out of `index.html`),
+  `src/index.html` with module scripts in the head, `src/sw.mjs` (module
+  Service Worker), `src/manifest.webmanifest`. `main.mjs` only checks WebGPU
+  and starts the app.
+- **Animation loop made explicit:** `render/animation-loop.mjs` updates every
+  system then renders the active view, with frame statistics. The rendering
+  happens in `render/` (`webgpu.mjs`, `map-view.mjs`), the WebXR Device API
+  in `xr/ar-session.mjs`.
+- **Generic buildings:** `core/building-loader.mjs` reads
+  `assets/buildings/index.json`, a profile (`building.json`) and a plan
+  (`map.json`); the import script takes its settings from the profile.
+  `CampusMap` / `CampusRouter` became `BuildingMap` / `Router`.
+
+### Added
+
+- **Building access states** (`core/access.mjs`, panel *État du bâtiment*):
+  each outside entrance open / closed / on the opening hours (simulated time),
+  lifts and stairs out of service, closed rooms; routes adapt and explain a
+  failure; glass doors slide in 3D with a green / red light. Saved locally.
+- Outside entrances exported from the plans (main entrance named), route
+  steps « Entrez par : … ».
+- `npm run precache` regenerates the Service Worker's file list.
+- Tests: access states, route path sampling — 84 tests.
+
 ## [3.9.0] - 2026-11-26
 
 **Routes go through doors; clearer room names.**

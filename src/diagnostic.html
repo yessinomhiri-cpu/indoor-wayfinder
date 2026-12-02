@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<!--
+  ==========================================================================
+  Module       : diagnostic.html
+  Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+  Team         : SUP'COM SIA – Indoor Wayfinder
+  Authors      : Amin, Yassine, Oussema
+  Created      : 2026-11-17
+  Modified     : 2026-11-17
+  Version      : 3.2.0 (WebGPU AR readiness diagnostic)
+  Description  : Demo-phone readiness page. Lists every prerequisite of the
+                 WebGPU AR pipeline with a fix for each failure, and runs
+                 three live tests (camera + QR, compass, real WebGPU AR
+                 session). Logic in src/diagnostic.js.
+  ==========================================================================
+-->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070913" />
+  <title>Diagnostic AR WebGPU</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+
+  <!-- ==================== Import Map – jsQR (pinned, same as the app) ==================== -->
+  <script type="importmap">
+  {
+    "imports": {
+      "jsqr": "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm"
+    }
+  }
+  </script>
+
+  <link rel="stylesheet" href="styles/diagnostic.css" />
+  <script type="module" src="scripts/diagnostic/diagnostic.mjs"></script>
+</head>
+<body>
+  <main id="diag-root">
+    <!-- ==================== Header ==================== -->
+    <header>
+      <h1>Diagnostic AR WebGPU</h1>
+      <a href="./">← Application</a>
+    </header>
+    <p class="intro">
+      Vérifie sur ce téléphone chaque maillon du guidage AR (WebXR rendu en WebGPU).
+      Corrigez les lignes rouges dans l’ordre, puis lancez le test AR réel.
+      Aucune donnée ne quitte le téléphone.
+    </p>
+
+    <!-- ==================== Verdict ==================== -->
+    <section id="diag-summary" class="diag-summary is-pending" aria-live="polite">
+      <h2 id="diag-summary-title">Vérification en cours…</h2>
+      <ol id="diag-summary-steps"></ol>
+    </section>
+
+    <!-- ==================== Flag help (shown when XRGPUBinding is missing) ==================== -->
+    <section id="flag-card" class="flag-card" hidden>
+      <strong>Activer la liaison WebXR ↔ WebGPU</strong>
+      <ol>
+        <li>Copiez l’adresse ci-dessous et collez-la dans la barre d’adresse de Chrome.</li>
+        <li>« WebXR/WebGPU Bindings » → <strong>Enabled</strong>.</li>
+        <li>Touchez <strong>Relaunch</strong>, puis revenez sur cette page.</li>
+      </ol>
+      <code>chrome://flags/#webxr-webgpu-binding</code><br />
+      <button id="btn-copy-flag" type="button" style="margin-top:8px">Copier l’adresse</button>
+    </section>
+
+    <!-- ==================== Actions ==================== -->
+    <div class="actions">
+      <button id="btn-test-ar" class="primary" type="button" disabled>Lancer le test AR réel (20 s)</button>
+      <button id="btn-test-camera" type="button">Tester caméra + QR</button>
+      <button id="btn-test-compass" type="button">Tester la boussole</button>
+      <button id="btn-rerun" type="button">Relancer</button>
+      <button id="btn-copy-report" type="button">Copier le rapport</button>
+    </div>
+
+    <div id="camera-box" class="camera-box" hidden>
+      <video id="camera-preview" playsinline muted></video>
+      <button id="btn-stop-camera" type="button">Arrêter</button>
+    </div>
+
+    <!-- ==================== Check list ==================== -->
+    <section id="diag-list" aria-label="Résultats du diagnostic"></section>
+
+    <footer>
+      Test AR réel : session <code>immersive-ar</code> avec la fonctionnalité <code>webgpu</code>,
+      couche de projection <code>XRGPUBinding</code> (comme Three.js r187), hit test et ancre.
+      L’écran se teinte en vert quand le sol est détecté.
+    </footer>
+  </main>
+
+  <!-- ==================== AR test overlay (WebXR dom-overlay root) ==================== -->
+  <div id="ar-test-overlay" class="ar-test-overlay">
+    <div id="ar-test-live" class="ar-test-live">Démarrage…</div>
+    <button id="btn-ar-test-stop" class="primary" type="button">Arrêter le test</button>
+  </div>
+
+</body>
+</html>

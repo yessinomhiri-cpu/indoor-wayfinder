@@ -1,0 +1,54 @@
+{
+  "id": "supcom",
+  "name": "SUP'COM",
+  "fullName": "SUP'COM — École Supérieure des Communications de Tunis",
+  "site": "Campus El Ghazala",
+  "address": "Cité Technologique des Communications, Route de Raoued Km 3.5, 2083 El Ghazala, Ariana",
+  "credits": "Plans © SUP'COM · © OpenStreetMap",
+  "map": "map.json",
+  "corrections": "corrections.json",
+
+  "entrance": "ENTREE_PRINCIPALE",
+  "aliases": {
+    "ENTREE": "ENTREE_PRINCIPALE",
+    "HALL": "ACCUEIL"
+  },
+
+  "exterior": {
+    "sign": {
+      "parts": [
+        { "text": "SUP", "color": "#1d2c6b" },
+        { "text": "'COM", "color": "#d71920" }
+      ],
+      "subtitle": "École Supérieure des Communications de Tunis"
+    },
+    "flag": "tunisia",
+    "flagCount": 3,
+    "entranceArch": true
+  },
+
+  "access": {
+    "openingHours": { "days": [1, 2, 3, 4, 5, 6], "open": "07:30", "close": "19:00" },
+    "doors": { "default": "open" },
+    "connectors": {}
+  },
+
+  "import": {
+    "origin": { "lat": 36.892036, "lon": 10.187508 },
+    "floorHeight": 3.6,
+    "arcgis": {
+      "service": "https://services-eu1.arcgis.com/Vx1BvPxWQ9O0WzWh/arcgis/rest/services/supcom_basemaps_gdb/FeatureServer",
+      "source": "SUP'COM — plans des étages et étiquettes (ArcGIS Online, SUPCOM_TUN, données de supnav.supcom.tn)",
+      "floors": [
+        { "layer": 0, "level": 0, "name": "Rez-de-chaussée", "short": "RDC" },
+        { "layer": 1, "level": 1, "name": "Étage 1", "short": "E1" },
+        { "layer": 3, "level": 2, "name": "Étage 2", "short": "E2" },
+        { "layer": 2, "level": 3, "name": "Étage 3", "short": "E3" }
+      ],
+      "labelLayer": 4,
+      "labelPatterns": { "wing": "^BLOC\\s+", "wingName": "Bloc", "stairs": "^escalier", "lift": "^ascenseur" },
+      "lineTypes": { "wall": 1, "door": 2, "stairs": 3, "lift": 4, "facade": 5, "column": 6 }
+    },
+    "osm": { "bbox": "10.1820,36.8885,10.1925,36.8950", "radius": 550, "skip": { "building": "university", "name": "sup.?com" } }
+  }
+}

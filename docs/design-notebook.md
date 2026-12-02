@@ -1,8 +1,8 @@
 # Design notebook — Indoor Wayfinder
 
-**Version :** 3.8.0
-**Mise à jour :** 26 novembre 2026
-**Cahier des charges :** v1.0 — 24 octobre 2026 (périmètre élargi à la demande du superviseur : campus SUP'COM complet, plusieurs étages, boussole, GPS extérieur, rendu WebGPU)
+**Version :** 4.1.0
+**Mise à jour :** 28 novembre 2026
+**Cahier des charges :** v1.0 — 24 octobre 2026 (périmètre élargi à la demande du superviseur : campus SUP'COM complet, plusieurs étages, boussole, GPS extérieur, rendu WebGPU ; v4 : visite 3D immersive pilotée par l'utilisateur, arborescence imposée, boucle d'animation explicite, code générique pour tout bâtiment, états des portes et des ascenseurs)
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 
 ## 1. Concept et acteurs
@@ -43,66 +43,55 @@ flowchart LR
     U5 --> S
     U6 --> S
     U7 --> S
-    S --> D[(assets/campus/supcom.json)]
+    S --> D[(src/assets/buildings/supcom/map.json)]
 ```
 
 ## 3. Architecture composants
 
 ```mermaid
 flowchart TB
-    subgraph Browser["Chrome Android — HTTPS"]
-        UI[index.html<br/>UI + accessibilité]
-        MAIN[src/main.js<br/>NavigationService : contrôleur + état]
-        SCAN[src/scanner.js<br/>getUserMedia + QR]
-        NAV[src/navigation.js<br/>CampusMap + CampusRouter Dijkstra]
-        VIEW[src/view3d.js<br/>campus 3D WebGPU]
-        EXT[src/exterior.js<br/>maquette extérieure, vue Campus]
-        AR[src/ar.js<br/>immersive-ar sur WebGPU]
-        GUIDE[src/ar-guidance.js<br/>localisation continue + guidage]
-        GPU[src/gpu.js<br/>WebGPURenderer]
-        GEO[src/geo.js<br/>Boussole + GPS]
-        SURVEY[src/survey.js<br/>mode relevé]
-        CAM[src/camera-guide.js<br/>mode caméra sans AR]
-        CARD[src/nav-format.js<br/>carte de guidage]
-        VOICE[src/voice.js<br/>annonces fr-FR]
+    subgraph Browser["Chrome — HTTPS"]
+        UI[src/index.html + styles/*.css<br/>UI + accessibilité]
+        MAIN[scripts/main.mjs<br/>point d'entrée]
+        APP[app/app.mjs<br/>contrôleur / façade]
+        LOADER[core/building-loader.mjs<br/>bâtiment générique]
+        NAV[core/building.mjs + router.mjs + strategies.mjs<br/>BuildingMap + Router Dijkstra]
+        ACCESS[core/access.mjs<br/>portes, ascenseurs, horaires]
+        LOOP[render/animation-loop.mjs<br/>boucle d'animation]
+        GPU[render/webgpu.mjs<br/>WebGPURenderer]
+        VIEW[render/map-view.mjs<br/>vue 3D]
+        BLD[render/building/*<br/>extérieur, intérieur, mobilier, portes]
+        WALK[render/immersive/immersive-view.mjs<br/>visite 3D première personne]
+        HUD[ui/immersive-hud.mjs<br/>consigne, mini-carte, étages]
+        SEARCH[ui/search-results.mjs<br/>recherche]
+        XRS[xr/ar-session.mjs<br/>WebXR Device API]
+        CAM[xr/camera-guide.mjs<br/>mode caméra]
+        GUIDE[guidance/*<br/>localisation, carte, voix]
+        SENS[sensors/*<br/>boussole, GPS, QR]
         DIAG[diagnostic.html<br/>diagnostic AR WebGPU]
-        SW[sw.js<br/>cache hors ligne]
+        SW[sw.mjs<br/>cache hors ligne]
     end
     CDN[jsDelivr<br/>Three.js r187 WebGPU + jsQR]
-    DATA[assets/campus/supcom.json]
-    BUILD[scripts/build-campus.mjs]
+    DATA[assets/buildings/&lt;id&gt;/<br/>building.json + map.json]
+    BUILD[tools/import-plans.mjs]
     ARCGIS[(ArcGIS Online<br/>plans SUP'COM)]
     OSM[(OpenStreetMap)]
-    QR[QR codes muraux]
     XR[WebXR + XRGPUBinding / ARCore]
 
-    QR -.-> SCAN
-    UI --> MAIN
-    MAIN --> SCAN
-    MAIN --> NAV
-    MAIN --> VIEW
-    MAIN --> AR
-    MAIN --> GEO
-    MAIN --> SURVEY
-    MAIN --> CAM
-    MAIN --> CARD
-    MAIN --> VOICE
-    CAM --> GPU
-    CAM --> GEO
-    CAM --> CARD
-    GUIDE --> CARD
-    DIAG --> GPU
-    DIAG --> XR
-    VIEW --> GPU
-    VIEW --> EXT
-    VIEW --> INT[src/interior.js<br/>vue en coupe des étages]
-    INT --> DATA
-    EXT --> DATA
-    AR --> GPU
-    AR --> XR
-    AR --> GUIDE
+    UI --> MAIN --> APP
+    APP --> LOADER --> DATA
+    APP --> NAV --> ACCESS
+    APP --> VIEW --> LOOP --> GPU
+    VIEW --> BLD
+    APP --> HUD --> WALK --> LOOP
+    APP --> SEARCH
+    APP --> XRS --> XR
+    XRS --> GPU
+    XRS --> GUIDE
+    APP --> CAM --> GPU
+    APP --> SENS
     GUIDE --> NAV
-    NAV --> DATA
+    DIAG --> GPU
     BUILD --> ARCGIS
     BUILD --> OSM
     BUILD --> DATA
@@ -118,8 +107,8 @@ sequenceDiagram
     participant UI
     participant Main as main.js
     participant Scanner
-    participant Router as CampusRouter
-    participant View as CampusView3D
+    participant Router as Router
+    participant View as MapView
     participant AR as ARGuide
     participant Camera as CameraGuide
     participant Compass
@@ -160,7 +149,7 @@ sequenceDiagram
 
 ```mermaid
 classDiagram
-    class CampusMap {
+    class BuildingMap {
         +origin lat lon
         +floors[4]
         +connectors
@@ -172,7 +161,7 @@ classDiagram
         +snap(level, x, y)
         +renamePlace(id, name)
     }
-    class CampusRouter {
+    class Router {
         -RouteStrategy strategy
         +findRoute(from, to)
         +distancesFrom(from)
@@ -184,7 +173,7 @@ classDiagram
     }
     class ShortestPathStrategy
     class AvoidStairsStrategy
-    class CampusView3D {
+    class MapView {
         +init() WebGPU
         +setFloor(level)
         +setState(current, destination, route)
@@ -192,16 +181,35 @@ classDiagram
         +setHeading(deg)
         +setViewMode(mode)
     }
-    class CampusExterior {
+    class BuildingExterior {
         +group
         +sun
         +viewpoint
         +setCut(height)
     }
-    class CampusInterior {
+    class BuildingInterior {
         +group
         +show(levels)
+        +setWallHeight(h, ceilings)
+        +clearFurnitureAlong(level, cells)
         +pickTargets
+    }
+    class AnimationLoop {
+        +add(system)
+        +setView(view)
+        +stats
+    }
+    class ImmersiveView {
+        +start(route, options)
+        +update(time)
+        +render(renderer)
+        +useConnector(level)
+        +stop()
+    }
+    class AccessControl {
+        +setDoorMode(id, mode)
+        +setConnectorAvailable(id, ok)
+        +blockedCells(floor)
     }
     class ARGuide {
         +prepare()
@@ -229,19 +237,23 @@ classDiagram
         +undo()
         +toCorrections()
     }
-    CampusRouter --> CampusMap
-    CampusRouter --> RouteStrategy
+    Router --> BuildingMap
+    Router --> RouteStrategy
     RouteStrategy <|-- ShortestPathStrategy
     RouteStrategy <|-- AvoidStairsStrategy
-    CampusView3D --> CampusMap
-    CampusView3D *-- CampusExterior
-    CampusView3D *-- CampusInterior
-    CampusInterior --> CampusMap
-    CampusExterior --> CampusMap
+    MapView --> BuildingMap
+    MapView *-- BuildingExterior
+    MapView *-- BuildingInterior
+    BuildingInterior --> BuildingMap
+    MapView --> AnimationLoop
+    ImmersiveView --> AnimationLoop
+    ImmersiveView --> MapView
+    Router --> AccessControl
+    BuildingExterior --> BuildingMap
     ARGuide --> Compass
     ARGuide --> ARGuidance
-    ARGuidance --> CampusMap
-    GpsTracker --> CampusMap
+    ARGuidance --> BuildingMap
+    GpsTracker --> BuildingMap
 ```
 
 **Place** : `{ id, code, name, kind (amphi|room|place|stairs|lift), level, x, y, area, bbox, block, official }`.
@@ -252,7 +264,7 @@ niveaux consécutifs, un ascenseur tous les niveaux qu'il dessert.
 
 ```mermaid
 flowchart LR
-    DEV["«device» Poste équipe"] -->|node scripts/build-campus.mjs| DATA["«artifact» assets/campus/supcom.json"]
+    DEV["«device» Poste équipe"] -->|npm run import-plans| DATA["«artifact» src/assets/buildings/supcom/map.json"]
     DEV -->|git push + PR| GH["«node» GitHub main"]
     GH -->|vercel --prod| VERCEL["«node» HTTPS Vercel — actif"]
     GH -.->|Settings → Pages| PAGES["«node» GitHub Pages — à activer / 404"]
@@ -332,17 +344,18 @@ charges mais reste à activer par le propriétaire du dépôt (accès admin).
 | 3 | Destinations, itinéraire, distances | ✅ |
 | 4 | Session `immersive-ar`, hit test, flèche | ✅ code, 🟡 test S23 |
 | 5 | Campus SUP'COM réel, multi-étages, boussole, GPS, WebGPU | ✅ code, 🟡 relevé des noms sur place |
-| 6 | Calibration sur site, docs, vidéo, soutenance | 🟡 docs v3.8.0 ; S23 + vidéo à faire |
+| 6 | Calibration sur site, docs, vidéo, soutenance | 🟡 docs v4.1.0 ; S23 + vidéo à faire |
+| 7 | Retours du superviseur : visite 3D immersive, arborescence, boucle d'animation, bâtiments génériques, états des portes | ✅ code v4.1.0, 🟡 performances S23 |
 
 ## 12. Livrables
 
-- Code sur `main` : `index.html`, `src/main.js`, `src/scanner.js`,
-  `src/navigation.js`, `src/view3d.js`, `src/exterior.js`,
-  `src/exterior-textures.js`, `src/interior.js`, `src/mesh-soup.js`,
-  `src/ar.js`, `src/gpu.js`,
-  `src/geo.js`, `src/survey.js`, `sw.js`, `manifest.json`, `assets/`,
-  `scripts/build-campus.mjs`.
+- Code sur `main`, selon l'arborescence du superviseur : `src/index.html`,
+  `src/styles/*.css`, `src/scripts/main.mjs` et les modules `app/`, `core/`,
+  `render/` (dont `animation-loop.mjs`, `webgpu.mjs`, `building/`,
+  `immersive/`), `xr/`, `guidance/`, `sensors/`, `ui/`, `diagnostic/`,
+  `tools/`, `tests/` ; `src/sw.mjs`, `src/manifest.webmanifest`,
+  `src/assets/`, `package.json`.
 - `docs/technical.md`, `docs/user-manual.md`, `docs/demo-phone-setup.md`,
   ce design notebook.
-- `ATTRIBUTION.md` à jour (v2.1) et `CHANGELOG.md`.
+- `ATTRIBUTION.md` à jour (v2.4) et `CHANGELOG.md`.
 - Vidéo de démonstration de 5 minutes — **à enregistrer**.

@@ -1,0 +1,292 @@
+/**
+ * ==========================================================================
+ * File         : styles/guidance.css
+ * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Description  : Live AR guidance HUD and the guidance card (AR + camera).
+ * ==========================================================================
+ */
+
+/* ==========================================================================
+   Live AR guidance HUD (src/ar.js + src/ar-guidance.js)
+   ========================================================================== */
+.ar-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(64px + env(safe-area-inset-top, 0px)) var(--space-md) calc(var(--space-md) + env(safe-area-inset-bottom, 0px));
+}
+
+.ar-hud[hidden] {
+  display: none;
+}
+
+/* ==========================================================================
+   Guidance card (AR + camera), "Google Maps" style: icon, big distance,
+   action, progress bar, remaining distance
+   ========================================================================== */
+.nav-card {
+  pointer-events: auto;
+  border-radius: 20px;
+  background: rgba(4, 18, 31, 0.9);
+  border: 1px solid rgba(0, 210, 255, 0.35);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.nav-card-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 14px 10px 16px;
+}
+
+.nav-turn {
+  flex-shrink: 0;
+  width: 62px;
+  height: 62px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #1a73e8 0%, #0b57d0 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-turn svg {
+  width: 40px;
+  height: 40px;
+}
+
+.nav-card-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.nav-distance {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.nav-distance:empty {
+  display: none;
+}
+
+.nav-text {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #e2e8f0;
+}
+
+.nav-distance:empty + .nav-text {
+  font-size: 21px;
+  color: #ffffff;
+}
+
+.nav-progress {
+  height: 4px;
+  margin: 0 16px;
+  border-radius: 2px;
+  background: rgba(148, 163, 184, 0.25);
+  overflow: hidden;
+}
+
+.nav-progress-bar {
+  width: 0%;
+  height: 100%;
+  background: #00d2ff;
+  transition: width 300ms ease-out;
+}
+
+.nav-sub {
+  padding: 7px 16px 12px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.nav-card.is-arrived .nav-turn {
+  background: linear-gradient(135deg, #22c55e 0%, #15803d 100%);
+}
+
+.nav-card.is-arrived .nav-progress-bar {
+  background: #22c55e;
+}
+
+.nav-card.is-off-route .nav-turn {
+  background: linear-gradient(135deg, #f59e0b 0%, #b45309 100%);
+}
+
+.nav-card.is-off-route {
+  border-color: rgba(245, 158, 11, 0.8);
+}
+
+.voice-toggle {
+  flex-shrink: 0;
+  align-self: flex-start;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.6);
+  color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.voice-toggle svg {
+  width: 22px;
+  height: 22px;
+}
+
+.voice-toggle .voice-off,
+.voice-toggle[aria-pressed="false"] .voice-on {
+  display: none;
+}
+
+.voice-toggle[aria-pressed="false"] .voice-off {
+  display: inline;
+}
+
+.voice-toggle[hidden] {
+  display: none;
+}
+
+.camera-guide-minimap {
+  align-self: flex-end;
+  width: 110px;
+  height: 110px;
+  margin-left: 0;
+}
+
+.ar-instruction {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-lg);
+  background: rgba(4, 18, 31, 0.82);
+  border: 1px solid rgba(0, 210, 255, 0.45);
+  box-shadow: var(--shadow-lg);
+  pointer-events: auto;
+}
+
+.ar-instruction.is-off-route {
+  border-color: rgba(245, 158, 11, 0.8);
+}
+
+.ar-instruction.is-arrived {
+  border-color: rgba(16, 185, 129, 0.9);
+}
+
+.ar-turn {
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(0, 210, 255, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ar-turn svg {
+  width: 42px;
+  height: 42px;
+  color: var(--color-accent-primary);
+  transition: transform 90ms linear;
+}
+
+.ar-instruction-text {
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.25;
+}
+
+.ar-instruction-sub {
+  margin-top: 2px;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.ar-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.ar-minimap {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 210, 255, 0.5);
+  background: rgba(4, 12, 24, 0.78);
+  pointer-events: auto;
+}
+
+.ar-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.ar-actions .tool-btn,
+.ar-actions select {
+  min-height: 40px;
+  background: rgba(4, 18, 31, 0.85);
+  color: #ffffff;
+}
+
+.ar-actions select {
+  max-width: 52vw;
+  border: 1px solid var(--color-border-glass);
+  border-radius: var(--radius-full);
+  padding: 0 0.7rem;
+  font-family: var(--font-family-system);
+  font-size: var(--font-size-xs);
+}
+
+.ar-actions [hidden] {
+  display: none;
+}
+
+.ar-calibration {
+  font-size: 10px;
+  color: var(--color-text-secondary);
+  text-align: right;
+}
+
+body.is-ar-session #status-toast {
+  border-radius: var(--radius-lg);
+}
+
+#status-toast.toast-hidden {
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+}
+
+.toast-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(0, 210, 255, 0.2);
+  color: var(--color-accent-primary);
+  font-size: 11px;
+  font-weight: 700;
+}

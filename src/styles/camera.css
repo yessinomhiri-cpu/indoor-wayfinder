@@ -1,0 +1,109 @@
+/**
+ * ==========================================================================
+ * File         : styles/camera.css
+ * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Description  : Camera guidance mode and shared button styles.
+ * ==========================================================================
+ */
+
+/* ==========================================================================
+   Camera guidance mode (src/camera-guide.js): camera image + 3D arrow
+   ========================================================================== */
+.camera-guide {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: #000;
+}
+
+.camera-guide[hidden] {
+  display: none;
+}
+
+.camera-guide-video,
+.camera-guide-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.camera-guide-video {
+  object-fit: cover;
+}
+
+.camera-guide-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.camera-guide-hud {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(var(--space-md) + env(safe-area-inset-top, 0px)) var(--space-md) calc(var(--space-md) + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+
+.camera-guide-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  pointer-events: auto;
+}
+
+.camera-guide-actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.camera-guide-actions .action-btn {
+  flex: 1;
+  min-height: 48px;
+}
+
+.camera-guide-floor {
+  min-height: 48px;
+  font-size: var(--font-size-md);
+}
+
+.camera-guide-floor[hidden],
+.camera-guide-hint[hidden] {
+  display: none;
+}
+
+.camera-guide-hint {
+  align-self: center;
+  margin-top: 8px;
+  margin-bottom: auto;
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  background: rgba(4, 18, 31, 0.78);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  text-align: center;
+}
+
+.route-actions .action-btn[hidden] {
+  display: none;
+}
+
+#bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  width: 100%;
+  max-width: 440px;
+  padding: var(--space-xs);
+  background: var(--color-bg-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--color-border-glass);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  pointer-events: auto;
+}

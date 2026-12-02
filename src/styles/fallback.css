@@ -1,0 +1,62 @@
+/**
+ * ==========================================================================
+ * File         : styles/fallback.css
+ * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Description  : Render / startup failure fallback.
+ * ==========================================================================
+ */
+
+/* ==========================================================================
+   4b. Render Failure Fallback
+   ========================================================================== */
+.render-fallback {
+  position: absolute;
+  top: calc(104px + env(safe-area-inset-top, 0px));
+  left: var(--space-md);
+  right: var(--space-md);
+  z-index: 30;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-alert-bg);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  pointer-events: auto;
+}
+
+.render-fallback strong {
+  color: var(--color-alert);
+}
+
+.render-fallback-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--space-xs);
+  padding: 0.45rem 0.8rem;
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  border-radius: var(--radius-full);
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-system);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.render-fallback-reset:hover {
+  background: rgba(239, 68, 68, 0.22);
+}
+
+.render-fallback[hidden] {
+  display: none;
+}
+
+.noscript-fallback {
+  position: fixed;
+  top: calc(var(--space-md) + env(safe-area-inset-top, 0px));
+  left: var(--space-md);
+  right: var(--space-md);
+  z-index: 1000;
+}
