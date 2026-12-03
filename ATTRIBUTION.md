@@ -3,8 +3,8 @@
 **Projet :** Indoor Wayfinder — Navigation intérieure en réalité augmentée
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
-**Version :** 2.5 — Évaluation SUP'COM (2026/2027)
-**Dernière mise à jour :** 2 décembre 2026
+**Version :** 2.6 — Évaluation SUP'COM (2026/2027)
+**Dernière mise à jour :** 3 décembre 2026
 
 ---
 
@@ -41,6 +41,12 @@ Tout asset tri-dimensionnel ou visuel importé doit être consigné ci-dessous.
     *   **Auteur / Créateur :** Équipe Indoor Wayfinder
     *   **Licence :** Code du projet (projet académique SUP'COM)
     *   **Modifications apportées par l'équipe :** Portes placées sur les symboles de porte des plans (`floors[].doorways`, exportés par `src/scripts/tools/import-plans.mjs` : axe, largeur et salles de part et d'autre), fermées par défaut et ouvertes à l'approche pendant la visite ; code de la salle sur la porte (deux faces) et nom sur la plaque côté couloir ; générique pour tout bâtiment importé
+
+*   **Asset :** Escaliers 3D praticables (`src/scripts/core/stairwells.mjs`, `src/scripts/render/building/stairs.mjs`, v4.3.0)
+    *   **Source originale :** Aucun modèle importé — marches, nez de marche, palier, mur d'échiffre et mains courantes générés par code ; l'emprise, le sens et la forme (droit ou en U) de chaque escalier sont déduits des traits de marches des plans SUP'COM autour de chaque connecteur ; le nombre de marches (17 cm) et la forme exacte des volées sont une **reconstitution plausible**, pas un relevé
+    *   **Auteur / Créateur :** Équipe Indoor Wayfinder
+    *   **Licence :** Code du projet (projet académique SUP'COM)
+    *   **Modifications apportées par l'équipe :** Trémies ouvertes dans le plafond et la dalle ; montée / descente marche par marche dans la visite ; générique pour tout bâtiment importé
 
 *   **Asset :** Visite 3D à la première personne (`src/scripts/render/immersive/immersive-view.mjs`, `player-controls.mjs`, `route-ribbon.mjs`, `src/scripts/ui/immersive-hud.mjs`)
     *   **Source originale :** Aucun asset importé — chevrons lumineux au sol, colonnes de lumière aux escaliers, balise de destination, mini-carte (canvas 2D) et flèche de direction générés par code
@@ -258,17 +264,21 @@ L'utilisation d'IA est un outil de complétion. Elle doit être documentée et m
     *   **Prompt ou usage principal :** Claude (Anthropic) : portes intérieures fermées qui s'ouvrent à l'approche (animation dans la boucle), code de la salle sur chaque porte, fin de l'itinéraire à la porte de la destination et fenêtre « Vous êtes arrivé », dégagement latéral des raccourcis de l'itinéraire, réponses aux collisions (retour sur l'itinéraire, contournement par recherche en largeur), projection sur l'itinéraire sans saut entre les bras d'un demi-tour ; collisions avec les lignes de mur du plan, invites escalier / ascenseur mesurées jusqu'au point praticable, portes doubles qui s'ouvrent devant le marcheur ; deux agents testeurs indépendants (Claude) ont parcouru la visite pour chercher les blocages
     *   **Axe de vérification appliqué par l'étudiant :** Joueur simulé image par image sur 30 itinéraires de tous les étages (départ entrée et accueil) : 29/29 destinations atteintes en suivant les chevrons, itinéraires sans escalier (ascenseur) compris ; rapport de l'agent testeur (31 marches, 233 salles) traité ; 4 nouveaux tests Node (88 au total) ; captures des portes, codes et plafonds ; recherche « webgl » vide
 
+*   **Composant ou Shader concerné :** Escaliers praticables, portes ajustées et README v4.3.0 (`src/scripts/core/stairwells.mjs`, `src/scripts/render/building/stairs.mjs`, `src/scripts/core/building.mjs` — `#freeConnectorCells`, `src/scripts/render/building/doorways.mjs` — `fitToWalls`, `src/scripts/render/building/interior.mjs` — trémies, `src/scripts/render/immersive/immersive-view.mjs` — `#climbStairs`, `#gridWay`, `README.md`)
+    *   **Prompt ou usage principal :** Claude (Anthropic) : déduction des cages d'escalier à partir des traits de marches (boîte orientée, escalier en U si un mur court au milieu, pied de la première volée tourné vers le sol praticable), modèle 3D des volées, trémies, montée / descente suivie par la caméra avec chemin sur la grille jusqu'à la première marche, cages d'escalier et d'ascenseur retirées des salles, portes recalées sur les extrémités de murs, réécriture du README
+    *   **Axe de vérification appliqué par l'étudiant :** Tracé ASCII des cages trouvées sur la grille (marches et murs), captures dans la cage (volées, palier, mains courantes), joueur simulé sur 30 itinéraires : 29/29 destinations atteintes en montant les escaliers ; statistiques des portes recalées (médiane 1,1–1,4 m au lieu de 1,9 m) ; 2 nouveaux tests (90 au total) ; recherche « webgl » vide
+
 *   **Composant ou Shader concerné :** Interface reconstruite v4.1.0 (`src/index.html`, `src/styles/controls.css`, `shell.css`, `route-card.css`, `search.css`, `walk.css`, `src/scripts/ui/search-results.mjs`, commandes de caméra de `src/scripts/render/map-view.mjs`)
     *   **Prompt ou usage principal :** Claude (Anthropic) : barre du haut réduite à un champ de recherche et un menu, rail d'outils à droite (étages, vues, zoom, recentrer, boussole), carte d'itinéraire compacte en bas ; recherche avec filtres par type, classement tolérant aux fautes, lettres trouvées surlignées, récents, clavier ↑ ↓ Entrée ; caméra : zoom vers le curseur, double-clic, inertie, rotation à deux doigts, clavier
     *   **Axe de vérification appliqué par l'étudiant :** Chrome desktop et 375 × 812 ; parcours clavier ; recherche « amphi », « B2 », filtres ; boutons de zoom et recentrage
 
 *   **Composant ou Shader concerné :** PWA, offline et icônes (`src/sw.mjs`, `src/manifest.webmanifest`, `src/assets/icons/`)
     *   **Prompt ou usage principal :** Génération du Service Worker (cache du shell, des données du campus et du build Three.js WebGPU), du manifeste et des icônes
-    *   **Axe de vérification appliqué par l'étudiant :** Cache `v4.2.0`, liste `APP_SHELL` régénérée par `npm run precache` (tous les modules et feuilles de style de `src/`), Service Worker module (`type: 'module'`), mise à jour d'une version précédente sans boucle de rechargement, vérification JSON du manifeste
+    *   **Axe de vérification appliqué par l'étudiant :** Cache `v4.3.0`, liste `APP_SHELL` régénérée par `npm run precache` (tous les modules et feuilles de style de `src/`), Service Worker module (`type: 'module'`), mise à jour d'une version précédente sans boucle de rechargement, vérification JSON du manifeste
 
 *   **Composant ou Shader concerné :** Documentation (`README.md`, `docs/technical.md`, `docs/user-manual.md`, `docs/demo-phone-setup.md`, `docs/design-notebook.md`, `docs/qr-codes/`, `ATTRIBUTION.md`, `CHANGELOG.md`)
     *   **Prompt ou usage principal :** Rédaction et mise à jour de la documentation technique, du manuel utilisateur, du design notebook UML, du guide téléphone, du README et des attributions
-    *   **Axe de vérification appliqué par l'étudiant :** Relecture croisée avec le code, les 88 tests et le cahier des charges ; liens vérifiés ; versions alignées sur v4.2.0
+    *   **Axe de vérification appliqué par l'étudiant :** Relecture croisée avec le code, les 90 tests et le cahier des charges ; liens vérifiés ; versions alignées sur v4.3.0 ; README réécrit (essai en une minute, commandes, emplacement du rendu et de la WebXR)
 
 ---
 

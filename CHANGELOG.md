@@ -3,6 +3,38 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.3.0] - 2026-12-03
+
+**Walkable staircases, clean doors.**
+
+### Changed
+
+- **Real staircases you walk up and down.** Each stairwell is found from the
+  tread lines of the plans around the stairs (any building): its footprint,
+  its direction, straight or U-shaped (a wall down its middle) — the foot of
+  the first flight faces walkable floor. The 3D model has 17 cm steps with a
+  nosing, the half-landing and middle wall of a U, and handrails; the ceiling
+  below and the floor above are open over the stairwell. In the visit,
+  taking the stairs walks the walker to the first step (round the stairwell's
+  walls), up or down every flight and across the landing, looking where the
+  steps go, and off onto the other floor — no more appearing in a room.
+- **No room around the stairs and the lifts.** Stair halls and lift shafts are
+  taken out of the room regions of the plan import (some classrooms
+  "contained" the stairs): no tables on the stairs, no false room.
+- **Doors fitted to the walls.** Each doorway is fitted to the gap between
+  the wall ends on both sides (width and centre), so the frame posts stand
+  against the walls; single leaf up to 1.6 m, double door above.
+- The stairs prompt and the « hors itinéraire » notice are hidden while on
+  the stairs.
+- **README rewritten**: shorter, one-minute try-out with the controls, where
+  the rendering and WebXR happen, layout, run, verified, limits.
+
+### Added
+
+- `src/scripts/core/stairwells.mjs` (stairwells, flights, climb paths, lift
+  shafts), `src/scripts/render/building/stairs.mjs` (3D staircases).
+- Tests: stairwells and stair halls out of rooms — 90 tests.
+
 ## [4.2.0] - 2026-12-02
 
 **Doors that open as you come, arrival at the door, a walk you can rely on.**

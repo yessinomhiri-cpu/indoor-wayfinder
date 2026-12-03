@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-02
- * Version      : 4.2.0 (route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
+ * Modified     : 2026-12-03
+ * Version      : 4.3.0 (climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
  * Description  : First-person walk through the building, driven by the user
  *                like a game: the same WebGPU scene as the map (building,
  *                furnished rooms, doors with name plates, ceilings, sky)
@@ -26,6 +26,7 @@ import { RoutePath, WALK_SURFACE } from '../../guidance/route-path.mjs';
 import { RouteFollower } from '../../guidance/route-follower.mjs';
 import { RouteRibbon } from './route-ribbon.mjs';
 import { PlayerControls } from './player-controls.mjs';
+import { climbPath } from '../../core/stairwells.mjs';
 
 export const WALK_SPEED = 1.5;     // m/s
 const RUN_SPEED = 3.2;
@@ -34,6 +35,7 @@ const EYE_HEIGHT = 1.62;
 const RADIUS = 0.24;               // walker's body radius for collisions (keeps the eyes off the walls)
 const SQUEEZE_CLEARANCE = 0.04;    // even squeezing along the route, never closer to a wall line
 const ROUTE_RADIUS = 0.17;         // on the route line (narrow doors); still clear of the wall faces
+const CLIMB_SPEED = 1.1;           // m/s along the flights
 const CONNECTOR_REACH = 1.8;       // stairs / lift usable within this distance
 const OFF_ROUTE = 3.5;             // metres from the route before rerouting
 const ARRIVAL = 2.2;
@@ -161,7 +163,10 @@ export class ImmersiveView {
     if (!near.levels.includes(target)) return;
     if (target === null || target === undefined || target === this.player.level) return;
     const map = this.map.buildingMap;
-    // Arrive where the route goes on (the next leg's start), else at the
+    // Stairs with flights in the model: walk up / down them
+    if (near.connector.kind === 'stairs' && this.#climbStairs(near.connector, target)) return;
+    // Lift (or stairs the plans do not draw): a short ride with a fade;
+    // arrive where the route goes on (the next leg's start), else at the
     // connector's walkable spot on that floor
     const next = this.route.legs.find((leg, i) => i > 0 && leg.level === target && this.route.legs[i - 1].exit && this.route.legs[i - 1].exit.id === near.connector.id);
     const spot = next ? next.points[0] : this.#anchor(near.connector, target);
@@ -176,16 +181,128 @@ export class ImmersiveView {
     this.noticeUntil = performance.now() + 2200;
     this.#showLevel(target);
     this.#unstick();
-    // Face the way on: the route a few metres ahead on the new floor
-    if (this.path) {
-      const s = this.path.project(target, this.player.x, this.player.y);
-      const ahead = this.path.at(Math.min(this.path.length, s + 3));
-      if (ahead.level === target && Math.hypot(ahead.x - this.player.x, ahead.y - this.player.y) > 0.3) {
-        this.yaw = -Math.atan2(ahead.x - this.player.x, ahead.y - this.player.y);
-        this.pitch = 0;
+    this.#faceRouteAhead();
+    this.#emit(true, { transition: true });
+  }
+
+  /** Face the way on: the route a few metres ahead on the walker's floor. */
+  #faceRouteAhead() {
+    if (!this.path) return;
+    const level = this.player.level;
+    const s = this.path.project(level, this.player.x, this.player.y);
+    const ahead = this.path.at(Math.min(this.path.length, s + 3));
+    if (ahead.level === level && Math.hypot(ahead.x - this.player.x, ahead.y - this.player.y) > 0.3) {
+      this.yaw = -Math.atan2(ahead.x - this.player.x, ahead.y - this.player.y);
+      this.pitch = 0;
+    }
+  }
+
+  /**
+   * Walk up or down the staircase's flights (one stairwell per floor) to
+   * `target`: the camera follows the steps, round the landing, and steps off
+   * on the other floor. @returns {boolean} false when a flight is missing.
+   */
+  #climbStairs(connector, target) {
+    const map = this.map.buildingMap;
+    const from = this.player.level;
+    const dir = Math.sign(target - from);
+    const points = [{ x: this.player.x, y: this.player.y, h: from * map.floorHeight + WALK_SURFACE }];
+    for (let level = from; level !== target; level += dir) {
+      const lower = Math.min(level, level + dir);
+      const well = map.stairwells.find((w) => w.connector.id === connector.id && w.level === lower);
+      if (!well) return false;
+      const flight = climbPath(well, dir > 0);
+      // Walk to the first step along the floor (round the stairwell's walls)
+      const last = points[points.length - 1];
+      const floorH = level * map.floorHeight + WALK_SURFACE;
+      for (const [x, y] of this.#gridWay(level, [last.x, last.y], [flight[0].x, flight[0].y])) points.push({ x, y, h: floorH });
+      for (const p of flight) points.push({ x: p.x, y: p.y, h: lower * map.floorHeight + WALK_SURFACE + p.h });
+    }
+    const cumulative = [0];
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      cumulative.push(cumulative[i - 1] + Math.hypot(b.x - a.x, b.y - a.y, b.h - a.h));
+    }
+    const length = cumulative[cumulative.length - 1];
+    this.climb = { path: points, cumulative, length, t: 0, duration: length / CLIMB_SPEED, target };
+    this.velocity = { x: 0, y: 0 };
+    // Both floors visible while on the stairs
+    const levels = [];
+    for (let level = Math.min(from, target); level <= Math.max(from, target); level++) levels.push(level);
+    this.map.interior.show(levels);
+    this.notice = `${connector.name} → ${map.levelName(target)}`;
+    this.noticeUntil = performance.now() + 2500;
+    this.#emit(true);
+    return true;
+  }
+
+  /**
+   * Walkable way on a floor from `from` to (near) `to`: breadth-first search
+   * on the grid, every other cell centre; [] when they are next to each other
+   * or no way is found (then the walker goes straight).
+   */
+  #gridWay(level, from, to) {
+    const map = this.map.buildingMap;
+    if (Math.hypot(to[0] - from[0], to[1] - from[1]) < 0.6) return [];
+    const width = map.width;
+    const start = map.cellIndex(from[0], from[1]);
+    const goal = map.cellIndex(to[0], to[1]);
+    if (start < 0 || goal < 0) return [];
+    const [gx, gy] = map.cellCentre(goal);
+    const parent = new Map([[start, -1]]);
+    const queue = [start];
+    let found = -1;
+    for (let head = 0; head < queue.length && queue.length < 6000; head++) {
+      const cell = queue[head];
+      const [cx, cy] = map.cellCentre(cell);
+      if (Math.hypot(cx - gx, cy - gy) < 0.4) { found = cell; break; }
+      const col = cell % width;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const next = cell + dy * width + dx;
+        if (col + dx < 0 || col + dx >= width || parent.has(next)) continue;
+        if (!map.walkClass(level, next) && next !== goal) continue;
+        parent.set(next, cell);
+        queue.push(next);
       }
     }
-    this.#emit(true, { transition: true });
+    if (found < 0) return [];
+    const way = [];
+    for (let cell = found; cell !== -1 && cell !== start; cell = parent.get(cell)) way.unshift(map.cellCentre(cell));
+    return way.filter((_, i) => i % 2 === 1 || i === way.length - 1);
+  }
+
+  /** Point of the stairs climb at distance d along it. */
+  #climbPoint(d) {
+    const { path, cumulative } = this.climb;
+    let i = 1;
+    while (i < cumulative.length - 1 && cumulative[i] < d) i++;
+    const span = cumulative[i] - cumulative[i - 1] || 1;
+    const t = Math.max(0, Math.min(1, (d - cumulative[i - 1]) / span));
+    const a = path[i - 1];
+    const b = path[i];
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, h: a.h + (b.h - a.h) * t };
+  }
+
+  /** End of the stairs climb: on the new floor, one step off the flight. */
+  #endClimb(climb) {
+    const end = climb.path[climb.path.length - 1];
+    this.player = { x: end.x, y: end.y, level: climb.target };
+    this.s = null;
+    this.shownLevel = undefined; // re-apply furniture, doors and ribbon of the new floor
+    this.#showLevel(climb.target);
+    if (this.#blocked(this.player.x, this.player.y)) {
+      const next = this.route.legs.find((leg) => leg.level === climb.target);
+      const start = next && next.points[0];
+      // (some plans leave the stair hall of the upper floor solid)
+      if (start && !this.#blocked(start[0], start[1])) {
+        this.player.x = start[0];
+        this.player.y = start[1];
+      } else {
+        this.#unstick();
+      }
+    }
+    this.#emit(true);
   }
 
   // ------------------------------------------------- animation loop (hooks)
@@ -212,8 +329,26 @@ export class ImmersiveView {
     }
     // Stairs / lift: a short climb to the new floor, no walking meanwhile
     if (this.climb) this.climb.t += delta;
-    const climbing = Boolean(this.climb && this.climb.t < this.climb.duration);
-    if (this.climb && !climbing) this.climb = null;
+    let climbing = Boolean(this.climb && this.climb.t < this.climb.duration);
+    if (this.climb && !climbing) {
+      const done = this.climb;
+      this.climb = null;
+      if (done.path) this.#endClimb(done);
+    }
+    if (climbing && this.climb.path) {
+      // On the stairs: follow the flights, looking where the steps go
+      const p = this.#climbPoint(this.climb.t * CLIMB_SPEED);
+      const q = this.#climbPoint(this.climb.t * CLIMB_SPEED + 0.8);
+      this.player.x = p.x;
+      this.player.y = p.y;
+      if (Math.hypot(q.x - p.x, q.y - p.y) > 0.05) {
+        const want = -Math.atan2(q.x - p.x, q.y - p.y);
+        const diff = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
+        this.yaw += diff * Math.min(1, delta * 4);
+      }
+      const slope = Math.atan2(q.h - p.h, Math.hypot(q.x - p.x, q.y - p.y) || 1);
+      this.pitch += (slope * 0.6 - this.pitch) * Math.min(1, delta * 3);
+    }
 
     // Move (relative to where the walker looks), eased, with collisions
     const { forward, strafe, run } = climbing ? { forward: 0, strafe: 0, run: false } : this.controls.move;
@@ -254,7 +389,9 @@ export class ImmersiveView {
 
     // Camera at the eyes
     let base = this.player.level * map.floorHeight + WALK_SURFACE;
-    if (climbing) {
+    if (climbing && this.climb.path) {
+      base = this.#climbPoint(this.climb.t * CLIMB_SPEED).h;
+    } else if (climbing) {
       const t = this.climb.t / this.climb.duration;
       const eased = t * t * (3 - 2 * t);
       base = this.climb.from + (base - this.climb.from) * eased;
@@ -805,7 +942,7 @@ export class ImmersiveView {
     const map = this.map.buildingMap;
     const { player } = this;
     let near = null;
-    for (const connector of map.connectors) {
+    for (const connector of this.climb ? [] : map.connectors) { // no prompt while on the stairs
       if (!connector.levels.includes(player.level) || connector.levels.length < 2) continue;
       if (this.map.access && !this.map.access.isConnectorAvailable(connector.id)) continue;
       // Some connector points lie inside the stair block or the lift shaft:
@@ -867,7 +1004,7 @@ export class ImmersiveView {
       remaining: Math.max(0, (this.route.distance ?? path.length) * (1 - s / (path.length || 1))),
       progress: path.length ? s / path.length : 0,
       waypoint: THREE.MathUtils.radToDeg(bearing - facing),
-      offRoute: this.distanceToRoute > OFF_ROUTE * 0.6,
+      offRoute: !this.climb && this.distanceToRoute > OFF_ROUTE * 0.6,
       arrived: this.arrived,
       connector: this.nearConnector ? { ...this.nearConnector.connector, levels: this.nearConnector.levels, suggested: this.nearConnector.suggested } : null,
       notice: this.notice && now < (this.noticeUntil || 0) ? this.notice : null,

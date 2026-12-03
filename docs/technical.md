@@ -1,6 +1,6 @@
 # Documentation technique — Indoor Wayfinder
 
-**Version :** 4.2.0 — portes fermées qui s'ouvrent à l'approche, arrivée à la porte, navigation fiabilisée ; arborescence du superviseur, boucle d'animation, bâtiments génériques, états des portes, visite 3D à la première personne, intérieurs meublés, interface reconstruite
+**Version :** 4.3.0 — escaliers praticables, portes ajustées aux murs ; portes fermées qui s'ouvrent à l'approche, arrivée à la porte, navigation fiabilisée ; arborescence du superviseur, boucle d'animation, bâtiments génériques, états des portes, visite 3D à la première personne, intérieurs meublés, interface reconstruite
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
 
@@ -21,7 +21,7 @@ augmentée WebXR orienté par la boussole.
 | Localisation | QR (`getUserMedia` + `BarcodeDetector` / jsQR 1.4.0), GPS extérieur (Geolocation) |
 | Orientation | DeviceOrientation absolu (`deviceorientationabsolute`) |
 | Données | `src/assets/buildings/<id>/` : profil `building.json` + plan `map.json` généré par `src/scripts/tools/import-plans.mjs` (`npm run import-plans`) |
-| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v4.2.0` |
+| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v4.3.0` |
 | Hébergement | HTTPS : Vercel (actif) ; GitHub Pages (à activer par le propriétaire du dépôt, accès admin requis) |
 
 Aucune ligne du code de l'application ne crée d'autre contexte que WebGPU : `src/scripts/render/webgpu.mjs`
@@ -265,6 +265,17 @@ vue de la boucle d'animation : même scène que la carte, murs pleine hauteur
   l'intérieur) ; dépasser de 30 cm le plan de la porte ouvre la fenêtre
   « Vous êtes arrivé » (salle, étage, distance parcourue, temps de marche).
   Salle non reliée sur le plan : « Fin de l'itinéraire · accès non relié ».
+- **Escaliers praticables** (`core/stairwells.mjs`, `render/building/stairs.mjs`) :
+  la cage de chaque escalier est déduite des traits de marches du plan
+  autour du connecteur (boîte orientée ; en U si un mur court au milieu,
+  avec palier ; pied de la première volée tourné vers le sol praticable).
+  Les volées sont modélisées (marches de 17 cm, nez, palier, mur d'échiffre,
+  mains courantes) ; plafond et dalle ouverts au-dessus. Prendre l'escalier
+  fait marcher jusqu'à la première marche (chemin sur la grille), monter ou
+  descendre chaque volée à 1,1 m/s en regardant les marches, puis sortir sur
+  l'autre étage (ou là où l'itinéraire continue si le plan laisse la cage
+  pleine). Cages d'escalier et d'ascenseur retirées des salles (pas de
+  mobilier).
 - **Étages** : à moins de 1,8 m d'un escalier / ascenseur (mesuré aussi
   jusqu'à son point praticable le plus proche et jusqu'à la fin de l'étape
   de l'itinéraire), choix de l'étage parmi tous ceux qu'il dessert (celui de
@@ -288,8 +299,9 @@ vue de la boucle d'animation : même scène que la carte, murs pleine hauteur
   tient dans la salle, loin des murs, sans chevaucher une autre. Une
   `InstancedMesh` par modèle.
 - **Portes** (`render/building/doorways.mjs`) : depuis `floors[].doorways`
-  du plan (axe, largeur, salles de part et d'autre), cadre métallique,
-  battant **fermé** par défaut (deux battants au-delà de 1,2 m) qui s'ouvre
+  du plan (axe, largeur, salles de part et d'autre), recalées sur l'écart
+  entre les extrémités de murs de part et d'autre (centre et largeur), cadre métallique,
+  battant **fermé** par défaut (deux battants au-delà de 1,6 m) qui s'ouvre
   quand le marcheur est devant la porte (dans sa largeur, à moins de 1,8 m),
   du côté opposé au marcheur, et se referme derrière lui (`DoorSet.update`,
   système de la boucle d'animation), code de la salle sur le battant (deux
@@ -434,7 +446,7 @@ du lieu, les modules sont entiers pour un décodage fiable. La planche
 git clone https://github.com/yessinomhiri-cpu/indoor-wayfinder.git
 cd indoor-wayfinder
 # aucune dépendance npm : Three.js et jsQR sont chargés depuis le CDN épinglé
-npm test                                    # 88 tests : routage, états d'accès, guidage AR, mode caméra, voix, diagnostic, extérieur
+npm test                                    # 90 tests : routage, états d'accès, guidage AR, mode caméra, voix, diagnostic, extérieur
 npm run serve                               # sert src/ sur http://localhost:8000
 ```
 

@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-11-28
- * Version      : 4.0.0 (generic building model; split from navigation.js)
+ * Modified     : 2026-12-03
+ * Version      : 4.3.0 (stairwells; stair halls and lift shafts out of the rooms)
  * Description  : Data model of one building, independent of SUP'COM: places,
  *                floors, stair / lift connectors, doors with a state, room
  *                regions and the walkable grid of every floor, plus
@@ -15,6 +15,8 @@
  *                from the building profile.
  * ==========================================================================
  */
+
+import { findStairwells, liftShafts, insideStairwell } from './stairwells.mjs';
 
 // ===========================================================================
 // BuildingMap – data model of one building (any building)
@@ -52,6 +54,9 @@ export class BuildingMap {
     // k = room roomIds[floor][k - 1]
     this.roomCells = (grid.rooms || []).map((floor) => decodeRuns(floor.runs, this.cellsPerFloor));
     this.roomIds = (grid.rooms || []).map((floor) => floor.ids);
+    /** Stairwells (3D flights, walk climbs) found from the tread lines of the plans. */
+    this.stairwells = findStairwells(this);
+    this.#freeConnectorCells();
 
     /** @type {Map<string, Object>} */
     this.places = new Map();
@@ -61,6 +66,27 @@ export class BuildingMap {
     }
     // Short QR aliases declared by the building profile (e.g. ENTREE → ENTREE_PRINCIPALE)
     for (const [alias, id] of Object.entries(profile.aliases || {})) this.aliases.set(alias.toUpperCase(), id);
+  }
+
+  /**
+   * Stair halls and lift shafts are not part of any room: the room regions
+   * of the plan import sometimes wrap them (a classroom "containing" the
+   * stairs), which put furniture on the stairs and a room around them.
+   */
+  #freeConnectorCells() {
+    this.levels.forEach((level, floorIndex) => {
+      const rooms = this.roomCells[floorIndex];
+      if (!rooms) return;
+      const wells = this.stairwells.filter((s) => s.level === level || s.level === level - 1);
+      const shafts = liftShafts(this.floors[floorIndex]);
+      if (!wells.length && !shafts.length) return;
+      for (let i = 0; i < rooms.length; i++) {
+        if (!rooms[i]) continue;
+        const [x, y] = this.cellCentre(i);
+        if (wells.some((s) => insideStairwell(s, x, y, 0.4))
+          || shafts.some((b) => x > b.minX - 0.5 && x < b.maxX + 0.5 && y > b.minY - 0.5 && y < b.maxY + 0.5)) rooms[i] = 0;
+      }
+    });
   }
 
   /** @returns {string} Building name (profile, else plan data). */

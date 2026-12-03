@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-02
  * Modified     : 2026-12-02
- * Version      : 4.2.0
+ * Version      : 4.3.0
  * Description  : Node tests of what makes a route walkable in the 3D visit:
  *                  - routes never cross a wall, not even diagonally between
  *                    two wall cells that only touch at a corner;
@@ -129,4 +129,28 @@ test('rooms with a doorway: the route goes in by one of them (≥ 85 % of the ro
     // walk then ends where the route goes in)
   }
   assert.ok(byDoor / rooms.length >= 0.85, `${byDoor}/${rooms.length} by a doorway`);
+});
+
+test('stairwells: found from the tread lines, flights rise one floor, U-shaped ones turn on a landing', async () => {
+  const { climbPath, insideStairwell } = await import('../core/stairwells.mjs');
+  const wells = buildingMap.stairwells;
+  assert.ok(wells.length >= 6, `${wells.length} stairwells`);
+  for (const well of wells) {
+    const up = climbPath(well, true);
+    assert.ok(Math.abs(up[up.length - 1].h - buildingMap.floorHeight) < 1e-6, `${well.id} rises one floor`);
+    assert.equal(up[0].h, 0);
+    // The climb stays in (or next to) the stairwell
+    for (const p of up) assert.ok(insideStairwell(well, p.x, p.y, 1), `${well.id} leaves its footprint`);
+    const down = climbPath(well, false);
+    assert.equal(down[0].h, buildingMap.floorHeight);
+  }
+  assert.ok(wells.some((w) => w.u), 'at least one U-shaped staircase');
+});
+
+test('stair halls and lift shafts are not part of any room (no furniture on the stairs)', () => {
+  for (const well of buildingMap.stairwells) {
+    const level = well.level;
+    const cell = buildingMap.cellIndex(well.centre[0], well.centre[1]);
+    assert.equal(buildingMap.roomAt(level, cell), null, `${well.id} centre is in room ${buildingMap.roomAt(level, cell)}`);
+  }
 });
