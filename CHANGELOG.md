@@ -3,6 +3,24 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.3.1] - 2026-12-03
+
+**No more glass across the way, a full ceiling in the halls.**
+
+### Fixed
+
+- **The route no longer runs into glass.** The exterior model draws its walls
+  along the floor outline, but the plans are open in places along it (open
+  hall fronts, passages): the walls are now open wherever the plan is
+  walkable on both sides, so you go through an opening, not through glass.
+- **Full ceilings.** Every cell inside the floor's outline is roofed, even
+  where the plan marks the ground as outdoor (glazed entrance halls); cracks
+  and notches between roofed areas are closed (≈ 1.5 m); stairwells stay
+  open.
+- **Wall tips**: where the plan import left the last cell of a wall line
+  open, that cell is now blocked, so routes go round the wall's end (doors
+  and open gaps between walls stay open).
+
 ## [4.3.0] - 2026-12-03
 
 **Walkable staircases, clean doors.**

@@ -34,7 +34,7 @@ import { Compass, GpsTracker, shortCardinal } from '../sensors/geo.mjs';
 import { SurveyStore } from '../core/survey-store.mjs';
 import { hasWebGPU } from '../render/webgpu.mjs';
 
-const APP_VERSION = '4.3.0';
+const APP_VERSION = '4.3.1';
 const WALKING_SPEED = 1.2; // m/s
 
 // ---------------------------------------------------------------------------

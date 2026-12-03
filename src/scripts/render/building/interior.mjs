@@ -249,7 +249,10 @@ export class BuildingInterior {
       const [x, y] = this.buildingMap.cellCentre(i);
       return wellsUp.some((w) => insideStairwell(w, x, y, -0.05));
     };
-    const roofed = (i) => !inWell(i) && (indoor(cells[i]) || (cells[i] > 4 && above !== null && above[i] > 0));
+    // Inside the floor's outline (the walls of the exterior model): roofed,
+    // even where the plan marks the floor as outdoor (glazed halls)
+    const inOutline = outlineMask(this.buildingMap, level);
+    const roofed = (i) => !inWell(i) && (indoor(cells[i]) || (cells[i] > 4 && (inOutline[i] || (above !== null && above[i] > 0))));
     const covered = new Uint8Array(width * height);
     const GROW = 3;
     for (let cy = 0; cy < height; cy++) {
@@ -267,6 +270,9 @@ export class BuildingInterior {
         }
       }
     }
+    // Close cracks and notches between roofed areas (≈ 1.5 m), never over a stairwell
+    closeMask(covered, width, height, 3);
+    for (let i = 0; i < covered.length; i++) if (covered[i] && inWell(i)) covered[i] = 0;
     const soup = new Soup();
     const y = base + FULL_HEIGHT - 0.03;
     for (let cy = 0; cy < height; cy++) {
@@ -549,4 +555,67 @@ export class BuildingInterior {
     }
     return group;
   }
+}
+
+/**
+ * Cells inside a floor's outline polygons (outer rings minus holes), by
+ * scanlines over the grid rows (even–odd rule).
+ * @returns {Uint8Array}
+ */
+function outlineMask(buildingMap, level) {
+  const { width, height, res, minX, minY } = buildingMap;
+  const mask = new Uint8Array(width * height);
+  const floor = buildingMap.getFloor(level);
+  const rings = [];
+  for (const polygon of (floor && floor.outline) || []) {
+    rings.push(polygon.outer, ...(polygon.holes || []));
+  }
+  if (!rings.length) return mask;
+  for (let cy = 0; cy < height; cy++) {
+    const y = minY + (cy + 0.5) * res;
+    const xs = [];
+    for (const ring of rings) {
+      const n = ring.length / 2;
+      for (let i = 0; i < n; i++) {
+        const x0 = ring[i * 2]; const y0 = ring[i * 2 + 1];
+        const x1 = ring[((i + 1) % n) * 2]; const y1 = ring[((i + 1) % n) * 2 + 1];
+        if ((y0 <= y) !== (y1 <= y)) xs.push(x0 + ((y - y0) / (y1 - y0)) * (x1 - x0));
+      }
+    }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const from = Math.max(0, Math.ceil((xs[k] - minX) / res - 0.5));
+      const to = Math.min(width - 1, Math.floor((xs[k + 1] - minX) / res - 0.5));
+      for (let cx = from; cx <= to; cx++) mask[cy * width + cx] = 1;
+    }
+  }
+  return mask;
+}
+
+/**
+ * Morphological closing of a grid mask (dilate then erode by r cells,
+ * square neighbourhood, separable passes): fills gaps up to 2r cells wide.
+ */
+function closeMask(mask, width, height, r) {
+  const pass = (source, horizontal, keepIf) => {
+    const out = new Uint8Array(source.length);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        let any = 0;
+        let all = 1;
+        for (let d = -r; d <= r; d++) {
+          const xx = horizontal ? x + d : x;
+          const yy = horizontal ? y : y + d;
+          const v = xx >= 0 && xx < width && yy >= 0 && yy < height ? source[yy * width + xx] : 0;
+          any |= v;
+          all &= v;
+        }
+        out[y * width + x] = keepIf === 'any' ? any : all;
+      }
+    }
+    return out;
+  };
+  const dilated = pass(pass(mask, true, 'any'), false, 'any');
+  const closed = pass(pass(dilated, true, 'all'), false, 'all');
+  for (let i = 0; i < mask.length; i++) mask[i] = mask[i] | closed[i];
 }
