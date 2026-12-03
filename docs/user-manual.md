@@ -1,6 +1,6 @@
 # Manuel utilisateur — Indoor Wayfinder
 
-**Version :** 4.1.0
+**Version :** 4.3.0
 **Public :** visiteurs, étudiants, candidats, personnel de SUP'COM
 
 ## Ce dont vous avez besoin
@@ -48,7 +48,9 @@ le sol est détecté). Procédure complète pour l'équipe :
      referme derrière vous ; les salles de cours ont leurs tables, leur
      tableau et le bureau de l'enseignant ;
    - devant un **escalier** ou un **ascenseur**, choisissez l'étage (celui de
-     l'itinéraire est mis en avant) ou appuyez sur **E** ;
+     l'itinéraire est mis en avant) ou appuyez sur **E** : dans l'escalier,
+     vous montez (ou descendez) les marches volée par volée jusqu'à l'autre
+     étage ;
    - si vous vous éloignez du trajet, un nouvel itinéraire part de là où vous
      êtes ; l'itinéraire s'arrête à la **porte** de la salle : en la
      franchissant, une fenêtre « Vous êtes arrivé » s'ouvre (**Visiter la

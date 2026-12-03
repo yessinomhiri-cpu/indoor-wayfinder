@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-26
- * Modified     : 2026-12-02
- * Version      : 4.1.0 (furniture, doors and name plates, tiled floors, LED ceilings for the walk; exact room regions from the plans)
+ * Modified     : 2026-12-03
+ * Version      : 4.3.0 (staircases, openings over the stairwells; furniture, doors and name plates, tiled floors, LED ceilings for the walk; exact room regions from the plans)
  * Description  : Daylight interior of each SUP'COM floor for the cut-away
  *                3D view, generated from assets/campus/supcom.json:
  *                floor slab with each room's floor tinted (room regions of
@@ -25,6 +25,8 @@ import * as THREE from 'three';
 import { Soup, UP } from './mesh-soup.mjs';
 import { FurnitureLayout, clearFurnitureAlong } from './furniture.mjs';
 import { buildDoorways } from './doorways.mjs';
+import { buildStairs } from './stairs.mjs';
+import { insideStairwell } from '../../core/stairwells.mjs';
 import { createFloorTexture, createWallTexture, createCeilingTextures, FLOOR_TILE, CEILING_TILE, WALL_TILE } from './interior-textures.mjs';
 import { roomTypeOf } from '../../core/room-types.mjs';
 
@@ -199,7 +201,13 @@ export class BuildingInterior {
       group.userData.ceiling = ceiling;
     }
     group.add(this.#buildLines(floor.doors || [], base + SLAB + 0.02, this.materials.door));
-    const treads = this.#buildTreads(floor.stairs || [], base);
+    // Staircases up to the next floor (real flights); tread lines of the plan
+    // only where no stairwell was found
+    const stairs = buildStairs(buildingMap, level);
+    if (stairs) group.add(stairs);
+    const wells = buildingMap.stairwells.filter((w) => w.level === level || w.level === level - 1);
+    const loose = (floor.stairs || []).filter((part) => !wells.some((w) => insideStairwell(w, part[0], part[1], 0.5)));
+    const treads = this.#buildTreads(loose, base);
     if (treads) group.add(treads);
     for (const room of rooms.list.filter((r) => r.place.kind === 'amphi')) group.add(this.#buildAmphitheatre(room, rooms, base));
 
@@ -235,14 +243,20 @@ export class BuildingInterior {
     const indoor = (v) => v > 0 && v <= 4;
     // Roofed: indoor cells, and outdoor cells with the floor above over them
     // (covered galleries and porches between the blocks)
-    const roofed = (i) => indoor(cells[i]) || (cells[i] > 4 && above !== null && above[i] > 0);
+    const wellsUp = this.buildingMap.stairwells.filter((w) => w.level === level);
+    const inWell = (i) => {
+      if (!wellsUp.length) return false;
+      const [x, y] = this.buildingMap.cellCentre(i);
+      return wellsUp.some((w) => insideStairwell(w, x, y, -0.05));
+    };
+    const roofed = (i) => !inWell(i) && (indoor(cells[i]) || (cells[i] > 4 && above !== null && above[i] > 0));
     const covered = new Uint8Array(width * height);
     const GROW = 3;
     for (let cy = 0; cy < height; cy++) {
       for (let cx = 0; cx < width; cx++) {
         const i = cy * width + cx;
         if (roofed(i)) { covered[i] = 1; continue; }
-        if (cells[i] !== 0) continue; // open outdoor: sky
+        if (cells[i] !== 0 || inWell(i)) continue; // open outdoor: sky; stairwell: open to the floor above
         search: for (let dy = -GROW; dy <= GROW; dy++) {
           const y = cy + dy;
           if (y < 0 || y >= height) continue;
@@ -300,16 +314,22 @@ export class BuildingInterior {
     const tintOf = new Map(rooms.list.map((room) => [room.index, colorOf(COLOR.floors[roomTypeOf(room.place, profileTypes)] || COLOR.floors.classroom)]));
     const soup = new Soup();
     const y = base + SLAB;
+    const wellsBelow = buildingMap.stairwells.filter((w) => w.level === level - 1);
+    const open = (i) => {
+      if (!wellsBelow.length) return false;
+      const [x, yy] = buildingMap.cellCentre(i);
+      return wellsBelow.some((w) => insideStairwell(w, x, yy, -0.05));
+    };
     for (let cy = 0; cy < height; cy++) {
       let cx = 0;
       while (cx < width) {
         const i = cy * width + cx;
-        if (!(cells[i] > 0 && cells[i] <= 4)) { cx++; continue; }
+        if (!(cells[i] > 0 && cells[i] <= 4) || open(i)) { cx++; continue; }
         const key = rooms.map[i];
         const start = cx;
         while (cx < width) {
           const j = cy * width + cx;
-          if (!(cells[j] > 0 && cells[j] <= 4) || rooms.map[j] !== key) break;
+          if (!(cells[j] > 0 && cells[j] <= 4) || rooms.map[j] !== key || open(j)) break;
           cx++;
         }
         const x0 = minX + start * res;

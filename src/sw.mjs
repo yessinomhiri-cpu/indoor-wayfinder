@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Author       : Oussema Harrabi
  * Created      : 2026-11-05
- * Modified     : 2026-12-02
- * Version      : 4.2.0 (module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
+ * Modified     : 2026-12-03
+ * Version      : 4.3.0 (stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
  * Description  : Service Worker for the Indoor Wayfinder PWA. Precaches the
  *                app shell, the SUP'COM campus data and the pinned Three.js
  *                WebGPU build, serves navigations
@@ -15,7 +15,7 @@
  * ==========================================================================
  */
 
-const CACHE_NAME = 'indoor-wayfinder-v4.2.0';
+const CACHE_NAME = 'indoor-wayfinder-v4.3.0';
 const SCOPE_URL = self.registration.scope;
 
 /** Application files required to boot the shell offline. */
@@ -41,6 +41,7 @@ const APP_SHELL = [
   new URL('scripts/core/room-types.mjs', SCOPE_URL).href,
   new URL('scripts/core/route-steps.mjs', SCOPE_URL).href,
   new URL('scripts/core/router.mjs', SCOPE_URL).href,
+  new URL('scripts/core/stairwells.mjs', SCOPE_URL).href,
   new URL('scripts/core/strategies.mjs', SCOPE_URL).href,
   new URL('scripts/core/survey-store.mjs', SCOPE_URL).href,
   new URL('scripts/diagnostic/diagnostic.mjs', SCOPE_URL).href,
@@ -58,6 +59,7 @@ const APP_SHELL = [
   new URL('scripts/render/building/interior-textures.mjs', SCOPE_URL).href,
   new URL('scripts/render/building/interior.mjs', SCOPE_URL).href,
   new URL('scripts/render/building/mesh-soup.mjs', SCOPE_URL).href,
+  new URL('scripts/render/building/stairs.mjs', SCOPE_URL).href,
   new URL('scripts/render/building/textures.mjs', SCOPE_URL).href,
   new URL('scripts/render/immersive/immersive-view.mjs', SCOPE_URL).href,
   new URL('scripts/render/immersive/player-controls.mjs', SCOPE_URL).href,

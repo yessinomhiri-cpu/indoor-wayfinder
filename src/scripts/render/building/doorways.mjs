@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-02
- * Version      : 4.2.0 (closed doors that open as the walker comes; code on every door)
+ * Modified     : 2026-12-03
+ * Version      : 4.3.0 (frames fitted to the wall gaps; closed doors that open in front of the walker; code on every door)
  * Description  : Interior doors of one floor, from the doorways of the plan
  *                data (every door symbol, any building):
  *                  - a metal frame;
@@ -30,7 +30,7 @@ const FRAME = 0.07;
 const LEAF_THICKNESS = 0.045;
 const OPEN_ANGLE = THREE.MathUtils.degToRad(90); // fully open
 const OPEN_DEPTH = 1.8;        // the door opens when the walker is in front of it, this close (m)
-const DOUBLE_DOOR = 1.2;       // wider openings get two leaves
+const DOUBLE_DOOR = 1.6;       // wider openings get two leaves
 const OPEN_SPEED = 2.2;        // open / close progress per second
 const PLATE_HEIGHT = 2.32;     // centre of the name plate above the door
 const PLATE_W = 0.62;
@@ -122,6 +122,45 @@ export class DoorSet {
   }
 }
 
+/** Vertices of the floor's wall lines (wall ends and corners), for fitting the doors. */
+function wallEndsOf(floor) {
+  const points = [];
+  for (const part of (floor && floor.walls) || []) {
+    for (let i = 0; i + 1 < part.length; i += 2) points.push([part[i], part[i + 1]]);
+  }
+  return points;
+}
+
+/**
+ * Fits a doorway of the plan data to the gap between the wall ends on each
+ * side of it (the import gives a door symbol's centre and a rounded width):
+ * the frame posts then stand against the walls, without gaps or overlaps.
+ */
+function fitToWalls(d, wallEnds) {
+  const ax = Math.cos(d.angle);
+  const ay = Math.sin(d.angle);
+  let left = -Infinity;
+  let right = Infinity;
+  for (const [x, y] of wallEnds) {
+    const dx = x - d.x;
+    const dy = y - d.y;
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) continue;
+    if (Math.abs(-ay * dx + ax * dy) > 0.35) continue; // not on the door's wall line
+    const along = ax * dx + ay * dy;
+    if (along < -0.25 && along > left) left = along;
+    if (along > 0.25 && along < right) right = along;
+  }
+  const half = d.width / 2;
+  if (Number.isFinite(left) && Number.isFinite(right) && right - left >= 0.6 && right - left <= 2.6) {
+    const mid = (left + right) / 2;
+    return { ...d, x: d.x + ax * mid, y: d.y + ay * mid, width: right - left };
+  }
+  // One wall end only: the door keeps its width, its post against that end
+  if (Number.isFinite(left) && left > -half - 0.6) return { ...d, x: d.x + ax * (left + half), y: d.y + ay * (left + half) };
+  if (Number.isFinite(right) && right < half + 0.6) return { ...d, x: d.x + ax * (right - half), y: d.y + ay * (right - half) };
+  return d;
+}
+
 /** Ease in-out of the opening. */
 function smooth(t) {
   return t * t * (3 - 2 * t);
@@ -200,7 +239,9 @@ export function buildDoorways(buildingMap, level) {
     return place ? (place.code || place.name) : null;
   };
 
-  for (const d of doorways) {
+  const wallEnds = wallEndsOf(floor);
+  for (const raw of doorways) {
+    const d = fitToWalls(raw, wallEnds);
     const ax = Math.cos(d.angle);
     const ay = Math.sin(d.angle);
     const nx = -ay;              // normal (+n side = rooms[0])
