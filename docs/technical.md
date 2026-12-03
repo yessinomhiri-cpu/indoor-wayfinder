@@ -21,7 +21,7 @@ augmentée WebXR orienté par la boussole.
 | Localisation | QR (`getUserMedia` + `BarcodeDetector` / jsQR 1.4.0), GPS extérieur (Geolocation) |
 | Orientation | DeviceOrientation absolu (`deviceorientationabsolute`) |
 | Données | `src/assets/buildings/<id>/` : profil `building.json` + plan `map.json` généré par `src/scripts/tools/import-plans.mjs` (`npm run import-plans`) |
-| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v4.3.0` |
+| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v4.3.1` |
 | Hébergement | HTTPS : Vercel (actif) ; GitHub Pages (à activer par le propriétaire du dépôt, accès admin requis) |
 
 Aucune ligne du code de l'application ne crée d'autre contexte que WebGPU : `src/scripts/render/webgpu.mjs`
@@ -285,6 +285,13 @@ vue de la boucle d'animation : même scène que la carte, murs pleine hauteur
 - **Mobilier sur l'itinéraire** : certains plans font passer l'itinéraire par
   une salle meublée ; les meubles à moins de 0,5 m du trajet sont masqués
   pendant la visite et ne bloquent pas.
+
+- **Façade et plafonds (v4.3.1)** : les murs de la maquette extérieure
+  s'ouvrent là où le plan est praticable des deux côtés du contour ; le
+  plafond couvre toute l'emprise de l'étage (halls vitrés marqués
+  « extérieur » dans le plan compris), avec une fermeture morphologique qui
+  bouche les fissures ; les extrémités de murs laissées ouvertes par l'import
+  sont fermées dans la grille.
 
 ### 6.5 Intérieurs meublés
 

@@ -15,7 +15,7 @@
  * ==========================================================================
  */
 
-const CACHE_NAME = 'indoor-wayfinder-v4.3.0';
+const CACHE_NAME = 'indoor-wayfinder-v4.3.1';
 const SCOPE_URL = self.registration.scope;
 
 /** Application files required to boot the shell offline. */

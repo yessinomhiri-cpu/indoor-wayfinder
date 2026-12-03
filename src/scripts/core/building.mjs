@@ -57,6 +57,7 @@ export class BuildingMap {
     /** Stairwells (3D flights, walk climbs) found from the tread lines of the plans. */
     this.stairwells = findStairwells(this);
     this.#freeConnectorCells();
+    this.#burnWalls();
 
     /** @type {Map<string, Object>} */
     this.places = new Map();
@@ -66,6 +67,63 @@ export class BuildingMap {
     }
     // Short QR aliases declared by the building profile (e.g. ENTREE → ENTREE_PRINCIPALE)
     for (const [alias, id] of Object.entries(profile.aliases || {})) this.aliases.set(alias.toUpperCase(), id);
+  }
+
+  /**
+   * The plan's wall lines, burnt into the walkable grid: the import's
+   * rasterization sometimes leaves the last cell of a wall open, and routes
+   * then slipped through the wall's tip. Walls drawn across a door opening
+   * (door symbol or outside entrance) are doors and stay open.
+   */
+  #burnWalls() {
+    this.levels.forEach((level, floorIndex) => {
+      const floor = this.floors[floorIndex];
+      const cells = this.cells[floorIndex];
+      const openings = [
+        ...(floor.doorways || []),
+        ...this.doors.filter((door) => door.level === level).flatMap((door) => door.openings || [])
+      ];
+      // Loose ends of the wall lines (not shared with another wall)
+      const endKey = (x, y) => `${Math.round(x * 4)},${Math.round(y * 4)}`;
+      const count = new Map();
+      for (const part of floor.walls || []) {
+        for (const k of [endKey(part[0], part[1]), endKey(part[part.length - 2], part[part.length - 1])]) count.set(k, (count.get(k) || 0) + 1);
+      }
+      // Cells within 0.5 m of a loose end
+      const tips = new Set();
+      for (const part of floor.walls || []) {
+        for (const [ex, ey, nx, ny] of [[part[0], part[1], part[2], part[3]], [part[part.length - 2], part[part.length - 1], part[part.length - 4], part[part.length - 3]]]) {
+          if (count.get(endKey(ex, ey)) !== 1) continue;
+          const length = Math.hypot(nx - ex, ny - ey) || 1;
+          for (let d = 0; d <= Math.min(0.5, length); d += 0.1) {
+            tips.add(endKey(ex + ((nx - ex) * d) / length, ey + ((ny - ey) * d) / length));
+          }
+        }
+      }
+      for (const part of floor.walls || []) {
+        for (let i = 0; i + 3 < part.length; i += 2) {
+          const [x0, y0, x1, y1] = [part[i], part[i + 1], part[i + 2], part[i + 3]];
+          const length = Math.hypot(x1 - x0, y1 - y0);
+          if (length < 1e-3) continue;
+          const steps = Math.ceil(length / 0.1);
+          for (let k = 0; k <= steps; k++) {
+            const x = x0 + ((x1 - x0) * k) / steps;
+            const y = y0 + ((y1 - y0) * k) / steps;
+            if (openings.some((o) => Math.hypot(o.x - x, o.y - y) < o.width / 2 + 0.05)) continue;
+            const cell = this.cellIndex(x, y);
+            if (cell < 0 || !(cells[cell] > 0 && cells[cell] <= 4)) continue;
+            // Only a wall's tip: the cell carries the line on from a blocked
+            // neighbour (open gaps between two walls stay open)
+            const [cx, cy] = this.cellCentre(cell);
+            if (distanceToLine(cx, cy, x0, y0, x1, y1) > 0.13) continue;
+            const w = this.width;
+            const blockedNear = [-1, 1, -w, w].some((d) => cells[cell + d] === 0);
+            const blockedFar = [-1, 1, -w, w].filter((d) => cells[cell + d] === 0).length;
+            if (blockedNear && blockedFar <= 2 && tips.has(endKey(x, y))) cells[cell] = 0;
+          }
+        }
+      }
+    });
   }
 
   /**
@@ -285,4 +343,13 @@ export function decodeRuns(runs, length) {
     offset += count;
   }
   return cells;
+}
+
+/** Distance from (x, y) to the segment (x0, y0)–(x1, y1). */
+function distanceToLine(x, y, x0, y0, x1, y1) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const span = dx * dx + dy * dy;
+  const t = span ? Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / span)) : 0;
+  return Math.hypot(x0 + dx * t - x, y0 + dy * t - y);
 }

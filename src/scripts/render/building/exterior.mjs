@@ -539,6 +539,28 @@ export class BuildingExterior {
       if (across > 1.2 || along < -half || along > edge.length + half) continue;
       gaps.push([Math.max(0, along - half), Math.min(edge.length, along + half)]);
     }
+    // Wherever the plan is open on both sides of the outline (a passage, an
+    // open hall front), the wall is open too: no glass to walk through
+    const map = this.buildingMap;
+    const cells = map.cells[map.levels.indexOf(0)];
+    const open = (t) => {
+      const x = edge.a[0] + edge.dir[0] * t;
+      const y = edge.a[1] + edge.dir[1] * t;
+      return [0.45, -0.45].every((d) => {
+        const cell = map.cellIndex(x + edge.normal[0] * d, y + edge.normal[1] * d);
+        return cell >= 0 && cells[cell] > 0;
+      });
+    };
+    let runStart = null;
+    for (let t = 0; t <= edge.length + 1e-6; t += 0.2) {
+      if (open(t)) {
+        if (runStart === null) runStart = t;
+      } else if (runStart !== null) {
+        if (t - runStart >= 0.8) gaps.push([Math.max(0, runStart - 0.1), Math.min(edge.length, t - 0.1)]);
+        runStart = null;
+      }
+    }
+    if (runStart !== null && edge.length - runStart >= 0.8) gaps.push([Math.max(0, runStart - 0.1), edge.length]);
     gaps.sort((a, b) => a[0] - b[0]);
     const merged = [];
     for (const gap of gaps) {
