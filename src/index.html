@@ -281,11 +281,6 @@
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
             <span>Visite 3D</span>
           </button>
-          <button id="btn-start-ar" class="action-btn btn-action-secondary" type="button">
-            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-            <span id="btn-start-ar-label">Guidage</span>
-            <span id="btn-start-ar-mode" class="btn-mode-chip">Caméra</span>
-          </button>
           <button id="btn-start-camera" class="action-btn btn-action-secondary" type="button" hidden>Caméra</button>
           <button id="btn-stop-ar" class="action-btn btn-action-secondary" type="button" hidden>Quitter AR</button>
         </div>
@@ -306,6 +301,11 @@
           <span class="position-text">Départ : <strong id="position-label">—</strong></span>
           <button id="btn-rescan" class="link-btn" type="button">Changer</button>
         </div>
+        <button id="btn-start-ar" class="action-btn btn-action-secondary" type="button" disabled title="Choisissez un départ et une destination pour commencer le guidage">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+          <span id="btn-start-ar-label">Guidage</span>
+          <span id="btn-start-ar-mode" class="btn-mode-chip">Caméra</span>
+        </button>
         <button id="btn-scan" class="scan-fab" type="button" aria-label="Scanner un QR code de position" aria-haspopup="dialog" aria-controls="scan-overlay" aria-expanded="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4"/><rect x="7" y="7" width="10" height="10" rx="1"/></svg>
           <span>Scanner</span>
