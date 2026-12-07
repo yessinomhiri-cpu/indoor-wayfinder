@@ -271,14 +271,11 @@ function selectDestination(placeId) {
   currentDestinationId = place.id;
   SearchResults.remember(place.id);
   closeDestinationSheet();
-  // No start yet: the building's entrance (the chip lets the user change it)
-  const entrance = !currentPosition && buildingMap.entranceId && buildingMap.getPlace(buildingMap.entranceId);
-  if (entrance && entrance.id !== place.id && setCurrentPlace(entrance.id, 'default')) {
-    showStatusToast(`Destination : ${place.name} · départ : ${entrance.name} (modifiable en bas)`, 4500);
-  } else {
-    showStatusToast(`Destination : ${place.name}`, 3500);
-    updateRoute();
-  }
+  showStatusToast(currentPosition
+    ? `Destination : ${place.name}`
+    : `Destination : ${place.name} · scannez le QR de départ pour calculer votre itinéraire`,
+  currentPosition ? 3500 : 5000);
+  updateRoute();
   renderDestinationList();
 }
 
@@ -337,7 +334,7 @@ function renderRoutePanel(destination) {
   if (startCameraButton) startCameraButton.disabled = true;
 
   if (!currentPosition) {
-    routeSummaryElement.textContent = 'Scannez un QR code ou choisissez un départ pour calculer l’itinéraire.';
+    routeSummaryElement.textContent = 'Scannez le QR de départ ou choisissez un départ sur le plan pour calculer l’itinéraire.';
   } else if (!currentRoute || !currentRoute.found) {
     routeSummaryElement.textContent = currentRoute && currentRoute.reason ? currentRoute.reason : 'Aucun itinéraire disponible.';
   } else if (currentRoute.distance === 0 && !currentRoute.legs.length) {
@@ -403,7 +400,7 @@ function updateMapHint() {
     return;
   }
   if (!currentPosition) {
-    mapHintElement.textContent = 'Scannez un QR code, choisissez un départ, ou touchez le plan pour vous placer.';
+    mapHintElement.textContent = 'Scannez le QR de départ pour afficher votre position réelle, puis choisissez une destination.';
     return;
   }
   if (currentRoute && currentRoute.found && currentRoute.distance > 0) {
