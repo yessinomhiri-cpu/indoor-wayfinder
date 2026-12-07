@@ -56,8 +56,10 @@ le sol est détecté). Procédure complète pour l'équipe :
      franchissant, une fenêtre « Vous êtes arrivé » s'ouvre (**Visiter la
      salle** pour continuer, **Revenir au plan**) ;
    - **✕** ou **Échap** revient au plan.
-6. **Guidage** — sur place, l'application vous guide avec le téléphone
-   (pastille **AR** ou **CAMÉRA** sur le bouton). La carte en haut de l'écran
+6. **Guidage** — le bouton **Guidage** reste visible en bas de l'écran et
+   s'active dès qu'un départ et une destination forment un itinéraire. Touchez-le
+   pour démarrer manuellement ; sa pastille indique **AR** ou **CAMÉRA** selon
+   le mode disponible. La carte en haut de l'écran
    montre l'icône du prochain virage, la distance en grand, l'action
    (« Tournez à gauche »), une barre de progression et les mètres restants.
    Une **voix** annonce les virages et le téléphone vibre au moment de
@@ -86,9 +88,10 @@ le sol est détecté). Procédure complète pour l'équipe :
      pas détecté après 3 s (sol brillant, uni ou sombre), le bandeau indique
      « sol estimé » : le guidage reste affiché et un toucher pose la flèche à
      1,5 m devant vous.
-   **Mode Caméra (sans AR)** : si l'AR n'est pas disponible, touchez
-   **Caméra** dans le panneau Itinéraire. La caméra s'ouvre comme pour une
-   photo et une grande flèche bleue s'affiche sur l'image :
+   **Mode Caméra (sans AR)** : si l'AR n'est pas disponible, le même bouton
+   **Guidage** démarre le guidage caméra. Si l'AR est disponible, **Caméra**
+   dans le panneau Itinéraire permet de choisir ce mode à la place. La caméra
+   s'ouvre comme pour une photo et une grande flèche bleue s'affiche sur l'image :
    - tenez le téléphone droit devant vous ; la flèche pointe vers le chemin
      (la boussole la fait tourner quand vous tournez) ;
    - marchez normalement : chaque pas vous fait avancer sur l'itinéraire ;
