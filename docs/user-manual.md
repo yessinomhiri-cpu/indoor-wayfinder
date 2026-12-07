@@ -21,14 +21,17 @@ le sol est détecté). Procédure complète pour l'équipe :
 ## Utilisation pas à pas
 
 1. **Ouvrez le lien** dans Chrome. La maquette 3D de SUP'COM s'affiche.
-2. **Où allez-vous ?** — touchez le champ en haut de l'écran et tapez un
+2. **Départ réel** — touchez **Scanner** et scannez le QR code placé près de
+   l'endroit où vous vous trouvez. L'application utilise ce repère pour placer
+   votre position sur le plan ; elle ne peut pas la détecter automatiquement
+   à l'intérieur sans un repère ou une infrastructure de localisation. Pour
+   une démonstration, vous pouvez aussi choisir un départ ou toucher le plan.
+3. **Où allez-vous ?** — touchez le champ en haut de l'écran et tapez un
    amphi, un service ou une salle (`amphi`, `B2-05`, `accueil`…). Les filtres
    (Amphis, Salles, Labos, Bureaux, Services, Accès) réduisent la liste, les
    lettres trouvées sont surlignées, vos destinations récentes viennent en
-   premier ; au clavier, ↑ ↓ puis Entrée.
-3. **Départ** — la pastille en bas indique d'où part l'itinéraire. Pour le
-   changer : **Scanner** (QR code le plus proche), **Changer** (liste des
-   lieux), toucher le plan, ou dehors **GPS** (menu ☰).
+   premier ; au clavier, ↑ ↓ puis Entrée. La pastille en bas indique le départ ;
+   **Scanner** permet de le recalibrer sur un autre QR.
 4. La **carte d'itinéraire** en bas donne la destination, la distance, la
    durée et les changements d'étage ; **Étapes et options** déplie les
    consignes (« Marchez 22 m vers le Sud-Ouest », « Prenez l'escalier jusqu'à
@@ -56,10 +59,12 @@ le sol est détecté). Procédure complète pour l'équipe :
      franchissant, une fenêtre « Vous êtes arrivé » s'ouvre (**Visiter la
      salle** pour continuer, **Revenir au plan**) ;
    - **✕** ou **Échap** revient au plan.
-6. **Guidage** — le bouton **Guidage** reste visible en bas de l'écran et
-   s'active dès qu'un départ et une destination forment un itinéraire. Touchez-le
-   pour démarrer manuellement ; sa pastille indique **AR** ou **CAMÉRA** selon
-   le mode disponible. La carte en haut de l'écran
+6. **Guidage temps réel** — le bouton **Guidage** reste visible en bas de
+   l'écran et s'active dès qu'un départ et une destination forment un itinéraire.
+   Touchez-le pour ouvrir manuellement la caméra et démarrer le suivi ; sa
+   pastille indique **AR** ou **CAMÉRA** selon le mode disponible. En mode AR,
+   WebXR/ARCore suit vos mouvements depuis le QR de départ et affiche le trajet
+   superposé à la caméra. La carte en haut de l'écran
    montre l'icône du prochain virage, la distance en grand, l'action
    (« Tournez à gauche »), une barre de progression et les mètres restants.
    Une **voix** annonce les virages et le téléphone vibre au moment de
