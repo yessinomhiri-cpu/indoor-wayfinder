@@ -42,6 +42,12 @@ Tout asset tri-dimensionnel ou visuel importé doit être consigné ci-dessous.
     *   **Licence :** Code du projet (projet académique SUP'COM)
     *   **Modifications apportées par l'équipe :** Portes placées sur les symboles de porte des plans (`floors[].doorways`, exportés par `src/scripts/tools/import-plans.mjs` : axe, largeur et salles de part et d'autre), fermées par défaut et ouvertes à l'approche pendant la visite ; code de la salle sur la porte (deux faces) et nom sur la plaque côté couloir ; générique pour tout bâtiment importé
 
+*   **Asset :** Carte repère du suivi d'image (`src/scripts/xr/image-target.mjs`, v4.3.4)
+    *   **Source originale :** Aucune image importée — formes géométriques colorées, cadre et texte « SUP'COM / INDOOR WAYFINDER » dessinés par code sur un canvas, à partir d'une graine fixe (même image sur le PC et le téléphone)
+    *   **Auteur / Créateur :** Équipe Indoor Wayfinder
+    *   **Licence :** Code du projet (projet académique SUP'COM)
+    *   **Modifications apportées par l'équipe :** Remplace le logo du projet, trop pauvre en détails pour le suivi d'image ; affichage plein écran sur le PC
+
 *   **Asset :** Escaliers 3D praticables (`src/scripts/core/stairwells.mjs`, `src/scripts/render/building/stairs.mjs`, v4.3.0)
     *   **Source originale :** Aucun modèle importé — marches, nez de marche, palier, mur d'échiffre et mains courantes générés par code ; l'emprise, le sens et la forme (droit ou en U) de chaque escalier sont déduits des traits de marches des plans SUP'COM autour de chaque connecteur ; le nombre de marches (17 cm) et la forme exacte des volées sont une **reconstitution plausible**, pas un relevé
     *   **Auteur / Créateur :** Équipe Indoor Wayfinder

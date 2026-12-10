@@ -15,7 +15,7 @@
  * ==========================================================================
  */
 
-const CACHE_NAME = 'indoor-wayfinder-v4.3.3';
+const CACHE_NAME = 'indoor-wayfinder-v4.3.4';
 const SCOPE_URL = self.registration.scope;
 
 /** Application files required to boot the shell offline. */
@@ -75,6 +75,7 @@ const APP_SHELL = [
   new URL('scripts/xr/ar-session.mjs', SCOPE_URL).href,
   new URL('scripts/xr/camera-guide.mjs', SCOPE_URL).href,
   new URL('scripts/xr/feature-lab.mjs', SCOPE_URL).href,
+  new URL('scripts/xr/image-target.mjs', SCOPE_URL).href,
   new URL('scripts/xr/xr-features.mjs', SCOPE_URL).href,
   new URL('styles/access.css', SCOPE_URL).href,
   new URL('styles/accessibility.css', SCOPE_URL).href,

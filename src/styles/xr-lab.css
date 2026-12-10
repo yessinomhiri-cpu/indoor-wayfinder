@@ -63,7 +63,11 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* Image repère */
 .target { display: flex; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
-.target img { flex: none; width: 150px; height: 150px; border-radius: 12px; background: #fff; }
+.target-box { flex: none; width: 170px; height: 170px; background: #fff; border-radius: 10px; overflow: hidden; }
+.target-box canvas { display: block; width: 100%; height: 100%; }
+.target-box:fullscreen, .target-box.is-full { position: fixed; inset: 0; z-index: 10; display: grid; width: 100vw; height: 100vh; place-items: center; border-radius: 0; background: #fff; }
+.target-box:fullscreen canvas, .target-box.is-full canvas { width: min(96vw, 96vh); height: min(96vw, 96vh); }
+.target button { margin-top: 10px; }
 .target p { margin: 0; color: var(--muted); font-size: 0.85rem; line-height: 1.45; }
 
 /* Results */

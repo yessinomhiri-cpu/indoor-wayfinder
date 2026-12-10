@@ -30,9 +30,9 @@
 import {
   XR_FEATURES, FLAGS, buildSessionInits, summarizeLab, formatLabReport, headingOf, labTasks, VERDICT
 } from './xr-features.mjs';
+import { drawImageTarget } from './image-target.mjs';
 
-const TARGET_URL = 'assets/icons/icon-512.png';
-const TARGET_WIDTH_M = 0.15;      // physical width of the image repère when shown / printed
+const TARGET_WIDTH_M = 0.25;      // image repère shown full screen on a laptop (or printed on A4)
 const OBSTACLE_M = 0.8;
 const OVERLAY_EVERY_MS = 250;
 
@@ -82,13 +82,13 @@ class FeatureLab {
     add('Adaptateur WebGPU compatible XR', gpu, gpu ? 'device WebGPU créé' : 'indisponible', 'Mettez Chrome à jour ; vérifiez chrome://gpu.');
     // Image repère for image tracking: decoded now, so the tap goes straight to requestSession()
     try {
-      const response = await fetch(TARGET_URL);
-      const bitmap = await createImageBitmap(await response.blob());
+      // The same card as on the PC screen (drawn by code from a fixed seed)
+      const bitmap = await createImageBitmap($('lab-target'));
       this.trackedImage = { image: bitmap, widthInMeters: TARGET_WIDTH_M };
     } catch {
       this.trackedImage = null;
     }
-    add('Image repère pour le suivi d’image', Boolean(this.trackedImage), this.trackedImage ? `logo du projet, ${TARGET_WIDTH_M * 100} cm de large` : 'non chargée');
+    add('Image repère pour le suivi d’image', Boolean(this.trackedImage), this.trackedImage ? 'carte repère prête (affichez-la en plein écran sur le PC)' : 'non chargée');
     this.renderChecks(checks);
     const ready = checks.slice(0, 5).every((check) => check.ok);
     $('btn-start-xr').disabled = !ready || !this.device;
@@ -265,7 +265,7 @@ class FeatureLab {
             ev.anchors.detail = `ancre suivie à ${Math.hypot(a.x - v.x, a.z - v.z).toFixed(2)} m (${frame.trackedAnchors.size} ancre)`;
           }
         }
-        // Depth at the centre of the image
+        // Depth at the centre of the image (only valid readings count)
         if (ev['depth-sensing'].granted) {
           try {
             const view = pose.views[0];
@@ -275,7 +275,7 @@ class FeatureLab {
             if (info) {
               let centre = null;
               if (typeof info.getDepthInMeters === 'function') centre = info.getDepthInMeters(0.5, 0.5);
-              ev['depth-sensing'].samples++;
+              if (centre === null || centre > 0) ev['depth-sensing'].samples++;
               ev['depth-sensing'].detail = centre !== null
                 ? `${centre.toFixed(2)} m au centre · carte ${info.width}×${info.height} (${ev['depth-sensing'].usage}, ${ev['depth-sensing'].format})`
                 : `carte de profondeur GPU ${info.width || '?'}×${info.height || '?'} (${ev['depth-sensing'].usage})`;
@@ -450,7 +450,18 @@ class FeatureLab {
     $('btn-copy-lab-2').addEventListener('click', (event) => this.copyReport(event.currentTarget));
     $('btn-share-lab').addEventListener('click', () => this.shareReport());
     $('xr-overlay').addEventListener('beforexrselect', (event) => event.preventDefault());
-    $('lab-target').src = TARGET_URL;
+    drawImageTarget($('lab-target'));
+    $('btn-target-full').addEventListener('click', () => {
+      // Fill the page at once, and the whole screen when the browser allows it
+      const box = $('lab-target-box');
+      box.classList.add('is-full');
+      if (box.requestFullscreen) box.requestFullscreen().catch(() => {});
+    });
+    $('lab-target-box').addEventListener('click', (event) => {
+      if (event.target.id === 'btn-target-full') return;
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      $('lab-target-box').classList.remove('is-full');
+    });
     try {
       const last = localStorage.getItem('iw.xrLab.lastReport');
       if (last) {

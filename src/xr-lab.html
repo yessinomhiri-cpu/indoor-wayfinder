@@ -7,7 +7,7 @@
   Authors      : Amin, Yassine, Oussema
   Created      : 2026-12-10
   Modified     : 2026-12-10
-  Version      : 4.3.2 (WebXR feature lab)
+  Version      : 4.3.4 (WebXR feature lab; image repère drawn by code)
   Description  : WebXR feature lab: an explicit « Démarrer la réalité
                  augmentée » button opens an immersive-ar session rendered
                  with WebGPU that asks for every WebXR Device API feature
@@ -52,22 +52,27 @@
     <section id="lab-checks" aria-label="Prérequis"></section>
 
     <!-- ==================== Image repère (image tracking) ==================== -->
-    <h2 class="group">Image repère (suivi d’image)</h2>
+    <h2 class="group">Carte repère (suivi d’image)</h2>
     <section class="target">
-      <img id="lab-target" alt="Image repère : logo Indoor Wayfinder" width="150" height="150" />
-      <p>
-        Pendant la session, montrez cette image au téléphone : affichez cette page sur
-        le PC (logo d’environ 15 cm de large) ou imprimez-la. Quand elle est reconnue,
-        l’image caméra se teinte en bleu.
-      </p>
+      <div id="lab-target-box" class="target-box">
+        <canvas id="lab-target" width="1024" height="1024" aria-label="Carte repère pour le suivi d’image"></canvas>
+      </div>
+      <div>
+        <p>
+          Sur le <strong>PC</strong>, touchez <strong>Afficher en plein écran</strong> : la carte
+          remplit l’écran. Pendant la session, visez-la avec le téléphone à 50 cm–1 m, sans
+          bouger, 2–3 s. Quand elle est reconnue, l’image caméra se teinte en bleu.
+        </p>
+        <button id="btn-target-full" type="button">Afficher en plein écran</button>
+      </div>
     </section>
 
     <!-- ==================== How to ==================== -->
     <h2 class="group">Comment faire</h2>
     <ol class="howto">
-      <li>Sur le PC, ouvrez aussi cette page : son logo servira d’image repère.</li>
+      <li>Sur le PC, ouvrez aussi cette page et touchez <strong>Afficher en plein écran</strong> sous la carte repère.</li>
       <li>Sur le téléphone, touchez <strong>Démarrer la réalité augmentée</strong>.</li>
-      <li>Suivez la liste « À faire » affichée sur la caméra : chaque ligne se coche toute seule. <strong>Pas de limite de temps.</strong></li>
+      <li>Suivez la liste « À faire » affichée sur la caméra : chaque ligne se coche toute seule. <strong>Pas de limite de temps.</strong> Restez à 1–2 m de ce que vous visez : en AR, la caméra ne fait pas la mise au point de près.</li>
       <li>Touchez <strong>Terminer et voir le bilan</strong>.</li>
       <li>En bas de cette page apparaît le <strong>rapport</strong> : touchez <strong>Copier le rapport</strong> (ou <strong>Partager</strong>) et collez-le dans la conversation.</li>
     </ol>
