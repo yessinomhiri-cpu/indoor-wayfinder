@@ -24,7 +24,7 @@
  * ==========================================================================
  */
 
-export const APP_VERSION = '4.5.0';
+export const APP_VERSION = '4.5.1';
 
 /** Check outcomes. */
 export const STATUS = Object.freeze({

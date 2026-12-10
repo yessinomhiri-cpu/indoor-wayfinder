@@ -3,6 +3,19 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.5.1] - 2026-12-10
+
+### Fixed
+
+- **QR button hidden under « Guidage »**: the bottom bar is 420 px wide at
+  most, and the new « QR » text button pushed the start chip under the
+  Guidage button (seen on the live site, phone and desktop). The QR button
+  is now an icon (named for screen readers), the chip keeps its buttons
+  whole, the Scanner button shows its icon only while the chip (whose
+  « Changer » opens the scanner too) is shown, and on phones « Guidage »
+  drops its mode tag (below 360 px: its icon only). Checked at 320, 375,
+  440, 470 and 1280 px wide: no overlap, every label whole.
+
 ## [4.5.0] - 2026-12-10
 
 **« QR du départ » : choose any room as your start and show its QR code; the phone scans it and stands there.**

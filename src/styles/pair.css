@@ -31,7 +31,25 @@
 }
 
 /* « QR du départ » (v4.5.0) */
-.start-qr-btn { display: inline-flex; align-items: center; gap: 4px; }
+/* The dock is 420 px wide at most: the chip keeps its buttons whole (an
+   icon for the QR) and « Guidage » gives way on narrow phones */
+.start-qr-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; }
+.start-qr-btn:hover { background: rgba(103, 232, 249, 0.12); }
+.position-chip { flex: 1 1 0; min-width: 156px; }  /* dot + « Changer » + QR, the label takes what is left */
+.position-chip > button { flex: none; }
+#btn-start-ar { flex: 0 1 auto; min-width: 0; }
+/* With the chip shown, « Changer » opens the scanner too: the Scanner
+   button keeps its icon only, leaving room for « Guidage · Caméra » */
+.dock-row:has(.position-chip:not([hidden])) .scan-fab { padding: 0 16px; }
+.dock-row:has(.position-chip:not([hidden])) .scan-fab span { display: none; }
+@media (max-width: 460px) {
+  #btn-start-ar { padding: 0 0.75rem; }
+  #btn-start-ar .btn-mode-chip { display: none; }
+}
+/* The smallest phones: « Guidage » keeps its icon (its name stays readable by screen readers) */
+@media (max-width: 359px) {
+  .dock-row:has(.position-chip:not([hidden])) #btn-start-ar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 .place-qr-name { margin: 0 0 4px; font-size: 1rem; }
 .place-qr-name strong { color: var(--color-accent, #00d2ff); font-size: 1.15rem; }
 .place-qr-trip { margin: 0 0 12px; color: var(--color-text-secondary, #94a3b8); font-size: 0.85rem; }
