@@ -79,7 +79,12 @@ export class ImmersiveHud {
     this.view.setRemote(remote);
   }
 
-  open(route, router, destinationId, { remote = null, onState = null } = {}) {
+  /** Phone link: third-person « stand like me » view (true) or the phone drives the walk (false). */
+  setPreview(on) {
+    this.view.setPreview(on);
+  }
+
+  open(route, router, destinationId, { remote = null, onState = null, preview = false } = {}) {
     this.remote = remote;
     this.onState = onState;
     this.hud.classList.toggle('is-following', Boolean(remote));
@@ -96,7 +101,8 @@ export class ImmersiveHud {
       onUpdate: (state) => this.#render(state),
       onEnd: () => this.#closed(),
       onReroute: (newRoute) => this.onReroute(newRoute),
-      remote
+      remote,
+      preview
     });
     if (!started) this.#closed();
     else window.dispatchEvent(new Event('resize'));
@@ -119,6 +125,7 @@ export class ImmersiveHud {
 
   #render(state) {
     if (this.onState) this.onState(state);
+    this.hud.classList.toggle('is-preview', Boolean(state.preview));
     if (state.transition) {
       this.fade.classList.remove('is-on');
       void this.fade.offsetWidth; // restart the animation

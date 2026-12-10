@@ -426,20 +426,51 @@ référence `unbounded`, sinon `local-floor`, sinon `local`. Sur la caméra :
 sol trouvé (hit test), murs (plans verticaux), distance devant (profondeur),
 lumière, boussole.
 
+**Personnage de départ (v4.4.1)** (`render/immersive/start-avatar.mjs`,
+`ImmersiveView.setPreview`). Dès que le téléphone rejoint la salle, la visite
+s'ouvre en troisième personne (au-dessus de l'épaule) sur un personnage qui
+tient un téléphone, à l'endroit exact où la visite commence (premier point
+du trajet), tourné dans le sens du trajet sur 3 m ; anneau sous ses pieds et
+flèche au sol. Le PC envoie au téléphone `anchor` (nom du lieu, cap) ; le
+téléphone l'affiche avec une indication de boussole (approximative). Au
+calage, la caméra glisse dans les yeux du personnage (1,3 s) qui disparaît.
+Si l'AR s'arrête, le personnage revient à la position du marcheur, tourné
+dans le sens du trajet à cet endroit (« Reprenez ici »).
+
 **Calage** (`guidance/phone-pose.mjs`). Plan : x est, y nord ; espace AR :
 x droite, y haut, −z devant au départ. Au toucher *Je suis au départ* :
-`δ = cap − capAR(q)`, où le cap est celui de la boussole (nord vrai,
-déclinaison de Tunis) ou, sans boussole, la direction des premiers mètres du
-trajet (l'utilisateur fait face au couloir). Ensuite, pour chaque pose :
+`δ = cap − capAR(q)`, où le cap est celui du personnage (l'utilisateur se
+place comme lui) ; la boussole, faussée de plusieurs dizaines de degrés à
+l'intérieur, ne sert que d'indication. La position de départ est celle du
+personnage : le calage et la visite partent du même point et du même cap
+(en v4.4.0 le calage partait du centre du lieu et du cap du premier mètre,
+la visite du premier point du trajet et du cap sur 3 m : décalage et
+rotation dès le premier pas). Ensuite, pour chaque pose :
 déplacement au sol `(X, Y) = (dx, −dz)` tourné de δ :
 `x = x₀ + X cos δ + Y sin δ`, `y = y₀ − X sin δ + Y cos δ` ; étage
 `= étage₀ + round(dy / hauteur d'étage)` ; cap du marcheur `capAR + δ`
 (lacet `−cap`), tangage tiré du quaternion. *Recaler* fixe δ pour que le cap
 actuel soit celui du trajet à cet endroit, sans déplacer le marcheur.
 
+**Prédiction et échelle (v4.4.1).** Mesuré dans la page : le marcheur
+avançait exactement de la distance marchée (3,000 m → 3,000 m) mais restait
+0,28 m derrière un téléphone qui marche à 1 m/s (≈ 0,3 s : réseau, 15 poses/s,
+lissage) — impression de lenteur. Chaque pose porte l'heure du téléphone
+(`ts`) ; `MotionPredictor` estime la vitesse et la vitesse de rotation à
+partir de ces heures et place le marcheur à « dernière pose + vitesse ×
+(âge de la pose + 80 ms) », sans prédire si les poses s'arrêtent (> 0,3 s) ;
+le ralentissement est pris immédiatement (pas de dépassement). Résultat :
+6–9 cm de retard à 1 m/s, 3 m + virage de 90° + 2 m à moins de 2 cm et
+0,4° près. Champ de vision : en mode suivi la caméra du PC prend l'angle
+vertical de la caméra du téléphone (`2·atan(1/P₁₁)` de la projection
+WebXR, ex. 64°), pour qu'un mètre paraisse de la même taille sur les deux
+écrans. Échelle du plan vérifiée : marches des escaliers à 0,309 m
+(médiane de 614, normes 0,28–0,32 m), volées de 1,49 m ; la scène est à
+l'échelle 1 (1 m du plan = 1 unité, yeux à 1,62 m).
+
 **Visite suivie** (`render/immersive/immersive-view.mjs`, `#followRemote`).
-`start(route, { remote })` : clavier et souris désactivés ; à chaque image,
-position, cap et tangage tendent vers ceux du téléphone (lissage ~0,1 s) ;
+`start(route, { remote, preview })` : clavier et souris désactivés ; à chaque image,
+position, cap et tangage tendent vers la pose prédite du téléphone (lissage ~50 ms) ;
 une position dans un mur est ramenée sur la case praticable la plus proche
 (≤ 2 m) ; changement d'étage affiché. Le suivi de l'itinéraire, le recalcul
 hors trajet, les portes et la fenêtre d'arrivée restent ceux de la visite.

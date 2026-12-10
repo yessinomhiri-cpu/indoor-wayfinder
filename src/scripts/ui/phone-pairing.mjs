@@ -15,12 +15,17 @@
  *                the phone's real pose, converted to the plan by
  *                guidance/phone-pose.mjs, drives the first-person view; the
  *                guidance is sent back to the phone twice a second.
+ *                v4.4.1: as soon as the phone joins, the walk opens in third
+ *                person on a figure standing where the user must stand,
+ *                facing the way to face; the calibration anchors exactly on
+ *                that pose. Poses are predicted (no lag) and the phone
+ *                camera's field of view is used.
  * ==========================================================================
  */
 
 import qrcode from 'qrcode-generator';
 import { LinkChannel, createRoomCode, phoneUrl } from '../link/phone-link.mjs';
-import { PhoneCalibration } from '../guidance/phone-pose.mjs';
+import { PhoneCalibration, MotionPredictor } from '../guidance/phone-pose.mjs';
 
 const STATUS_EVERY_MS = 500;
 const STALE_MS = 1500;
@@ -33,23 +38,26 @@ export class PhonePairing {
    * @param {HTMLElement} options.backdrop – shared sheet backdrop
    * @param {HTMLElement[]} [options.inertWhileOpen]
    * @param {Function} options.getTrip – () → { route, start, destination } or null.
-   * @param {Function} options.onFollow – (pairing) the phone is calibrated: open the walk.
+   * @param {Function} options.onJoined – (pairing) the phone joined: open the walk in preview.
+   * @param {Function} options.onFollow – (pairing) the phone is calibrated: it drives the walk.
+   * @param {Function} options.getAnchor – () → {x, y, level, bearing, name}: where to stand, way to face.
    * @param {Function} options.getAlignBearing – () → bearing of the route where the walker is.
    * @param {Function} [options.onNotice] – (text) short message for the user.
-   * @param {Function} [options.onLost] – () the phone stopped driving the walk.
-   * @param {Function} [options.getResumePoint] – () → walker's {x, y, level} if a walk is open.
+   * @param {Function} [options.onLost] – (kind) 'ar': the phone left the AR; 'link': it is gone.
    */
-  constructor({ buildingMap, sheet, backdrop, inertWhileOpen = [], getTrip, onFollow, getAlignBearing, onNotice = () => {}, onLost = () => {}, getResumePoint = () => null }) {
+  constructor({ buildingMap, sheet, backdrop, inertWhileOpen = [], getTrip, onJoined, onFollow, getAnchor, getAlignBearing, onNotice = () => {}, onLost = () => {} }) {
     this.buildingMap = buildingMap;
     this.sheet = sheet;
     this.backdrop = backdrop;
     this.inertWhileOpen = inertWhileOpen;
     this.getTrip = getTrip;
+    this.onJoined = onJoined;
     this.onFollow = onFollow;
+    this.getAnchor = getAnchor;
     this.getAlignBearing = getAlignBearing;
     this.onNotice = onNotice;
     this.onLost = onLost;
-    this.getResumePoint = getResumePoint;
+    this.motion = new MotionPredictor();
     this.link = null;
     this.latest = null;
     this.calibration = null;
@@ -105,8 +113,8 @@ export class PhonePairing {
     this.backdrop.classList.remove('is-open');
     this.sheet.classList.remove('is-open');
     this.sheet.setAttribute('aria-hidden', 'true');
-    // The link stays open while the walk follows the phone
-    if (!this.calibration) this.disconnect();
+    // The link stays open once the phone has joined
+    if (!this.joined) this.disconnect();
   }
 
   disconnect() {
@@ -114,6 +122,31 @@ export class PhonePairing {
     this.link = null;
     this.latest = null;
     this.calibration = null;
+    this.joined = false;
+    this.followed = false;
+    this.fov = null;
+    this.motion.reset();
+  }
+
+  /** Tells the phone where to stand and which way to face (the figure on the PC). */
+  sendAnchor() {
+    const anchor = this.getAnchor();
+    if (!anchor || !this.link) return;
+    this.link.send({
+      t: 'anchor',
+      name: anchor.name,
+      levelName: this.buildingMap.levelName(anchor.level),
+      bearing: Math.round(anchor.bearing),
+      resume: this.followed
+    });
+  }
+
+  /** New calibrated pose: the prediction starts again from it. */
+  #restart(message) {
+    this.latest = { p: message.p, q: message.q };
+    this.latestAt = performance.now();
+    this.motion.reset();
+    this.motion.push(this.calibration.toBuilding(this.latest), message.ts, this.latestAt);
   }
 
   /** Marks one step of the sheet: todo / pending / done / fail. */
@@ -135,44 +168,59 @@ export class PhonePairing {
         });
         this.step('phone', 'done', `Téléphone relié (${/Android/.test(message.ua || '') ? 'Android' : 'navigateur mobile'})`);
         this.step('ar', 'pending');
+        if (!this.joined) {
+          // The sheet gives way to the walk: the figure shows where to stand
+          this.joined = true;
+          this.close();
+          this.onJoined(this);
+        }
+        this.sendAnchor();
         break;
       case 'pose':
         this.latest = message;
         this.latestAt = performance.now();
-        if (!this.calibration) this.step('ar', 'done', 'Réalité augmentée démarrée sur le téléphone');
+        if (this.calibration) this.motion.push(this.calibration.toBuilding(message), message.ts, this.latestAt);
+        else this.step('ar', 'done', 'Réalité augmentée démarrée sur le téléphone');
         break;
       case 'calibrate': {
         this.step('ar', 'done', 'Réalité augmentée démarrée sur le téléphone');
-        // AR restarted during the walk: resume where the 3D view is, facing the route
-        const resume = this.getResumePoint();
-        this.calibration = new PhoneCalibration(resume || trip.start, this.buildingMap.floorHeight);
-        this.calibration.calibrate({ p: message.p, q: message.q }, message.heading, resume ? this.getAlignBearing() : firstBearing(trip.route));
-        if (resume) this.calibration.source += ', reprise sur place';
-        this.latest = { p: message.p, q: message.q };
-        this.latestAt = performance.now();
+        // Anchored on the figure: its place, and the way it faces. The user
+        // stands like it, so its direction is more reliable than a compass
+        // indoors (steel and cables turn it by tens of degrees).
+        const anchor = this.getAnchor() || { ...trip.start, bearing: firstBearing(trip.route) };
+        this.calibration = new PhoneCalibration(anchor, this.buildingMap.floorHeight);
+        this.calibration.calibrate({ p: message.p, q: message.q }, null, anchor.bearing);
+        this.calibration.source = this.followed ? 'repris sur place' : 'placé comme le personnage';
+        if (Number.isFinite(message.fovY)) this.fov = message.fovY;
+        this.#restart(message);
         this.link.send({ t: 'calibrated', source: this.calibration.source });
-        this.step('calibrated', 'done', `Calé au départ (${this.calibration.source})`);
-        this.close();
+        this.step('calibrated', 'done', `Calé (${this.calibration.source})`);
+        this.followed = true;
         this.onFollow(this);
         break;
       }
       case 'align':
         if (this.calibration) {
           this.calibration.align({ p: message.p, q: message.q }, this.getAlignBearing());
+          this.#restart(message);
           this.onNotice('Téléphone recalé sur le trajet');
         }
         break;
       case 'ar-ended':
-        // The link stays: the phone may start the AR again and re-calibrate
-        if (this.calibration) this.onNotice('Le téléphone a quitté la réalité augmentée — clavier réactivé');
+        // The link stays: the figure shows where to resume, the phone re-calibrates there
+        if (this.calibration) this.onNotice('Le téléphone a quitté la réalité augmentée');
         this.calibration = null;
-        this.onLost();
+        this.motion.reset();
+        this.onLost('ar');
+        this.sendAnchor();
         break;
       case 'bye':
       case 'link-closed':
-        if (this.calibration) this.onNotice('Le téléphone s’est déconnecté — clavier réactivé');
+        if (this.joined) this.onNotice('Le téléphone s’est déconnecté — clavier réactivé');
         this.calibration = null;
-        this.onLost();
+        this.joined = false;
+        this.motion.reset();
+        this.onLost('link');
         break;
       default:
         break;
@@ -185,8 +233,9 @@ export class PhonePairing {
    */
   current() {
     if (!this.calibration || !this.latest) return null;
-    const pose = this.calibration.toBuilding(this.latest);
-    pose.stale = performance.now() - (this.latestAt || 0) > STALE_MS;
+    const now = performance.now();
+    const pose = this.motion.predict(now) || this.calibration.toBuilding(this.latest);
+    pose.stale = now - (this.latestAt || 0) > STALE_MS;
     return pose;
   }
 

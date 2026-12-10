@@ -3,6 +3,39 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.4.1] - 2026-12-10
+
+**Phone ↔ PC: stand like the figure, and a metre walked is a metre in 3D.**
+
+### Added
+
+- **Start figure** (`src/scripts/render/immersive/start-avatar.mjs`): as soon
+  as the phone joins, the PC's walk opens in third person (over the
+  shoulder) on a figure holding a phone, standing where the user must stand,
+  with a ring under its feet and an arrow on the floor in the direction to
+  face. The phone repeats it (« Placez-vous au départ : … ») with a compass
+  hint. On « Je suis au départ » the camera glides into the figure's eyes and
+  the phone drives the walk. Leaving the AR brings the figure back where the
+  walker is (« Reprenez ici »).
+
+### Fixed
+
+- **Start pose**: the calibration anchored on the start place's centre and
+  the direction of the route's first metre, while the walk started on the
+  route's first point facing its first 3 m — every walk began shifted and
+  turned. Now both use the figure's exact pose. The compass (tens of degrees
+  off indoors) is only a hint, no longer the calibration.
+- **Lag**: measured in the page, the walker trailed a walking phone by
+  0.28 m (≈ 0.3 s: network + 15 poses/s + easing), which read as « slower ».
+  Poses now carry the phone's timestamp and the PC predicts the phone's
+  position (`MotionPredictor`): 6–9 cm behind at 1 m/s; distance exact
+  (3.000 m walked → 3.000 m in 3D).
+- **Field of view**: following a phone, the PC's camera uses the phone
+  camera's own vertical angle (from the WebXR projection, e.g. 64° instead of
+  72°), so a metre walked looks the same size on both screens.
+- Tests: walk replay with network delay (with / without prediction), no
+  runaway when poses stop — 104 tests.
+
 ## [4.4.0] - 2026-12-10
 
 **Phone ↔ PC digital twin: the PC's 3D view walks with the phone in AR.**

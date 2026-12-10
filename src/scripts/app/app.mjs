@@ -35,7 +35,7 @@ import { Compass, GpsTracker, shortCardinal } from '../sensors/geo.mjs';
 import { SurveyStore } from '../core/survey-store.mjs';
 import { hasWebGPU } from '../render/webgpu.mjs';
 
-const APP_VERSION = '4.4.0';
+const APP_VERSION = '4.4.1';
 const WALKING_SPEED = 1.2; // m/s
 
 // ---------------------------------------------------------------------------
@@ -285,19 +285,23 @@ function createPhonePairing() {
         destination
       };
     },
-    onFollow: (pairing) => {
+    onJoined: (pairing) => {
       const destination = buildingMap.getPlace(currentDestinationId);
-      // Calibrated again during the walk (AR restarted): just follow again
-      if (immersiveHud.view.active) { immersiveHud.setRemote(pairing); return; }
+      // Already walking (phone re-linked): the figure appears where the walker is
+      if (immersiveHud.view.active) { immersiveHud.setRemote(pairing); immersiveHud.setPreview(true); return; }
       immersiveHud.open(currentRoute, router, currentDestinationId, {
         remote: pairing,
+        preview: true,
         onState: (state) => {
           const cell = buildingMap.cellIndex(state.player.x, state.player.y);
           const room = buildingMap.getPlace(buildingMap.roomAt(state.level, cell));
           const pose = pairing.current();
-          $('walk-follow').textContent = pose && pose.stale
-            ? '📱 Signal du téléphone perdu… (suivi AR en pause ?)'
-            : '📱 La vue suit le téléphone en réalité augmentée';
+          const anchor = state.preview ? pairingAnchor() : null;
+          $('walk-follow').textContent = anchor
+            ? `📱 Placez-vous comme le personnage : ${anchor.name}, regardez dans le sens de la flèche. Puis sur le téléphone : « Démarrer la réalité augmentée » et « ${pairing.followed ? 'Je suis en place' : 'Je suis au départ'} ».`
+            : pose && pose.stale
+              ? '📱 Signal du téléphone perdu… (suivi AR en pause ?)'
+              : '📱 La vue suit le téléphone en réalité augmentée';
           pairing.sendStatus({
             instruction: $('walk-instruction').textContent,
             remaining: state.remaining,
@@ -313,13 +317,31 @@ function createPhonePairing() {
       const walk = immersiveHud && immersiveHud.view;
       return walk && walk.path ? walk.path.bearingAt(walk.s ?? 0, 3) : 0;
     },
+    onFollow: () => immersiveHud.setPreview(false),
+    getAnchor: pairingAnchor,
     onNotice: (text) => showStatusToast(text, 3500),
-    onLost: () => { if (immersiveHud && immersiveHud.view.active) immersiveHud.setRemote(null); },
-    getResumePoint: () => {
-      const walk = immersiveHud && immersiveHud.view;
-      return walk && walk.active ? { x: walk.player.x, y: walk.player.y, level: walk.player.level } : null;
+    // AR left: the figure shows where to resume; link gone: the keyboard walks again
+    onLost: (kind) => {
+      if (!immersiveHud || !immersiveHud.view.active) return;
+      if (kind === 'ar') immersiveHud.setPreview(true);
+      else immersiveHud.setRemote(null);
     }
   });
+}
+
+/**
+ * pairingAnchor
+ * -------------
+ * Where the phone user must stand and which way to face: the walk's figure
+ * (the start of the route, or where the walker is when the AR restarts).
+ */
+function pairingAnchor() {
+  const walk = immersiveHud && immersiveHud.view;
+  const anchor = walk && walk.anchor;
+  if (!anchor) return null;
+  const atStart = (walk.walked || 0) < 1 && currentPosition;
+  const room = buildingMap.getPlace(buildingMap.roomAt(anchor.level, buildingMap.cellIndex(anchor.x, anchor.y)));
+  return { ...anchor, name: atStart ? currentPosition.name : (room ? room.name : 'dans le couloir, là où est le personnage') };
 }
 
 /**

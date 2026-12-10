@@ -5,7 +5,7 @@ Pick any room on any of the four floors; walk to it yourself in first person
 (keyboard, mouse or touch), or follow a 3D arrow on the camera image or in
 augmented reality. WebGPU only, works offline, nothing to install.
 
-[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.4.0` ·
+[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.4.1` ·
 [Changelog](CHANGELOG.md) · [Attribution](ATTRIBUTION.md)
 
 | | |
@@ -60,7 +60,8 @@ Direct links: [Accueil → B2-05 (two floors up)](https://indoor-wayfinder-lyart
 - **Guidance on the spot** — camera mode on any Android phone (compass + step
   counter) or WebXR `immersive-ar` on WebGPU; card, voice, vibration.
 - **Phone ↔ PC digital twin** — *Relier un téléphone (AR)* on the route card:
-  scan the QR with the phone, start AR, tap *Je suis au départ*, then walk —
+  scan the QR with the phone; a figure on the PC shows where to stand and
+  which way to face; start AR, stand like it, tap *Je suis au départ*, then walk —
   the PC's first-person 3D view of SUP'COM moves and turns with the phone in
   real time, and the phone shows the PC's guidance over the camera.
 - **WebXR feature lab** — menu ☰ → *Laboratoire WebXR*: one button starts the
@@ -111,7 +112,7 @@ project-root/
 
 ```bash
 npm run serve          # http://localhost:8000 (serves src/)
-npm test               # 102 Node tests, no browser needed
+npm test               # 104 Node tests, no browser needed
 npm run import-plans   # re-import the plans into src/assets/buildings/supcom/map.json
 npm run precache       # refresh the Service Worker's file list
 ```
@@ -125,7 +126,7 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
 
 ## Verified
 
-- **102 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab, phone ↔ PC link and calibration,
+- **104 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab, phone ↔ PC link and calibration,
   walkability (routes never inside a wall, room entries by doorways),
   stairwells, AR guidance, camera mode, voice, diagnostic, QR decoding.
 - **Simulated player, 30 routes on all floors** (every frame of the walk, from
@@ -139,7 +140,9 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
   tracking, light, camera access, dom-overlay (mesh detection refused).
 - **Phone ↔ PC link**: simulated phone through the public broker — pairing,
   calibration, walk followed, guidance back in < 0.5 s, AR quit / resumed,
-  disconnection.
+  disconnection. Measured in the page: 3.000 m walked → 3.000 m in 3D,
+  3 m + 90° turn + 2 m within 2 cm and 0.4°, walker 6–9 cm behind at 1 m/s.
+  Plan scale checked on the stairs: treads 0.309 m (standard 0.28–0.32 m).
 
 ## Known limits
 
