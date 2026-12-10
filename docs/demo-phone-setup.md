@@ -52,7 +52,7 @@ puis de base).
 1. **Tester caméra + QR** : montrez un QR imprimé (`docs/qr-codes.html`) à
    30–50 cm. Attendu : QR lu en moins de 3 s.
 2. **Tester la boussole** : téléphone à plat, tournez lentement.
-3. **Lancer le test AR réel (20 s)** : visez le sol du couloir et bougez
+3. **Lancer le test AR réel (60 s, ou « Arrêter le test » avant)** : visez le sol du couloir et bougez
    lentement. L'écran se **teinte en vert** quand le sol est détecté. Attendu :
    - suivi ≥ 90 %, sol trouvé en moins de 5 s, ancre **ok** ;
    - fluidité ≥ 24 img/s (idéalement ~30) ;

@@ -5,7 +5,7 @@ Pick any room on any of the four floors; walk to it yourself in first person
 (keyboard, mouse or touch), or follow a 3D arrow on the camera image or in
 augmented reality. WebGPU only, works offline, nothing to install.
 
-[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.3.2` ·
+[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.3.3` ·
 [Changelog](CHANGELOG.md) · [Attribution](ATTRIBUTION.md)
 
 | | |
@@ -105,7 +105,7 @@ project-root/
 
 ```bash
 npm run serve          # http://localhost:8000 (serves src/)
-npm test               # 95 Node tests, no browser needed
+npm test               # 96 Node tests, no browser needed
 npm run import-plans   # re-import the plans into src/assets/buildings/supcom/map.json
 npm run precache       # refresh the Service Worker's file list
 ```
@@ -119,7 +119,7 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
 
 ## Verified
 
-- **95 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab,
+- **96 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab,
   walkability (routes never inside a wall, room entries by doorways),
   stairwells, AR guidance, camera mode, voice, diagnostic, QR decoding.
 - **Simulated player, 30 routes on all floors** (every frame of the walk, from

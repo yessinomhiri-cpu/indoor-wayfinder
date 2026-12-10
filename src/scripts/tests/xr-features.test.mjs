@@ -83,3 +83,22 @@ test('heading of an XR orientation: 0° ahead, 90° after turning right', () => 
   assert.equal(Math.round(headingOf({ x: 0, y: -s, z: 0, w: s })), 90);
   assert.equal(Math.round(headingOf({ x: 0, y: s, z: 0, w: s })), 270);
 });
+
+test('checklist: tasks tick as the features deliver; ungranted ones are marked unavailable', async () => {
+  const { labTasks } = await import('../xr/xr-features.mjs');
+  const evidence = {
+    'hit-test': { granted: true, samples: 5 },
+    anchors: { granted: true, samples: 0 },
+    'plane-detection': { granted: true, samples: 3, walls: true },
+    'depth-sensing': { granted: false },
+    'image-tracking': { granted: true, samples: 0 },
+    'light-estimation': { granted: true, samples: 2 }
+  };
+  const tasks = Object.fromEntries(labTasks(evidence).map((task) => [task.id, task]));
+  assert.equal(tasks.floor.done, true);
+  assert.equal(tasks.anchor.done, false);
+  assert.equal(tasks.wall.done, true);
+  assert.equal(tasks.depth.available, false);
+  assert.equal(tasks.image.available, true);
+  assert.equal(tasks.image.done, false);
+});

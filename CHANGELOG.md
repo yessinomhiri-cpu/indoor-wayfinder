@@ -3,6 +3,24 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.3.3] - 2026-12-10
+
+**The WebXR lab guides the tester; no more 20-second rush.**
+
+### Changed
+
+- **Lab checklist over the camera**: « À faire (ça se coche tout seul) » —
+  aim at the floor, keep it aimed (anchor), sweep a wall, hand at 50 cm,
+  show the logo from the PC, light measured — each line ticks itself when
+  its WebXR feature delivers; features the phone refuses are marked
+  unavailable. No time limit: « Terminer et voir le bilan » when done.
+- **Report on screen**: after the session the report appears at the bottom
+  of the page in a box with « Copier le rapport » and « Partager »; it stays
+  there after a reload. A « Comment faire » section explains the steps.
+- **Diagnostic**: the real AR test lasts 60 s instead of 20 s (« Arrêter le
+  test » still ends it sooner).
+- Tests: checklist — 96 tests.
+
 ## [4.3.2] - 2026-12-10
 
 **WebXR feature lab (step 0 of the phone ↔ PC AR plan).**

@@ -75,13 +75,28 @@ footer { margin-top: 18px; color: var(--muted); font-size: 0.78rem; line-height:
 /* Live panel over the camera (dom-overlay) */
 .xr-overlay { display: none; }
 .xr-overlay.is-active { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: max(16px, env(safe-area-inset-top)) 12px max(20px, env(safe-area-inset-bottom)); pointer-events: none; }
-.xr-panel { max-height: 70vh; overflow: hidden; padding: 10px 12px; border-radius: var(--radius); background: rgba(7, 9, 19, 0.78); }
+.xr-panel { max-height: 72vh; overflow: auto; pointer-events: auto; padding: 10px 12px; border-radius: var(--radius); background: rgba(7, 9, 19, 0.78); }
 .xr-pose { margin-bottom: 6px; font-family: var(--mono); font-size: 0.8rem; color: var(--accent); }
 .xr-line { padding: 2px 0; font-size: 0.8rem; line-height: 1.35; overflow-wrap: anywhere; }
 .xr-line.is-ok { color: #6ee7b7; }
 .xr-line.is-fail { color: #fca5a5; }
 .xr-line.is-warn { color: #e2e8f0; }
 .xr-overlay button { align-self: center; pointer-events: auto; }
+
+/* How to, report */
+.howto { margin: 0; padding-left: 20px; color: #cbd5e1; font-size: 0.88rem; line-height: 1.55; }
+.report { margin-top: 18px; }
+.report textarea { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font-family: var(--mono); font-size: 0.75rem; line-height: 1.4; resize: vertical; }
+
+/* Checklist over the camera */
+.xr-title { margin: 0 0 6px; font-size: 0.95rem; }
+.xr-tasks { margin: 0; padding-left: 0; list-style: none; }
+.xr-tasks li { padding: 4px 0; font-size: 0.95rem; line-height: 1.35; }
+.xr-tasks li.is-done { color: #6ee7b7; }
+.xr-tasks li.is-na { color: var(--muted); font-size: 0.82rem; }
+.xr-status { margin: 6px 0 4px; color: var(--accent); font-size: 0.85rem; font-weight: 600; }
+.xr-more { pointer-events: auto; margin-top: 4px; }
+.xr-more summary { color: var(--muted); font-size: 0.8rem; cursor: pointer; }
 
 @media (max-width: 420px) {
   .target { flex-direction: column; text-align: center; }
