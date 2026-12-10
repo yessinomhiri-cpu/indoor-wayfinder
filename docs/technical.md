@@ -504,6 +504,26 @@ page PC : appairage, calage, marche suivie, consignes reçues en < 0,5 s,
 sortie d'AR, reprise sur place, déconnexion ; page téléphone ouverte dans
 Chrome (appairage réel avec le PC, message clair quand l'AR est indisponible).
 
+### 7.0 quater Départ par la plaque de la porte (v4.7.0)
+
+`core/auto-locate.mjs` (logique pure, 2 tests) : `plaqueIndex(places)`
+indexe les codes de salle « lettre, étage, numéro » (`A2-05` → `A205`) et
+les noms distinctifs (« IBNKHALDOUN ») ; `matchPlaque(texte)` cherche un
+code dans le texte lu (séparateurs quelconques, confusions O/0, I/1, S/5,
+Z/2, B/8 sur les chiffres), sinon un nom. `sensors/plaque-reader.mjs` :
+TextDetector de Chrome s'il existe, sinon Tesseract.js 5.1.1 (WebAssembly,
+sur le téléphone ; liste de caractères restreinte ; mode de page 6, un
+bloc de texte, choisi par mesure ; mode 3 en second essai pour une photo).
+Le Scanner lit le centre de l'image caméra toutes les 1,2 s pendant qu'il
+cherche un QR code ; deux lectures identiques de suite posent le départ
+(`setCurrentPlace(id, 'plaque')`). Tesseract ne lit rien au-delà d'environ
+3° d'inclinaison (mesuré) : chaque essai porte sur une variante (redressée
+de ±3°, ±5°, ±10°, redimensionnée) ; la caméra les parcourt, une photo les
+essaie toutes. **Vérifié** dans Chrome sur 7 photos de plaques dessinées
+sur un mur : 6 bons locaux (de −10° à +8°, bruit, deuxième ligne, plaque
+« Amphi Ibn Rochd »), 1 manquée (petit texte incliné de 4°) ; « Sortie »
+refusée.
+
 ### 7.0 ter Flèche de guidage en AR, synchronisée (v4.6.0)
 
 `guidance/ar-guide.mjs` (logique pure, 6 tests) : `guideSteps(path)` (virages

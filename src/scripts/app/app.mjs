@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
  * Modified     : 2026-12-10
- * Version      : 4.6.0 (AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
+ * Version      : 4.7.0 (start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
  * Description  : Application controller and NavigationService facade: wires
  *                the QR scanner, the SUP'COM campus model and router, the
  *                WebGPU 3D view, immersive-ar guidance, compass, outdoor GPS,
@@ -29,6 +29,8 @@ import { SearchResults } from '../ui/search-results.mjs';
 import { PhonePairing } from '../ui/phone-pairing.mjs';
 import { PlaceQrSheet, readPlaceQr } from '../ui/place-qr.mjs';
 import { phoneGuide } from '../guidance/ar-guide.mjs';
+import { PlaqueReader } from '../sensors/plaque-reader.mjs';
+import { plaqueIndex, matchPlaque } from '../core/auto-locate.mjs';
 import { ARGuide, isUserActivationError } from '../xr/ar-session.mjs';
 import { CameraGuide } from '../xr/camera-guide.mjs';
 import { Voice, VoiceAnnouncer } from '../guidance/voice.mjs';
@@ -37,7 +39,7 @@ import { Compass, GpsTracker, shortCardinal } from '../sensors/geo.mjs';
 import { SurveyStore } from '../core/survey-store.mjs';
 import { hasWebGPU } from '../render/webgpu.mjs';
 
-const APP_VERSION = '4.6.0';
+const APP_VERSION = '4.7.0';
 const WALKING_SPEED = 1.2; // m/s
 
 // ---------------------------------------------------------------------------
@@ -663,6 +665,74 @@ function handleQrDetection(rawQrCode) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Door plaques (v4.7.0): the Scanner also reads « A2-05 » on a door, so the
+// user is placed without a QR code. The same room read twice within 6 s
+// (the camera tries a different variant each time) places the user.
+// ---------------------------------------------------------------------------
+
+const plaqueReader = new PlaqueReader();
+let plaqueTimer = null;
+let plaqueCandidate = null;   // { placeId, at } of the last room read
+let plaqueIndexCache = null;
+const PLAQUE_EVERY_MS = 1200;
+const PLAQUE_CONFIRM_MS = 6000;
+
+function plaqueStatus(text) {
+  const element = $('scan-plaque');
+  if (element) element.textContent = text;
+}
+
+function placesIndex() {
+  if (!plaqueIndexCache) plaqueIndexCache = plaqueIndex(buildingMap.places.values());
+  return plaqueIndexCache;
+}
+
+function startPlaqueReading() {
+  stopPlaqueReading();
+  plaqueStatus('Ou visez la plaque d’une porte (ex. A2-05)…');
+  plaqueReader.ready(plaqueStatus).then(() => {
+    if (!scanOverlayElement.classList.contains('is-open')) return;
+    plaqueStatus('Ou visez la plaque d’une porte (ex. A2-05), à 1 m environ');
+    plaqueTimer = setInterval(readPlaqueFrame, PLAQUE_EVERY_MS);
+  }).catch((error) => {
+    console.warn('[plaque] reader unavailable:', error);
+    plaqueStatus('Lecture des plaques indisponible (connexion ?) : scannez un QR code');
+  });
+}
+
+function stopPlaqueReading() {
+  clearInterval(plaqueTimer);
+  plaqueTimer = null;
+  plaqueCandidate = null;
+}
+
+async function readPlaqueFrame() {
+  if (!buildingMap) return;
+  let lines = null;
+  try { lines = await plaqueReader.readVideo(scanVideoElement); } catch (error) { console.warn('[plaque] read failed:', error); }
+  if (!lines || !plaqueTimer) return;
+  const match = matchPlaque(lines, placesIndex());
+  if (!match) return;
+  const now = performance.now();
+  if (plaqueCandidate && plaqueCandidate.placeId === match.placeId && now - plaqueCandidate.at < PLAQUE_CONFIRM_MS) placeFromPlaque(match);
+  else { plaqueCandidate = { placeId: match.placeId, at: now }; plaqueStatus(`Plaque lue : ${match.read}… gardez-la dans le cadre`); }
+}
+
+/** The plaque read is a place: the user is there. */
+function placeFromPlaque(match) {
+  const place = buildingMap.getPlace(match.placeId);
+  if (!place || !setCurrentPlace(place.id, 'plaque')) return;
+  stopPlaqueReading();
+  resumeCameraAfterScan = false;
+  if ('vibrate' in navigator) {
+    try { navigator.vibrate([100, 50, 100]); } catch (error) { /* not supported */ }
+  }
+  showStatusToast(`📍 Plaque « ${match.read} » lue — vous êtes ici : ${place.name} (${levelShort(place.level)})`, 6000);
+  closeScanOverlay();
+  if (view) view.focusPlace(place);
+}
+
 async function openScanOverlay() {
   if (!scanOverlayElement) return;
   uiOverlayElement.inert = true;
@@ -673,6 +743,7 @@ async function openScanOverlay() {
   scanTriggerButton.setAttribute('aria-expanded', 'true');
   closeScanButton.focus();
   await startScanCamera();
+  startPlaqueReading();
 }
 
 /**
@@ -718,6 +789,7 @@ function closeScanOverlay() {
   if (!scanOverlayElement) return;
   scanAttempt++;
   hideScanError();
+  stopPlaqueReading();
   qrScanner.stop();
   scanOverlayElement.classList.remove('is-open');
   scanOverlayElement.setAttribute('aria-hidden', 'true');
@@ -1489,11 +1561,15 @@ function initUIEventListeners() {
   qrFileInput.addEventListener('change', async () => {
     const [file] = qrFileInput.files || [];
     if (!file) return;
-    showStatusToast('Lecture du QR code…', 2500);
+    showStatusToast('Lecture de l’image…', 2500);
     try {
       const value = await qrScanner.scanImage(file);
-      if (value) handleQrDetection(value);
-      else showStatusToast('Aucun QR code lisible dans cette image', 4000);
+      if (value) { handleQrDetection(value); return; }
+      // No QR code: a door plaque?
+      stopPlaqueReading();
+      const match = await plaqueReader.findInImage(file, (lines) => matchPlaque(lines, placesIndex()));
+      if (match) placeFromPlaque(match);
+      else showStatusToast('Aucun QR code ni plaque de porte lisible dans cette image', 4500);
     } catch (error) {
       console.error('[main] QR image decode failed:', error);
       showStatusToast('Impossible de lire cette image', 4000);

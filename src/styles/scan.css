@@ -215,3 +215,7 @@
 }
 
 /* UI Overlay wrapper */
+
+/* v4.7.0: door plaque reading status */
+.scan-plaque { margin: 4px 0 0; color: #a5f3fc; font-size: 0.85rem; font-weight: 600; }
+.scan-plaque:empty { display: none; }

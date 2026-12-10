@@ -134,6 +134,17 @@ mettre un ascenseur ou un escalier hors service, fermer une salle ;
 l'itinéraire change aussitôt et les portes vitrées s'ouvrent ou se ferment
 en 3D (voyant vert / rouge).
 
+## Se placer avec la plaque de la porte (sans QR code)
+
+1. Touchez **Scanner**.
+2. Visez la **plaque de la porte** la plus proche (« A2-05 »…), à 1 m
+   environ, bien dans le cadre. La première fois, le lecteur de plaques se
+   charge (quelques secondes, une connexion est nécessaire).
+3. « Plaque lue : A2-05… » puis « 📍 Vous êtes ici : Local A2-05 » : le
+   départ est posé, étage compris. Choisissez la destination.
+
+Une photo de la plaque marche aussi : **Importer une photo (QR ou plaque)**.
+
 ## Le QR code de votre départ
 
 Pas de QR code collé là où vous êtes ? Créez-le :

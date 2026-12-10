@@ -15,7 +15,7 @@
  * ==========================================================================
  */
 
-const CACHE_NAME = 'indoor-wayfinder-v4.6.0';
+const CACHE_NAME = 'indoor-wayfinder-v4.7.0';
 const SCOPE_URL = self.registration.scope;
 
 /** Application files required to boot the shell offline. */
@@ -36,6 +36,7 @@ const APP_SHELL = [
   new URL('scripts/app/app.mjs', SCOPE_URL).href,
   new URL('scripts/app/boot-guard.mjs', SCOPE_URL).href,
   new URL('scripts/core/access.mjs', SCOPE_URL).href,
+  new URL('scripts/core/auto-locate.mjs', SCOPE_URL).href,
   new URL('scripts/core/building-loader.mjs', SCOPE_URL).href,
   new URL('scripts/core/building.mjs', SCOPE_URL).href,
   new URL('scripts/core/geometry.mjs', SCOPE_URL).href,
@@ -76,6 +77,7 @@ const APP_SHELL = [
   new URL('scripts/render/map-view.mjs', SCOPE_URL).href,
   new URL('scripts/render/webgpu.mjs', SCOPE_URL).href,
   new URL('scripts/sensors/geo.mjs', SCOPE_URL).href,
+  new URL('scripts/sensors/plaque-reader.mjs', SCOPE_URL).href,
   new URL('scripts/sensors/qr-scanner.mjs', SCOPE_URL).href,
   new URL('scripts/ui/access-panel.mjs', SCOPE_URL).href,
   new URL('scripts/ui/immersive-hud.mjs', SCOPE_URL).href,
