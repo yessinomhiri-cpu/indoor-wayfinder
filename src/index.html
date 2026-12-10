@@ -44,7 +44,8 @@
       "three/webgpu":  "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
       "three/tsl":     "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "jsqr":          "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm"
+      "jsqr":          "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm",
+      "qrcode-generator": "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm"
     }
   }
   </script>
@@ -60,6 +61,7 @@
   <link rel="stylesheet" href="styles/camera.css" />
   <link rel="stylesheet" href="styles/scan.css" />
   <link rel="stylesheet" href="styles/access.css" />
+  <link rel="stylesheet" href="styles/pair.css" />
   <link rel="stylesheet" href="styles/fallback.css" />
   <link rel="stylesheet" href="styles/accessibility.css" />
 
@@ -109,6 +111,7 @@
           <div id="walk-connector-title" class="walk-connector-title">Escalier</div>
           <div id="walk-connector-levels" class="walk-connector-levels"></div>
         </div>
+        <div id="walk-follow" class="walk-follow" aria-live="polite">📱 La vue suit le téléphone en réalité augmentée</div>
         <div id="walk-help" class="walk-help">
           <span><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher</span>
           <span><kbd>Maj</kbd> courir</span>
@@ -284,6 +287,10 @@
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
             <span>Visite 3D</span>
           </button>
+          <button id="btn-link-phone" class="action-btn btn-action-secondary" type="button" aria-haspopup="dialog" aria-controls="pair-sheet">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
+            <span>Relier un téléphone (AR)</span>
+          </button>
           <button id="btn-start-camera" class="action-btn btn-action-secondary" type="button" hidden>Caméra</button>
           <button id="btn-stop-ar" class="action-btn btn-action-secondary" type="button" hidden>Quitter AR</button>
         </div>
@@ -404,6 +411,33 @@
   <div id="sheet-backdrop" class="sheet-backdrop" aria-hidden="true"></div>
 
   <!-- ==================== Building access: doors, lifts, stairs, opening hours (scripts/ui/access-panel.mjs) ==================== -->
+  <!-- ==================== Phone ↔ PC link (ui/phone-pairing.mjs) ==================== -->
+  <section id="pair-sheet" class="destination-sheet pair-sheet" role="dialog" aria-modal="true" aria-labelledby="pair-title" aria-hidden="true" inert>
+    <div class="sheet-drag-handle-bar"><div class="sheet-drag-pill"></div></div>
+    <div class="sheet-header">
+      <div>
+        <h2 id="pair-title" class="sheet-title">Relier un téléphone (réalité augmentée)</h2>
+        <p class="sheet-subtitle">Le téléphone suit le chemin en AR ; la vue 3D du PC avance avec lui. <span id="pair-trip"></span></p>
+      </div>
+      <button id="btn-close-pair" class="icon-btn" type="button" aria-label="Fermer">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="pair-body">
+      <div id="pair-qr" class="pair-qr" aria-label="QR code à scanner avec le téléphone"></div>
+      <div class="pair-side">
+        <p class="pair-code">Code : <strong id="pair-code">—</strong></p>
+        <ol class="pair-steps">
+          <li data-step="relay" data-state="todo"><span class="pair-step-text">Relais</span></li>
+          <li data-step="phone" data-state="todo"><span class="pair-step-text">Scannez ce QR avec l’appareil photo du téléphone (Chrome s’ouvre)</span></li>
+          <li data-step="ar" data-state="todo"><span class="pair-step-text">Sur le téléphone : « Démarrer la réalité augmentée »</span></li>
+          <li data-step="calibrated" data-state="todo"><span class="pair-step-text">Au départ : « Je suis au départ » — la vue 3D s’ouvre et suit le téléphone</span></li>
+        </ol>
+        <p class="pair-url"><span id="pair-url"></span></p>
+      </div>
+    </div>
+  </section>
+
   <section id="access-sheet" class="destination-sheet access-sheet" role="dialog" aria-modal="true" aria-labelledby="access-title" aria-hidden="true" inert>
     <div class="sheet-drag-handle-bar"><div class="sheet-drag-pill"></div></div>
     <div class="sheet-header">

@@ -4,7 +4,7 @@
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
 **Version :** 2.7 — Évaluation SUP'COM (2026/2027)
-**Dernière mise à jour :** 10 décembre 2026
+**Dernière mise à jour :** 10 décembre 2026 (v4.4.0)
 
 ---
 
@@ -150,10 +150,21 @@ Rappel : L'usage des versions "latest" depuis les CDN est proscrit.
     *   **Lien CDN de référence :** https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm
     *   **Rôle dans le projet :** Décodage des QR codes lorsque `BarcodeDetector` n'est pas disponible ; chargé dynamiquement dans `src/scripts/sensors/qr-scanner.mjs`, mis en cache par `src/sw.mjs`
 
+*   **Bibliothèque :** qrcode-generator (Kazuhiko Arase)
+    *   **Version fixée :** 1.4.4
+    *   **Licence :** MIT — https://github.com/kazuhikoarase/qrcode-generator/blob/master/LICENSE
+    *   **Lien CDN de référence :** https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm
+    *   **Rôle dans le projet :** QR code d'appairage affiché sur le PC (« Relier un téléphone ») dans `src/scripts/ui/phone-pairing.mjs` ; import map de `src/index.html`, mis en cache par `src/sw.mjs`
+
+*   **Service externe :** Brokers MQTT publics (relais du lien téléphone ↔ PC)
+    *   **Version fixée :** MQTT 3.1.1 sur WebSocket TLS — `wss://broker.emqx.io:8084/mqtt` (EMQX, service public gratuit), repli `wss://broker.hivemq.com:8884/mqtt` (HiveMQ, service public gratuit)
+    *   **Lien CDN de référence :** Sans objet (aucun code chargé : le client MQTT est écrit dans `src/scripts/link/mqtt-socket.mjs`)
+    *   **Rôle dans le projet :** Relayer en temps réel la pose WebXR du téléphone vers le PC et les consignes du PC vers le téléphone (`src/scripts/link/phone-link.mjs`) ; seuls des nombres (position, orientation, cap) et de courts textes de guidage transitent, sur un sujet propre à un code de salle aléatoire ; aucune donnée personnelle
+
 *   **Bibliothèque :** API natives du navigateur (aucune bibliothèque tierce)
     *   **Version fixée :** APIs standard du navigateur (pas de version CDN)
     *   **Lien CDN de référence :** Sans objet
-    *   **Rôle dans le projet :** WebGPU (`navigator.gpu`), WebXR Device API (`immersive-ar`, hit test, ancres, DOM overlay, liaison WebXR/WebGPU `XRGPUBinding`), DeviceOrientation (boussole), DeviceMotion (podomètre du mode caméra), Web Speech API / `speechSynthesis` (voix fr-FR), Geolocation (GPS extérieur), `getUserMedia` (caméra arrière), `BarcodeDetector`, Vibration API, Screen Wake Lock, Service Worker / Cache API, localStorage (mode relevé)
+    *   **Rôle dans le projet :** WebGPU (`navigator.gpu`), WebXR Device API (`immersive-ar`, hit test, ancres, détection de plans, profondeur, suivi d'image, estimation de lumière, accès caméra, espaces `unbounded` / `local-floor`, DOM overlay, liaison WebXR/WebGPU `XRGPUBinding`), WebSocket (lien téléphone ↔ PC), DeviceOrientation (boussole), DeviceMotion (podomètre du mode caméra), Web Speech API / `speechSynthesis` (voix fr-FR), Geolocation (GPS extérieur), `getUserMedia` (caméra arrière), `BarcodeDetector`, Vibration API, Screen Wake Lock, Service Worker / Cache API, localStorage (mode relevé)
 
 *   **Outil de génération (non distribué) :** Node.js 24 (`src/scripts/tools/import-plans.mjs`, `src/scripts/tools/update-precache.mjs`, `fetch` natif, `node --test`), Python `qrcode` + Pillow (cartes QR)
     *   **Version fixée :** Node.js 24.18 ; `qrcode` et Pillow 12.3 (poste de l'équipe)
@@ -272,7 +283,11 @@ L'utilisation d'IA est un outil de complétion. Elle doit être documentée et m
 
 *   **Composant ou Shader concerné :** Laboratoire WebXR v4.3.2 (`src/xr-lab.html`, `src/styles/xr-lab.css`, `src/scripts/xr/feature-lab.mjs`, `src/scripts/xr/xr-features.mjs`, `src/scripts/tests/xr-features.test.mjs`)
     *   **Prompt ou usage principal :** Claude (Anthropic) : page qui démarre explicitement une session `immersive-ar` rendue en WebGPU et demande toutes les fonctions de la WebXR Device API (hit test, ancres, profondeur, plans, maillage, suivi d'image, lumière, accès caméra, espaces de référence, dom-overlay), affiche chacune en direct sur la caméra et produit un bilan par fonction ; logique pure testée en Node
-    *   **Axe de vérification appliqué par l'étudiant :** Page chargée dans Chrome (prérequis détectés), session WebXR simulée dans le navigateur pour exercer chaque fonction et le bilan, 6 tests Node (96 au total), recherche « webgl » vide ; diagnostic AR réel réussi sur le téléphone de démo (WebGPU, hit test, ancres, 30 img/s) ; v4.3.3 : liste « À faire » guidée sans limite de temps et rapport affiché à l'écran après un premier essai trop court ; **rapport du laboratoire sur le téléphone à faire**
+    *   **Axe de vérification appliqué par l'étudiant :** Page chargée dans Chrome (prérequis détectés), session WebXR simulée dans le navigateur pour exercer chaque fonction et le bilan, 6 tests Node (96 au total), recherche « webgl » vide ; diagnostic AR réel réussi sur le téléphone de démo (WebGPU, hit test, ancres, 30 img/s) ; v4.3.3 : liste « À faire » guidée sans limite de temps et rapport affiché à l'écran après un premier essai trop court ; v4.3.4 : rapport réel du téléphone de démo, 11 fonctions sur 12 fonctionnelles (maillage refusé)
+
+*   **Composant ou Shader concerné :** Jumeau numérique téléphone ↔ PC v4.4.0 (`src/phone.html`, `src/styles/phone.css`, `src/styles/pair.css`, `src/scripts/xr/phone-companion.mjs`, `src/scripts/link/mqtt-socket.mjs`, `src/scripts/link/phone-link.mjs`, `src/scripts/guidance/phone-pose.mjs`, `src/scripts/ui/phone-pairing.mjs`, `src/scripts/render/immersive/immersive-view.mjs` — `#followRemote`, `setRemote`, `src/scripts/ui/immersive-hud.mjs` — `setRemote`, `src/scripts/tests/phone-link.test.mjs`)
+    *   **Prompt ou usage principal :** Claude (Anthropic) : appairage par QR code et code de salle, client MQTT 3.1.1 minimal sur WebSocket (relais public), page téléphone qui démarre explicitement la session WebXR `immersive-ar` en WebGPU et envoie sa pose 15 fois par seconde, calage boussole / direction du trajet de l'espace AR sur le plan, étage par la hauteur, visite 3D du PC qui suit le téléphone, consignes renvoyées au téléphone, reprise après sortie de l'AR
+    *   **Axe de vérification appliqué par l'étudiant :** 6 tests Node (102 au total) ; client testé contre les deux brokers réels (aller-retour 40–50 ms) ; téléphone simulé en Node contre la page PC dans Chrome : appairage, calage, marche suivie, consignes reçues en moins de 0,5 s, recalcul hors trajet, sortie d'AR (clavier réactivé), reprise sur place, déconnexion ; page téléphone ouverte dans Chrome et appairée au PC ; recherche « webgl » vide ; **essai sur le téléphone de démo à faire**
 
 *   **Composant ou Shader concerné :** Interface « Guidage » et départ par QR (PR #22 et #23, Yassine Mhiri, 7 décembre 2026 : `src/index.html`, `src/scripts/app/app.mjs`, `docs/user-manual.md`)
     *   **Prompt ou usage principal :** GitHub Copilot (déclaré dans les commits) : bouton « Guidage » toujours visible dans la barre du bas, itinéraire calculé seulement après un départ (scan du QR de départ ou choix sur le plan), textes d'aide

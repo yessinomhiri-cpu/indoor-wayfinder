@@ -3,6 +3,42 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.4.0] - 2026-12-10
+
+**Phone ↔ PC digital twin: the PC's 3D view walks with the phone in AR.**
+
+### Added
+
+- **« Relier un téléphone (AR) »** on the route card (`src/scripts/ui/phone-pairing.mjs`):
+  a sheet shows a QR code with a room code; scanned with the phone's camera
+  it opens `phone.html?room=…`. The steps tick as they happen: relay ready,
+  phone joined, AR started, calibrated.
+- **Phone page** (`src/phone.html`, `src/scripts/xr/phone-companion.mjs`): one
+  button « Démarrer la réalité augmentée » opens a WebXR `immersive-ar`
+  session rendered with WebGPU (`XRGPUBinding`; unbounded tracking, hit test,
+  anchors, planes, depth, light, dom-overlay). Over the camera: « Je suis au
+  départ » to calibrate, then the PC's instruction, room, floor and remaining
+  distance; the sensors at work (floor found, walls, distance ahead, light,
+  compass); « Recaler » and « Terminer ».
+- **Real-time link** (`src/scripts/link/`): a minimal MQTT 3.1.1 client over
+  WebSocket written for the project (no library), through a public broker
+  (EMQX, HiveMQ as fallback), two topics per room. The phone sends its 6-DoF
+  pose 15 times a second; the PC sends the guidance back twice a second.
+  Measured: 40–50 ms broker round trip.
+- **Calibration** (`src/scripts/guidance/phone-pose.mjs`): at the start the
+  compass heading (or, without a compass, the route's first direction) fixes
+  the turn between the AR space and the plan; every step and turn of the
+  phone then moves the walker on the plan, and the floor follows the height
+  (± 3.6 m). « Recaler » re-aligns on the route without moving the walker.
+- **Following mode of the 3D walk**: position, heading and pitch eased toward
+  the phone's; kept on walkable floor when tracking drifts into a wall; floor
+  change shown; route followed, rerouted when the phone leaves it; arrival
+  pop-up at the door. Badge « La vue suit le téléphone », « signal perdu »
+  when poses stop. If the phone quits AR or disconnects, the keyboard walks
+  again; started again, it resumes where the 3D view is.
+- Tests: MQTT packets and stream, room codes and messages, calibration — 102
+  tests.
+
 ## [4.3.4] - 2026-12-10
 
 **A lab test you can actually pass: targets at 1–2 m, a real image repère.**

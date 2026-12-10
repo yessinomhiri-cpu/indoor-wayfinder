@@ -26,6 +26,7 @@ import { MapView } from '../render/map-view.mjs';
 import { ImmersiveView } from '../render/immersive/immersive-view.mjs';
 import { ImmersiveHud } from '../ui/immersive-hud.mjs';
 import { SearchResults } from '../ui/search-results.mjs';
+import { PhonePairing } from '../ui/phone-pairing.mjs';
 import { ARGuide, isUserActivationError } from '../xr/ar-session.mjs';
 import { CameraGuide } from '../xr/camera-guide.mjs';
 import { Voice, VoiceAnnouncer } from '../guidance/voice.mjs';
@@ -34,7 +35,7 @@ import { Compass, GpsTracker, shortCardinal } from '../sensors/geo.mjs';
 import { SurveyStore } from '../core/survey-store.mjs';
 import { hasWebGPU } from '../render/webgpu.mjs';
 
-const APP_VERSION = '4.3.4';
+const APP_VERSION = '4.4.0';
 const WALKING_SPEED = 1.2; // m/s
 
 // ---------------------------------------------------------------------------
@@ -125,6 +126,8 @@ let access = null;
 let view = null;
 /** First-person walk (Visite 3D) and its screen */
 let immersiveHud = null;
+/** Phone ↔ PC link: a phone in AR drives the 3D walk */
+let phonePairing = null;
 /** Search panel results (filters, ranking) */
 let searchResults = null;
 /** @type {ARGuide|null} */
@@ -258,6 +261,65 @@ function updatePositionChip() {
       : '—';
   }
   if (startSelectElement) startSelectElement.value = currentPosition && currentPosition.placeId ? currentPosition.placeId : '';
+}
+
+/**
+ * createPhonePairing
+ * ------------------
+ * PC side of the phone ↔ PC link: the trip comes from the current start and
+ * destination; once the phone is calibrated the 3D walk opens and follows it,
+ * and the walk's guidance goes back to the phone.
+ */
+function createPhonePairing() {
+  return new PhonePairing({
+    buildingMap,
+    sheet: $('pair-sheet'),
+    backdrop: sheetBackdropElement,
+    inertWhileOpen: [uiOverlayElement, mapViewElement],
+    getTrip: () => {
+      const destination = currentDestinationId && buildingMap.getPlace(currentDestinationId);
+      if (!currentPosition || !destination || !currentRoute || !currentRoute.found) return null;
+      return {
+        route: currentRoute,
+        start: { x: currentPosition.x, y: currentPosition.y, level: currentPosition.level, name: currentPosition.name },
+        destination
+      };
+    },
+    onFollow: (pairing) => {
+      const destination = buildingMap.getPlace(currentDestinationId);
+      // Calibrated again during the walk (AR restarted): just follow again
+      if (immersiveHud.view.active) { immersiveHud.setRemote(pairing); return; }
+      immersiveHud.open(currentRoute, router, currentDestinationId, {
+        remote: pairing,
+        onState: (state) => {
+          const cell = buildingMap.cellIndex(state.player.x, state.player.y);
+          const room = buildingMap.getPlace(buildingMap.roomAt(state.level, cell));
+          const pose = pairing.current();
+          $('walk-follow').textContent = pose && pose.stale
+            ? '📱 Signal du téléphone perdu… (suivi AR en pause ?)'
+            : '📱 La vue suit le téléphone en réalité augmentée';
+          pairing.sendStatus({
+            instruction: $('walk-instruction').textContent,
+            remaining: state.remaining,
+            levelName: buildingMap.levelName(state.level),
+            room: room ? room.name : 'Couloir',
+            arrived: Boolean(state.arrived),
+            destination: destination ? destination.name : ''
+          });
+        }
+      });
+    },
+    getAlignBearing: () => {
+      const walk = immersiveHud && immersiveHud.view;
+      return walk && walk.path ? walk.path.bearingAt(walk.s ?? 0, 3) : 0;
+    },
+    onNotice: (text) => showStatusToast(text, 3500),
+    onLost: () => { if (immersiveHud && immersiveHud.view.active) immersiveHud.setRemote(null); },
+    getResumePoint: () => {
+      const walk = immersiveHud && immersiveHud.view;
+      return walk && walk.active ? { x: walk.player.x, y: walk.player.y, level: walk.player.level } : null;
+    }
+  });
 }
 
 /**
@@ -1468,6 +1530,10 @@ function initUIEventListeners() {
     view.setViewMode('top');
     syncViewButtons('top');
   });
+  $('btn-link-phone').addEventListener('click', () => {
+    if (!phonePairing) { showStatusToast('WebGPU est requis pour la vue 3D synchronisée', 4000); return; }
+    phonePairing.open();
+  });
   $('btn-immersive').addEventListener('click', () => {
     if (!immersiveHud) { showStatusToast('WebGPU est requis pour la visite 3D', 4000); return; }
     if (!currentRoute || !currentRoute.found) { showStatusToast('Choisissez un départ et une destination', 3500); return; }
@@ -1658,9 +1724,14 @@ async function init() {
       immersiveHud = new ImmersiveHud({
         view: new ImmersiveView(view),
         buildingMap,
-        onClose: () => { updateRoute(); $('btn-immersive')?.focus(); },
+        onClose: () => {
+          if (phonePairing && phonePairing.following) phonePairing.disconnect();
+          updateRoute();
+          $('btn-immersive')?.focus();
+        },
         onReroute: () => {}
       });
+      phonePairing = createPhonePairing();
       // The site opens on the building exterior; a route or a floor goes inside
       view.setFloor('all');
       view.setViewMode('exterior', { immediate: true });
@@ -1697,7 +1768,7 @@ async function init() {
   if (params.get('depart')) setCurrentPlace(params.get('depart'), 'qr');
   if (params.get('destination')) selectDestination(params.get('destination'));
   // Field tests: ?debug exposes the live AR tracking state in the console
-  if (params.has('debug')) window.__iwDebug = { get arState() { return lastArState; }, buildingMap, router, view, access, get walk() { return immersiveHud && immersiveHud.view; } };
+  if (params.has('debug')) window.__iwDebug = { get arState() { return lastArState; }, buildingMap, router, view, access, get walk() { return immersiveHud && immersiveHud.view; }, get pairing() { return phonePairing; } };
 
   console.log(`[Indoor Wayfinder] v${APP_VERSION} – ${buildingMap.name}, ${buildingMap.getPlaces().length} places, renderer WebGPU: ${Boolean(view)}`);
 }

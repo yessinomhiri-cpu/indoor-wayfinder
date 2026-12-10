@@ -1,0 +1,30 @@
+/**
+ * ==========================================================================
+ * File         : styles/pair.css
+ * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Description  : « Relier un téléphone » sheet (phone ↔ PC link): QR code,
+ *                room code and the pairing steps.
+ * ==========================================================================
+ */
+
+.pair-body { display: flex; gap: 18px; align-items: flex-start; padding: 4px 4px 12px; }
+.pair-qr { flex: none; width: 220px; height: 220px; padding: 8px; border-radius: 14px; background: #fff; }
+.pair-qr svg { display: block; width: 100%; height: 100%; }
+.pair-side { flex: 1; min-width: 0; }
+.pair-code { margin: 0 0 10px; font-size: 0.95rem; }
+.pair-code strong { color: var(--color-accent, #00d2ff); font-size: 1.15rem; letter-spacing: 0.12em; }
+.pair-steps { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.pair-steps li { position: relative; margin-bottom: 10px; padding-left: 32px; color: var(--color-text-secondary, #94a3b8); font-size: 0.9rem; line-height: 1.4; }
+.pair-steps li::before { counter-increment: step; content: counter(step); position: absolute; left: 0; top: -1px; display: grid; width: 22px; height: 22px; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-size: 0.75rem; font-weight: 700; }
+.pair-steps li[data-state="pending"] { color: var(--color-text, #f8fafc); }
+.pair-steps li[data-state="pending"]::before { border-color: #00d2ff; color: #00d2ff; }
+.pair-steps li[data-state="done"] { color: #6ee7b7; }
+.pair-steps li[data-state="done"]::before { content: '✓'; border-color: #10b981; background: #10b981; color: #052e1f; }
+.pair-steps li[data-state="fail"] { color: #fca5a5; }
+.pair-steps li[data-state="fail"]::before { content: '!'; border-color: #ef4444; background: #ef4444; color: #fff; }
+.pair-url { margin: 8px 0 0; color: var(--color-text-secondary, #94a3b8); font-size: 0.72rem; overflow-wrap: anywhere; }
+
+@media (max-width: 560px) {
+  .pair-body { flex-direction: column; align-items: center; }
+  .pair-qr { width: 200px; height: 200px; }
+}
