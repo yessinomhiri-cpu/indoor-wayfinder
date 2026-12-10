@@ -1,6 +1,6 @@
 # Préparer le téléphone de démo (AR WebGPU)
 
-**Version :** 3.8.0 · **Public :** l'équipe, avant chaque test terrain et avant la soutenance
+**Version :** 4.3.2 · **Public :** l'équipe, avant chaque test terrain et avant la soutenance
 
 L'AR de l'application est rendue en **WebGPU** (exigence du superviseur) :
 la session `immersive-ar` est demandée avec la fonctionnalité `webgpu`, et
@@ -24,6 +24,28 @@ Pour l'ouvrir, touchez le badge **AR : …** en haut de l'application.
 > Le lien `chrome://flags/...` ne peut pas s'ouvrir depuis une page web : le
 > diagnostic propose un bouton **Copier l'adresse** à coller dans la barre
 > d'adresse.
+
+## 1 bis. Laboratoire WebXR (étape 0 : ce que le téléphone sait faire)
+
+Menu ☰ → **Laboratoire WebXR** (`xr-lab.html`). Pour les fonctions encore en
+incubation dans Chrome, activez aussi `chrome://flags/#webxr-incubations` →
+**Enabled** → **Relaunch**.
+
+1. Vérifiez les prérequis (tout en vert), puis touchez **Démarrer la réalité
+   augmentée** : une session `immersive-ar` (rendu WebGPU obligatoire) demande
+   toutes les fonctions WebXR à la fois.
+2. Pendant 20 à 30 s : visez le **sol** (hit test → teinte verte, ancre posée),
+   balayez un **mur** (plans), approchez la main à moins de 80 cm (profondeur →
+   teinte orange), montrez l'**image repère** affichée sur le PC (suivi d'image
+   → teinte bleue). Le panneau donne la pose 6-DoF en direct.
+3. **Terminer et voir le bilan** : une ligne par fonction (✓ fonctionne, !
+   accordée sans résultat, ✕ refusée) avec la correction à faire.
+4. **Copier le rapport** et envoyez-le à l'équipe : il décide des fonctions
+   utilisées dans l'étape suivante (lien PC ↔ téléphone).
+
+Si la requête complète est refusée, touchez à nouveau le bouton : le
+laboratoire essaie une requête plus simple (sans les fonctions en incubation,
+puis de base).
 
 ## 2. Tests en direct (dans le diagnostic)
 

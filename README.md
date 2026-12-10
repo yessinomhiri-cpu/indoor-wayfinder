@@ -5,7 +5,7 @@ Pick any room on any of the four floors; walk to it yourself in first person
 (keyboard, mouse or touch), or follow a 3D arrow on the camera image or in
 augmented reality. WebGPU only, works offline, nothing to install.
 
-[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.3.1` ·
+[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.3.2` ·
 [Changelog](CHANGELOG.md) · [Attribution](ATTRIBUTION.md)
 
 | | |
@@ -59,6 +59,10 @@ Direct links: [Accueil → B2-05 (two floors up)](https://indoor-wayfinder-lyart
   rerouting; arrival pop-up at the destination's door.
 - **Guidance on the spot** — camera mode on any Android phone (compass + step
   counter) or WebXR `immersive-ar` on WebGPU; card, voice, vibration.
+- **WebXR feature lab** — menu ☰ → *Laboratoire WebXR*: one button starts the
+  AR session and shows every WebXR Device API feature at work on the phone
+  (hit test, anchors, depth, planes, image tracking, light, camera access…),
+  then a verdict per feature.
 - **Offline PWA** — module Service Worker caching the app and the building.
 
 ## Where the rendering and WebXR happen
@@ -71,6 +75,7 @@ Direct links: [Accueil → B2-05 (two floors up)](https://indoor-wayfinder-lyart
 | First-person walk (view of the loop during the visit) | `src/scripts/render/immersive/immersive-view.mjs` |
 | Building meshes — exterior, interior, furniture, doors, stairs | `src/scripts/render/building/` |
 | **WebXR Device API** — `immersive-ar`, hit test, anchors, `XRGPUBinding` | `src/scripts/xr/ar-session.mjs` |
+| **WebXR feature lab** — every feature requested and shown live | `src/scripts/xr/feature-lab.mjs` (`src/xr-lab.html`) |
 
 ## Project layout
 
@@ -100,7 +105,7 @@ project-root/
 
 ```bash
 npm run serve          # http://localhost:8000 (serves src/)
-npm test               # 90 Node tests, no browser needed
+npm test               # 95 Node tests, no browser needed
 npm run import-plans   # re-import the plans into src/assets/buildings/supcom/map.json
 npm run precache       # refresh the Service Worker's file list
 ```
@@ -114,7 +119,7 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
 
 ## Verified
 
-- **90 Node tests** (`npm test`): routing on four floors, access states,
+- **95 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab,
   walkability (routes never inside a wall, room entries by doorways),
   stairwells, AR guidance, camera mode, voice, diagnostic, QR decoding.
 - **Simulated player, 30 routes on all floors** (every frame of the walk, from

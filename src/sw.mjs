@@ -15,7 +15,7 @@
  * ==========================================================================
  */
 
-const CACHE_NAME = 'indoor-wayfinder-v4.3.1-qr-start';
+const CACHE_NAME = 'indoor-wayfinder-v4.3.2';
 const SCOPE_URL = self.registration.scope;
 
 /** Application files required to boot the shell offline. */
@@ -74,6 +74,8 @@ const APP_SHELL = [
   new URL('scripts/ui/search-results.mjs', SCOPE_URL).href,
   new URL('scripts/xr/ar-session.mjs', SCOPE_URL).href,
   new URL('scripts/xr/camera-guide.mjs', SCOPE_URL).href,
+  new URL('scripts/xr/feature-lab.mjs', SCOPE_URL).href,
+  new URL('scripts/xr/xr-features.mjs', SCOPE_URL).href,
   new URL('styles/access.css', SCOPE_URL).href,
   new URL('styles/accessibility.css', SCOPE_URL).href,
   new URL('styles/base.css', SCOPE_URL).href,
@@ -87,7 +89,9 @@ const APP_SHELL = [
   new URL('styles/search.css', SCOPE_URL).href,
   new URL('styles/shell.css', SCOPE_URL).href,
   new URL('styles/tokens.css', SCOPE_URL).href,
-  new URL('styles/walk.css', SCOPE_URL).href
+  new URL('styles/walk.css', SCOPE_URL).href,
+  new URL('styles/xr-lab.css', SCOPE_URL).href,
+  new URL('xr-lab.html', SCOPE_URL).href
 ];
 
 /** Pinned CDN modules (Three.js r187 WebGPU build + jsQR); a failure here

@@ -3,8 +3,8 @@
 **Projet :** Indoor Wayfinder — Navigation intérieure en réalité augmentée
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
-**Version :** 2.6 — Évaluation SUP'COM (2026/2027)
-**Dernière mise à jour :** 3 décembre 2026
+**Version :** 2.7 — Évaluation SUP'COM (2026/2027)
+**Dernière mise à jour :** 10 décembre 2026
 
 ---
 
@@ -264,6 +264,14 @@ L'utilisation d'IA est un outil de complétion. Elle doit être documentée et m
     *   **Prompt ou usage principal :** Claude (Anthropic) : portes intérieures fermées qui s'ouvrent à l'approche (animation dans la boucle), code de la salle sur chaque porte, fin de l'itinéraire à la porte de la destination et fenêtre « Vous êtes arrivé », dégagement latéral des raccourcis de l'itinéraire, réponses aux collisions (retour sur l'itinéraire, contournement par recherche en largeur), projection sur l'itinéraire sans saut entre les bras d'un demi-tour ; collisions avec les lignes de mur du plan, invites escalier / ascenseur mesurées jusqu'au point praticable, portes doubles qui s'ouvrent devant le marcheur ; deux agents testeurs indépendants (Claude) ont parcouru la visite pour chercher les blocages
     *   **Axe de vérification appliqué par l'étudiant :** Joueur simulé image par image sur 30 itinéraires de tous les étages (départ entrée et accueil) : 29/29 destinations atteintes en suivant les chevrons, itinéraires sans escalier (ascenseur) compris ; rapport de l'agent testeur (31 marches, 233 salles) traité ; 4 nouveaux tests Node (88 au total) ; captures des portes, codes et plafonds ; recherche « webgl » vide
 
+*   **Composant ou Shader concerné :** Laboratoire WebXR v4.3.2 (`src/xr-lab.html`, `src/styles/xr-lab.css`, `src/scripts/xr/feature-lab.mjs`, `src/scripts/xr/xr-features.mjs`, `src/scripts/tests/xr-features.test.mjs`)
+    *   **Prompt ou usage principal :** Claude (Anthropic) : page qui démarre explicitement une session `immersive-ar` rendue en WebGPU et demande toutes les fonctions de la WebXR Device API (hit test, ancres, profondeur, plans, maillage, suivi d'image, lumière, accès caméra, espaces de référence, dom-overlay), affiche chacune en direct sur la caméra et produit un bilan par fonction ; logique pure testée en Node
+    *   **Axe de vérification appliqué par l'étudiant :** Page chargée dans Chrome (prérequis détectés), session WebXR simulée dans le navigateur pour exercer chaque fonction et le bilan, 5 tests Node (95 au total), recherche « webgl » vide ; **essai sur le Samsung S23 (flags `webxr-webgpu-binding` et `webxr-incubations`) à faire**
+
+*   **Composant ou Shader concerné :** Interface « Guidage » et départ par QR (PR #22 et #23, Yassine Mhiri, 7 décembre 2026 : `src/index.html`, `src/scripts/app/app.mjs`, `docs/user-manual.md`)
+    *   **Prompt ou usage principal :** GitHub Copilot (déclaré dans les commits) : bouton « Guidage » toujours visible dans la barre du bas, itinéraire calculé seulement après un départ (scan du QR de départ ou choix sur le plan), textes d'aide
+    *   **Axe de vérification appliqué par l'étudiant :** Relecture des deux PR par l'équipe avant fusion ; manuel utilisateur mis à jour
+
 *   **Composant ou Shader concerné :** Escaliers praticables, portes ajustées et README v4.3.0 (`src/scripts/core/stairwells.mjs`, `src/scripts/render/building/stairs.mjs`, `src/scripts/core/building.mjs` — `#freeConnectorCells`, `src/scripts/render/building/doorways.mjs` — `fitToWalls`, `src/scripts/render/building/interior.mjs` — trémies, `src/scripts/render/immersive/immersive-view.mjs` — `#climbStairs`, `#gridWay`, `README.md`)
     *   **Prompt ou usage principal :** Claude (Anthropic) : déduction des cages d'escalier à partir des traits de marches (boîte orientée, escalier en U si un mur court au milieu, pied de la première volée tourné vers le sol praticable), modèle 3D des volées, trémies, montée / descente suivie par la caméra avec chemin sur la grille jusqu'à la première marche, cages d'escalier et d'ascenseur retirées des salles, portes recalées sur les extrémités de murs, réécriture du README
     *   **Correctifs v4.3.1 :** façade ouverte là où le plan est praticable des deux côtés (`src/scripts/render/building/exterior.mjs` — `#doorGaps`), plafond sur toute l'emprise de l'étage avec fermeture morphologique des fissures (`src/scripts/render/building/interior.mjs` — `outlineMask`, `closeMask`), extrémités de murs fermées dans la grille (`src/scripts/core/building.mjs` — `#burnWalls`) ; vérifiés à l'accueil (captures), 29/29 itinéraires, 90 tests
@@ -275,7 +283,7 @@ L'utilisation d'IA est un outil de complétion. Elle doit être documentée et m
 
 *   **Composant ou Shader concerné :** PWA, offline et icônes (`src/sw.mjs`, `src/manifest.webmanifest`, `src/assets/icons/`)
     *   **Prompt ou usage principal :** Génération du Service Worker (cache du shell, des données du campus et du build Three.js WebGPU), du manifeste et des icônes
-    *   **Axe de vérification appliqué par l'étudiant :** Cache `v4.3.0`, liste `APP_SHELL` régénérée par `npm run precache` (tous les modules et feuilles de style de `src/`), Service Worker module (`type: 'module'`), mise à jour d'une version précédente sans boucle de rechargement, vérification JSON du manifeste
+    *   **Axe de vérification appliqué par l'étudiant :** Cache `v4.3.2`, liste `APP_SHELL` régénérée par `npm run precache` (tous les modules et feuilles de style de `src/`), Service Worker module (`type: 'module'`), mise à jour d'une version précédente sans boucle de rechargement, vérification JSON du manifeste
 
 *   **Composant ou Shader concerné :** Documentation (`README.md`, `docs/technical.md`, `docs/user-manual.md`, `docs/demo-phone-setup.md`, `docs/design-notebook.md`, `docs/qr-codes/`, `ATTRIBUTION.md`, `CHANGELOG.md`)
     *   **Prompt ou usage principal :** Rédaction et mise à jour de la documentation technique, du manuel utilisateur, du design notebook UML, du guide téléphone, du README et des attributions

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<!--
+  ==========================================================================
+  Module       : xr-lab.html
+  Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+  Team         : SUP'COM SIA – Indoor Wayfinder
+  Authors      : Amin, Yassine, Oussema
+  Created      : 2026-12-10
+  Modified     : 2026-12-10
+  Version      : 4.3.2 (WebXR feature lab)
+  Description  : WebXR feature lab: an explicit « Démarrer la réalité
+                 augmentée » button opens an immersive-ar session rendered
+                 with WebGPU that asks for every WebXR Device API feature
+                 (hit test, anchors, depth sensing, plane / mesh detection,
+                 image tracking, light estimation, camera access, reference
+                 spaces, dom-overlay) and shows each one at work over the
+                 camera; then a verdict per feature and a report to copy.
+                 Logic in scripts/xr/feature-lab.mjs.
+  ==========================================================================
+-->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070913" />
+  <title>Laboratoire WebXR</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+  <link rel="stylesheet" href="styles/xr-lab.css" />
+  <script type="module" src="scripts/xr/feature-lab.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Laboratoire WebXR</h1>
+      <a href="./">← Application</a>
+    </header>
+    <p class="intro">
+      Cette page démarre une vraie session de réalité augmentée (WebXR Device API,
+      rendu WebGPU) et montre, en direct sur l’image caméra, chaque fonction WebXR
+      que le téléphone fournit : hit test, ancres, profondeur, plans, maillage,
+      suivi d’image, lumière, caméra. Aucune donnée ne quitte le téléphone.
+    </p>
+
+    <!-- ==================== Launch ==================== -->
+    <section class="launch">
+      <button id="btn-start-xr" class="primary big" type="button" disabled>Démarrer la réalité augmentée</button>
+      <p id="lab-ready" class="ready" aria-live="polite">Vérification du téléphone…</p>
+    </section>
+
+    <!-- ==================== Prerequisites ==================== -->
+    <h2 class="group">Prérequis</h2>
+    <section id="lab-checks" aria-label="Prérequis"></section>
+
+    <!-- ==================== Image repère (image tracking) ==================== -->
+    <h2 class="group">Image repère (suivi d’image)</h2>
+    <section class="target">
+      <img id="lab-target" alt="Image repère : logo Indoor Wayfinder" width="150" height="150" />
+      <p>
+        Pendant la session, montrez cette image au téléphone : affichez cette page sur
+        le PC (logo d’environ 15 cm de large) ou imprimez-la. Quand elle est reconnue,
+        l’image caméra se teinte en bleu.
+      </p>
+    </section>
+
+    <!-- ==================== Results ==================== -->
+    <section id="lab-results-card" class="results" hidden>
+      <h2 id="lab-results-title" class="results-title"></h2>
+      <div id="lab-results"></div>
+    </section>
+    <div class="actions">
+      <button id="btn-copy-lab" type="button" disabled>Copier le rapport</button>
+      <a class="link" href="diagnostic.html">Diagnostic complet du téléphone</a>
+    </div>
+
+    <footer>
+      Session <code>immersive-ar</code> avec la fonction obligatoire <code>webgpu</code>
+      (couche <code>XRGPUBinding</code>) et toutes les autres en option. Couleurs sur la
+      caméra : vert = sol trouvé (hit test), bleu = image reconnue, orange = obstacle à
+      moins de 80 cm (profondeur). Certaines fonctions demandent
+      <code>chrome://flags/#webxr-incubations</code>.
+    </footer>
+  </main>
+
+  <!-- ==================== Live panel over the camera (dom-overlay root) ==================== -->
+  <div id="xr-overlay" class="xr-overlay">
+    <div class="xr-panel">
+      <div id="xr-pose" class="xr-pose">Démarrage…</div>
+      <div id="xr-live" class="xr-live"></div>
+    </div>
+    <button id="btn-stop-xr" class="primary" type="button">Terminer et voir le bilan</button>
+  </div>
+</body>
+</html>
