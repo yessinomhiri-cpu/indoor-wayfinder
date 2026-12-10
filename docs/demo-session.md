@@ -67,8 +67,12 @@ bureau, destination choisie, prêt pour **Guidage**.
    Se mettre **exactement comme le personnage** : dans la porte, dos au
    bureau, téléphone tenu droit devant soi.
 5. Bouger doucement le téléphone une seconde, viser le sol : le bouton
-   passe de « Bougez doucement le téléphone… » à **Je suis au départ**.
-   Le toucher. Sur le PC, la caméra entre dans les yeux du personnage.
+   passe de « Bougez doucement le téléphone… » à **Je suis au départ —
+   auto dans 3 s**. Le toucher, ou attendre : le départ se fait seul
+   (v4.7.1 ; au plus ~9 s après le démarrage, même si le sol n'est pas
+   vu). Sur le PC, la caméra entre dans les yeux du personnage.
+   Si « Le PC ne répond pas » : la page du PC doit rester ouverte et
+   visible (pas en veille), puis toucher le bouton à nouveau.
 6. **Marcher** normalement, téléphone devant soi. Sur la caméra : la
    **flèche 3D**, les **chevrons au sol** et l'**épingle verte** de la
    destination (v4.6.0) ; la consigne (« 12 m · Légèrement à gauche »), le

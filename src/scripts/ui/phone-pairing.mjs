@@ -200,6 +200,12 @@ export class PhonePairing {
         break;
       }
       case 'calibrate': {
+        // The same calibration resent (our answer was lost): answer again only
+        if (this.calibration && message.ts === this.calibratedTs) {
+          this.link.send({ t: 'calibrated', source: this.calibration.source });
+          break;
+        }
+        this.calibratedTs = message.ts;
         this.step('ar', 'done', 'Réalité augmentée démarrée sur le téléphone');
         // Anchored on the figure: its place, and the way it faces. The user
         // stands like it, so its direction is more reliable than a compass

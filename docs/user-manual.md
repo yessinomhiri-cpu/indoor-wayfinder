@@ -170,7 +170,8 @@ La vue 3D du PC peut suivre un téléphone qui marche dans le bâtiment.
    dans l'encadrement de sa porte, dos à la salle).
 3. Sur le téléphone : **Démarrer la réalité augmentée**, placez-vous comme le
    personnage, bougez doucement le téléphone jusqu'à ce que le bouton
-   **Je suis au départ** s'active, touchez-le.
+   **Je suis au départ** s'active : touchez-le, ou attendez 3 s, le départ
+   se fait seul. Gardez la page du PC ouverte et visible.
 4. Marchez : la vue du PC avance et tourne avec vous ; le téléphone affiche
    la consigne, le local et les mètres restants. **Recaler** (face au
    couloir) corrige une direction qui dérive.

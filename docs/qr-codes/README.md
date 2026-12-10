@@ -29,6 +29,12 @@ Une carte prête est fournie pour **`A2-12`** (Local A2-12, étage 2, bloc A) :
 il indique « Vous êtes ici : Local A2-12 ». Pour aller **vers** cette salle,
 choisissez-la ensuite comme destination.
 
+Une carte **`A2-05`** (Local A2-05, étage 2, bloc A) : [`A2-05.png`](A2-05.png).
+Elle contient le lien de l'application avec ce départ
+(`https://indoor-wayfinder-lyart.vercel.app/?depart=A2-05`) : scannée avec
+l'appareil photo du téléphone, elle ouvre l'application déjà placée au
+Local A2-05 ; le Scanner de l'application la lit aussi.
+
 ## Démonstration conseillée
 
 1. Ouvrir <https://indoor-wayfinder-lyart.vercel.app> dans Chrome Android.

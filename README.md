@@ -5,7 +5,7 @@ Pick any room on any of the four floors; walk to it yourself in first person
 (keyboard, mouse or touch), or follow a 3D arrow on the camera image or in
 augmented reality. WebGPU only, works offline, nothing to install.
 
-[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.7.0` ·
+[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.7.1` ·
 [Changelog](CHANGELOG.md) · [Attribution](ATTRIBUTION.md)
 
 | | |
@@ -61,7 +61,7 @@ Direct links: [Accueil → B2-05 (two floors up)](https://indoor-wayfinder-lyart
   counter) or WebXR `immersive-ar` on WebGPU; card, voice, vibration.
 - **Phone ↔ PC digital twin** — *Relier un téléphone (AR)* on the route card:
   scan the QR with the phone; a figure on the PC shows where to stand and
-  which way to face; start AR, stand like it, tap *Je suis au départ*, then walk —
+  which way to face; start AR, stand like it, tap *Je suis au départ* (or wait: it starts by itself after 3 s), then walk —
   the PC's first-person 3D view of SUP'COM moves and turns with the phone in
   real time, and the phone shows the PC's guidance over the camera.
 - **WebXR feature lab** — menu ☰ → *Laboratoire WebXR*: one button starts the

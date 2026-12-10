@@ -3,6 +3,48 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.7.1] - 2026-12-10
+
+**The phone's AR start never stalls on the « localising » card.**
+
+### Fixed
+
+- In a demo, after « Démarrer la réalité augmentée » the phone stayed on
+  the card « Placez-vous au départ » and the guidance never started. Its
+  button stayed grey until the tracking was steady **and** the floor was
+  seen (never, when the phone looks ahead rather than down), and a
+  calibration lost on the public relay was never answered.
+  (`src/scripts/xr/phone-companion.mjs`, `src/scripts/ui/phone-pairing.mjs`)
+  - « Je suis au départ » is offered once the tracking is steady: the floor
+    is awaited 2.5 s at most (the height under the phone is guessed until
+    the hit test finds it), 6 s at most in all.
+  - It then happens **by itself** after a visible 3 s countdown
+    (« Je suis au départ — auto dans 3 s »); tapping does it at once.
+  - The calibration is resent every 2.5 s until the PC answers (4 tries),
+    then « Le PC ne répond pas… » and the button is offered again. The PC
+    answers a resent calibration again without redoing it.
+  - Calibrated but no guidance within 3 s: the phone says it waits for the
+    PC, whose page must stay open and visible.
+
+### Checked
+
+- In Chrome, phone page driven by a simulated WebXR session, paired over
+  the real relay with a PC tab (A2-05 → A2-20):
+  - floor never seen: offered at 5.3 s, automatic start at 8.5 s, PC
+    answered, arrow drawn (14 shapes) at 9.0 s; before, it waited forever;
+  - the PC's first answer dropped: resent 2.5 s later, answered, arrow
+    drawn;
+  - the PC never answering: 4 tries, then the message and the button; a
+    tap then calibrates;
+  - after the start, the PC's walker moves with the phone.
+- Not checked: on the demo phone itself.
+
+### Added
+
+- QR card for **Local A2-05** (`docs/qr-codes/A2-05.png`): it holds the
+  app's link with this start, so the phone's own camera opens the app
+  already placed there.
+
 ## [4.7.0] - 2026-12-10
 
 **Placed by the door plaque: no QR code, no searching.**
