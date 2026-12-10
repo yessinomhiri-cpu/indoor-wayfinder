@@ -40,6 +40,14 @@ porte du local.
 4. Ouvrir les liens sur le **lien Vercel** (pas en local) : le QR de
    jumelage reprend l'adresse de la page du PC.
 
+### Variante : le téléphone seul, placé par un QR code
+
+Sur n'importe quel écran : choisir le départ **Local A2-05** (et la
+destination), puis **QR** dans la pastille *Départ* : le QR code du bureau
+s'affiche (ou s'imprime avec *Imprimer pour la porte*). Le téléphone le
+scanne (appareil photo ou *Scanner* dans l'application) : il est placé au
+bureau, destination choisie, prêt pour **Guidage**.
+
 ## 3. Le déroulé (le professeur)
 
 1. **PC** (dans le bureau) : ouvrir le lien du trajet, puis sur la carte du

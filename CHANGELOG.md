@@ -3,6 +3,25 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.5.0] - 2026-12-10
+
+**« QR du départ » : choose any room as your start and show its QR code; the phone scans it and stands there.**
+
+### Added
+
+- **QR of the chosen start** (`src/scripts/ui/place-qr.mjs`,
+  `src/scripts/core/place-link.mjs`): once a start is chosen (start list, QR
+  scan or deep link), a **QR** button next to « Changer » in the start chip
+  opens a sheet with that place's QR code, drawn locally
+  (qrcode-generator), its floor, and a « Imprimer pour la porte » button
+  (prints the card alone). Every place of the building has one: the printed
+  set covered only 16 places.
+- The QR holds a link `…/?depart=ID[&destination=ID]` (the destination when
+  one is chosen): the phone's own camera opens the app already placed there;
+  the app's **Scanner** reads it too, and applies the destination if none is
+  chosen yet. Printed QR codes with a plain place id still work.
+- Tests: place link and scanned QR content — 107 tests.
+
 ## [4.4.2] - 2026-12-10
 
 **A real trip for the session: from the professor's office (A2-05) to a room of floor 2.**

@@ -6,7 +6,7 @@
  * Author       : Oussema Harrabi
  * Created      : 2026-11-05
  * Modified     : 2026-12-10
- * Version      : 4.4.2 (each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
+ * Version      : 4.5.0 (place QR modules; each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
  * Description  : Service Worker for the Indoor Wayfinder PWA. Precaches the
  *                app shell, the SUP'COM campus data and the pinned Three.js
  *                WebGPU build, serves navigations
@@ -15,7 +15,7 @@
  * ==========================================================================
  */
 
-const CACHE_NAME = 'indoor-wayfinder-v4.4.2';
+const CACHE_NAME = 'indoor-wayfinder-v4.5.0';
 const SCOPE_URL = self.registration.scope;
 
 /** Application files required to boot the shell offline. */
@@ -39,6 +39,7 @@ const APP_SHELL = [
   new URL('scripts/core/building-loader.mjs', SCOPE_URL).href,
   new URL('scripts/core/building.mjs', SCOPE_URL).href,
   new URL('scripts/core/geometry.mjs', SCOPE_URL).href,
+  new URL('scripts/core/place-link.mjs', SCOPE_URL).href,
   new URL('scripts/core/room-types.mjs', SCOPE_URL).href,
   new URL('scripts/core/route-steps.mjs', SCOPE_URL).href,
   new URL('scripts/core/router.mjs', SCOPE_URL).href,
@@ -77,6 +78,7 @@ const APP_SHELL = [
   new URL('scripts/ui/access-panel.mjs', SCOPE_URL).href,
   new URL('scripts/ui/immersive-hud.mjs', SCOPE_URL).href,
   new URL('scripts/ui/phone-pairing.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/place-qr.mjs', SCOPE_URL).href,
   new URL('scripts/ui/search-results.mjs', SCOPE_URL).href,
   new URL('scripts/xr/ar-session.mjs', SCOPE_URL).href,
   new URL('scripts/xr/camera-guide.mjs', SCOPE_URL).href,

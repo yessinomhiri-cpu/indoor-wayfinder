@@ -504,6 +504,24 @@ page PC : appairage, calage, marche suivie, consignes reçues en < 0,5 s,
 sortie d'AR, reprise sur place, déconnexion ; page téléphone ouverte dans
 Chrome (appairage réel avec le PC, message clair quand l'AR est indisponible).
 
+### 7.0 bis QR du départ (v4.5.0)
+
+`core/place-link.mjs` : `placeLink(id, base, destination)` donne
+`…/?depart=ID[&destination=ID]` (requête de la page courante retirée) ;
+`readPlaceQr(texte)` lit un QR scanné : un lien avec `depart`, sinon un
+identifiant de lieu brut (QR imprimés). `ui/place-qr.mjs` (`PlaceQrSheet`)
+dessine le QR localement (qrcode-generator, SVG) pour le départ choisi,
+bouton **QR** de la pastille *Départ*, et imprime la carte seule
+(`@media print`, classe `is-printing-place-qr`). Le scanner de
+l'application (`handleQrDetection`) passe par `readPlaceQr` : le départ est
+posé, la destination du lien appliquée si aucune n'est choisie. Le lien
+ouvert par l'appareil photo passe par le lien profond existant
+(`?depart=…&destination=…`). Tout lieu des données du bâtiment a son QR :
+rien n'est propre à SUP'COM. **Vérifié** : 2 tests Node (107 au total) ;
+dans la page, départ A2-05 choisi → QR affiché ; ce QR, rendu en image et
+lu par le scanner de l'application depuis un autre départ (Entrée
+principale), place à « Local A2-05 (E2) » avec la destination A2-20.
+
 ### 7.1 Mode Caméra (sans ARCore)
 
 `CameraGuide` (`xr/camera-guide.mjs`) : flux `getUserMedia` (caméra arrière) en

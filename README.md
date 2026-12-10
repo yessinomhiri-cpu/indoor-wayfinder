@@ -5,7 +5,7 @@ Pick any room on any of the four floors; walk to it yourself in first person
 (keyboard, mouse or touch), or follow a 3D arrow on the camera image or in
 augmented reality. WebGPU only, works offline, nothing to install.
 
-[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.4.2` ·
+[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.5.0` ·
 [Changelog](CHANGELOG.md) · [Attribution](ATTRIBUTION.md)
 
 | | |
@@ -112,7 +112,7 @@ project-root/
 
 ```bash
 npm run serve          # http://localhost:8000 (serves src/)
-npm test               # 105 Node tests, no browser needed
+npm test               # 107 Node tests, no browser needed
 npm run import-plans   # re-import the plans into src/assets/buildings/supcom/map.json
 npm run precache       # refresh the Service Worker's file list
 ```
@@ -126,7 +126,7 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
 
 ## Verified
 
-- **105 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab, phone ↔ PC link and calibration,
+- **107 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab, phone ↔ PC link and calibration,
   walkability (routes never inside a wall, room entries by doorways),
   stairwells, AR guidance, camera mode, voice, diagnostic, QR decoding.
 - **Simulated player, 30 routes on all floors** (every frame of the walk, from
@@ -166,4 +166,6 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
 Each QR code encodes a place id (`ENTREE_PRINCIPALE`, `ACCUEIL`, `B1-07`…):
 ready-made cards in [`docs/qr-codes/`](docs/qr-codes/), a printable board in
 [`docs/qr-codes.html`](docs/qr-codes.html), deep links
-`?depart=…&destination=…`.
+`?depart=…&destination=…`. **In the app (v4.5.0)**: choose any start, then
+**QR** in the start chip shows that place's QR code (a link
+`?depart=…[&destination=…]`), to scan with the phone or print for the door.

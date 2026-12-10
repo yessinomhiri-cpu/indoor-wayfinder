@@ -159,7 +159,12 @@ Rappel : L'usage des versions "latest" depuis les CDN est proscrit.
     *   **Version fixée :** 1.4.4
     *   **Licence :** MIT — https://github.com/kazuhikoarase/qrcode-generator/blob/master/LICENSE
     *   **Lien CDN de référence :** https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm
-    *   **Rôle dans le projet :** QR code d'appairage affiché sur le PC (« Relier un téléphone ») dans `src/scripts/ui/phone-pairing.mjs` ; import map de `src/index.html`, mis en cache par `src/sw.mjs`
+    *   **Rôle dans le projet :** QR code d'appairage affiché sur le PC (« Relier un téléphone ») dans `src/scripts/ui/phone-pairing.mjs`, et QR du départ choisi (v4.5.0) dans `src/scripts/ui/place-qr.mjs` ; import map de `src/index.html`, mis en cache par `src/sw.mjs`
+
+*   **Asset :** Carte « QR du départ » (`src/scripts/ui/place-qr.mjs`, `#place-qr-sheet` de `src/index.html`, styles dans `src/styles/pair.css`, v4.5.0)
+    *   **Auteur / Source :** Équipe Indoor Wayfinder (création originale ; QR dessiné par qrcode-generator, icône QR en SVG écrite à la main)
+    *   **Licence :** Propriété de l'équipe (projet académique)
+    *   **Modifications apportées :** Sans objet
 
 *   **Service externe :** Brokers MQTT publics (relais du lien téléphone ↔ PC)
     *   **Version fixée :** MQTT 3.1.1 sur WebSocket TLS — `wss://broker.emqx.io:8084/mqtt` (EMQX, service public gratuit), repli `wss://broker.hivemq.com:8884/mqtt` (HiveMQ, service public gratuit)
@@ -301,6 +306,10 @@ L'utilisation d'IA est un outil de complétion. Elle doit être documentée et m
 *   **Composant ou Shader concerné :** Essai réel A2-05 → A2-20 et robustesse du lien v4.4.2 (`docs/demo-session.md`, `src/scripts/render/immersive/immersive-view.mjs` — `#toRoomDoor`, tangage suivi, `src/scripts/app/app.mjs` — `pairingAnchor`, `src/scripts/guidance/phone-pose.mjs` — `MotionPredictor.predict`, `src/scripts/link/phone-link.mjs` — `phoneUrl`, `LinkChannel` (broker préféré, reconnexion), `src/scripts/ui/phone-pairing.mjs` — QR après connexion, `ar-started`, perte de suivi, `src/scripts/xr/phone-companion.mjs` — 10 poses/s, bouton de calage conditionné au suivi, messages de lien dans la couche AR, `src/sw.mjs` — `pageKey`, `src/scripts/tests/phone-link.test.mjs`)
     *   **Prompt ou usage principal :** Claude (Anthropic) : préparation d'un trajet réel depuis le bureau du professeur (A2-05) vers une salle du même étage ; un agent relecteur (Claude) a examiné toute l'expérience AR « avec l'œil du professeur » (exigences WebGPU / WebXR / jumeau numérique) et listé ce qui devait changer avant l'essai ; correction du point de départ (porte du plan), mesure du débit du relais public, correction de la prédiction pendant les trous, reconnexion du lien, conditions du calage, guide de démonstration
     *   **Axe de vérification appliqué par l'étudiant :** Trajet complet A2-05 → A2-20 rejoué dans la page avec un téléphone simulé via le broker réel : personnage dans l'encadrement de la porte (capture), arrivée détectée et envoyée au téléphone, fin à 1 mm du point d'arrivée, 22,16 m marchés → 22,12 m dessinés (33,4 m avant) ; débit mesuré : 22 % de pertes à 15/s, 0 % à 10/s ; coupure du relais : reconnexion en 2,5 s ; test du tremblement qui échoue sur 4.4.1 et passe en 4.4.2 (105 tests) ; recherche « webgl » vide ; **à vérifier sur place la veille : que la porte « A2-05 » de l'application est bien celle du bureau, et le relais sur le Wi-Fi de l'école**
+
+*   **Composant ou Shader concerné :** QR du départ v4.5.0 (`src/scripts/core/place-link.mjs`, `src/scripts/ui/place-qr.mjs`, `src/scripts/app/app.mjs` — bouton **QR**, `handleQrDetection`, `src/index.html` — `#btn-start-qr`, `#place-qr-sheet`, `src/styles/pair.css`, `src/scripts/tests/place-link.test.mjs`)
+    *   **Prompt ou usage principal :** Claude (Anthropic) : à la demande de l'équipe (« choisir une salle comme position de départ et avoir son QR code pour me positionner avec le téléphone »), QR code de n'importe quel départ affiché dans l'application, contenant un lien `?depart=…&destination=…` lisible par l'appareil photo et par le scanner de l'application, carte imprimable
+    *   **Axe de vérification appliqué par l'étudiant :** 2 tests Node (107 au total) ; dans Chrome : départ A2-05 → QR affiché (capture) ; le QR rendu en image et lu par le scanner de l'application depuis l'Entrée principale place à « Local A2-05 (E2) » avec la destination A2-20 ; anciens QR imprimés (identifiant brut) toujours lus ; recherche « webgl » vide
 
 *   **Composant ou Shader concerné :** Interface « Guidage » et départ par QR (PR #22 et #23, Yassine Mhiri, 7 décembre 2026 : `src/index.html`, `src/scripts/app/app.mjs`, `docs/user-manual.md`)
     *   **Prompt ou usage principal :** GitHub Copilot (déclaré dans les commits) : bouton « Guidage » toujours visible dans la barre du bas, itinéraire calculé seulement après un départ (scan du QR de départ ou choix sur le plan), textes d'aide

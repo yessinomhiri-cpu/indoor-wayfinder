@@ -3,7 +3,8 @@
  * File         : styles/pair.css
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Description  : « Relier un téléphone » sheet (phone ↔ PC link): QR code,
- *                room code and the pairing steps.
+ *                room code and the pairing steps. « QR du départ » sheet
+ *                (v4.5.0): the QR of the chosen start, printable.
  * ==========================================================================
  */
 
@@ -27,4 +28,23 @@
 @media (max-width: 560px) {
   .pair-body { flex-direction: column; align-items: center; }
   .pair-qr { width: 200px; height: 200px; }
+}
+
+/* « QR du départ » (v4.5.0) */
+.start-qr-btn { display: inline-flex; align-items: center; gap: 4px; }
+.place-qr-name { margin: 0 0 4px; font-size: 1rem; }
+.place-qr-name strong { color: var(--color-accent, #00d2ff); font-size: 1.15rem; }
+.place-qr-trip { margin: 0 0 12px; color: var(--color-text-secondary, #94a3b8); font-size: 0.85rem; }
+.place-qr-sheet .pair-steps li::before { border-color: #00d2ff; color: #00d2ff; }
+
+@media print {
+  body.is-printing-place-qr > *:not(#place-qr-sheet) { display: none !important; }
+  body.is-printing-place-qr { background: #fff !important; }
+  body.is-printing-place-qr #place-qr-sheet { position: static !important; transform: none !important; inset: auto !important; max-height: none !important; box-shadow: none !important; background: #fff !important; color: #000 !important; }
+  body.is-printing-place-qr #place-qr-sheet .sheet-drag-handle-bar,
+  body.is-printing-place-qr #place-qr-sheet .icon-btn,
+  body.is-printing-place-qr #place-qr-sheet .pair-steps,
+  body.is-printing-place-qr #place-qr-sheet #btn-print-place-qr { display: none !important; }
+  body.is-printing-place-qr #place-qr-sheet .pair-qr { width: 9cm; height: 9cm; }
+  body.is-printing-place-qr #place-qr-sheet * { color: #000 !important; }
 }
