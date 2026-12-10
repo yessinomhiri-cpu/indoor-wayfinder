@@ -5,7 +5,7 @@ Pick any room on any of the four floors; walk to it yourself in first person
 (keyboard, mouse or touch), or follow a 3D arrow on the camera image or in
 augmented reality. WebGPU only, works offline, nothing to install.
 
-[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.3.3` ·
+[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.3.4` ·
 [Changelog](CHANGELOG.md) · [Attribution](ATTRIBUTION.md)
 
 | | |

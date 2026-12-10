@@ -17,7 +17,7 @@
  * ==========================================================================
  */
 
-export const LAB_VERSION = '4.3.3';
+export const LAB_VERSION = '4.3.4';
 
 /** Chrome flags that expose features still in incubation on Android. */
 export const FLAGS = Object.freeze({
@@ -133,9 +133,9 @@ function hintFor(id) {
   switch (id) {
     case 'hit-test': return 'Visez un sol texturé et bien éclairé, bougez lentement.';
     case 'anchors': return 'Il faut d’abord un point du sol (hit test) pour poser l’ancre.';
-    case 'depth-sensing': return 'Approchez-vous d’un objet ; certaines versions ne donnent la profondeur qu’au GPU.';
-    case 'plane-detection': return 'Balayez le sol puis un mur pendant quelques secondes.';
-    case 'image-tracking': return 'Montrez l’image repère (écran du PC ou impression de 15 cm) à 50 cm–1 m.';
+    case 'depth-sensing': return 'Visez un objet à 1–2 m ; certaines versions ne donnent la profondeur qu’au GPU.';
+    case 'plane-detection': return 'Visez un mur avec des détails (porte, affiche) à 1–2 m et bougez doucement de gauche à droite.';
+    case 'image-tracking': return 'Affichez la carte repère en plein écran sur le PC et visez-la à 50 cm–1 m, sans bouger.';
     case 'light-estimation': return 'Attendez quelques secondes, l’estimation arrive après le démarrage.';
     case 'camera-access': return 'L’image caméra n’est pas exposée avec le rendu WebGPU sur cette version.';
     default: return '';
@@ -202,9 +202,9 @@ export function labTasks(evidence) {
   return [
     task('floor', 'hit-test', 'Visez le sol à 1–2 m devant vous et bougez lentement', ev('hit-test').samples > 0),
     task('anchor', 'anchors', 'Gardez le sol visé : une ancre s’y pose toute seule', ev('anchors').samples > 0),
-    task('wall', 'plane-detection', 'Balayez lentement un mur avec le téléphone', Boolean(ev('plane-detection').walls)),
-    task('depth', 'depth-sensing', 'Approchez la main à 50 cm devant la caméra', Boolean(ev('depth-sensing').near)),
-    task('image', 'image-tracking', 'Montrez le logo affiché sur le PC (page du laboratoire)', ev('image-tracking').samples > 0),
+    task('wall', 'plane-detection', 'Mur : visez un mur à 1–2 m (une porte, une affiche aident ; un mur tout blanc est difficile) et bougez doucement le téléphone de gauche à droite pendant 5 s', Boolean(ev('plane-detection').walls)),
+    task('depth', 'depth-sensing', 'Profondeur : visez un meuble, une porte ou une personne à 1–2 m (pas de près : la caméra AR ne fait pas la mise au point en dessous de 50 cm)', ev('depth-sensing').samples > 0),
+    task('image', 'image-tracking', 'Image : sur le PC, touchez « Afficher en plein écran », puis visez l’écran à 50 cm–1 m, sans bouger, 2–3 s', ev('image-tracking').samples > 0),
     task('light', 'light-estimation', 'Rien à faire : la lumière est mesurée toute seule', ev('light-estimation').samples > 0)
   ];
 }

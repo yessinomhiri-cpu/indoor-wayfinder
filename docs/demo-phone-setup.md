@@ -34,10 +34,17 @@ incubation dans Chrome, activez aussi `chrome://flags/#webxr-incubations` →
 1. Vérifiez les prérequis (tout en vert), puis touchez **Démarrer la réalité
    augmentée** : une session `immersive-ar` (rendu WebGPU obligatoire) demande
    toutes les fonctions WebXR à la fois.
-2. Pendant 20 à 30 s : visez le **sol** (hit test → teinte verte, ancre posée),
-   balayez un **mur** (plans), approchez la main à moins de 80 cm (profondeur →
-   teinte orange), montrez l'**image repère** affichée sur le PC (suivi d'image
-   → teinte bleue). Le panneau donne la pose 6-DoF en direct.
+2. Sans limite de temps, suivez la liste « À faire » sur la caméra (elle se
+   coche toute seule). Restez à **1–2 m** de ce que vous visez : en AR la
+   caméra garde une mise au point fixe, rien n'est net à moins de 50 cm.
+   - **Sol** : visez-le à 1–2 m (teinte verte, une ancre se pose) ;
+   - **Mur** : visez un mur avec des détails (porte, affiche ; un mur tout
+     blanc est difficile) et bougez doucement le téléphone de gauche à droite
+     pendant 5 s ;
+   - **Profondeur** : visez un meuble, une porte ou une personne à 1–2 m ;
+   - **Image** : sur le PC, **Afficher en plein écran** sous la carte repère,
+     puis visez l'écran à 50 cm–1 m, sans bouger, 2–3 s (teinte bleue).
+   Le détail de chaque fonction et la pose 6-DoF sont sous « Détail ».
 3. **Terminer et voir le bilan** : une ligne par fonction (✓ fonctionne, !
    accordée sans résultat, ✕ refusée) avec la correction à faire.
 4. **Copier le rapport** et envoyez-le à l'équipe : il décide des fonctions

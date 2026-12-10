@@ -3,6 +3,23 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.3.4] - 2026-12-10
+
+**A lab test you can actually pass: targets at 1–2 m, a real image repère.**
+
+### Changed
+
+- **Image repère drawn by code** (`src/scripts/xr/image-target.mjs`): the
+  plain logo had too few details for image tracking; the new card is full of
+  contrasted, non-repeating shapes with a frame and « SUP'COM / INDOOR
+  WAYFINDER », drawn from a fixed seed so the PC and the phone draw the same
+  image. **Afficher en plein écran** shows it full screen on the PC.
+- **Clearer tasks**: in AR the camera keeps a fixed focus for tracking, so
+  nothing closer than ~50 cm is sharp. Wall: aim at a wall with details at
+  1–2 m and move slowly left–right for 5 s. Depth: aim at furniture, a door
+  or a person at 1–2 m (ticks on the first valid distance). Image: the card
+  full screen on the PC, at 50 cm–1 m, still for 2–3 s.
+
 ## [4.3.3] - 2026-12-10
 
 **The WebXR lab guides the tester; no more 20-second rush.**
