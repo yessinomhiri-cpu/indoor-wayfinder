@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
  * Modified     : 2026-12-10
- * Version      : 4.4.0
+ * Version      : 4.4.2 (prediction holds during pose gaps: no judder)
  * Description  : From the phone's WebXR pose (metres in its AR space) to a
  *                position on the building's plan, for the PC's 3D view.
  *                Calibration: the user stands at the start place (known on
@@ -110,7 +110,7 @@ export class PhoneCalibration {
  * 0.3 m behind a walking user (measured). The predictor estimates the
  * phone's speed and turn rate from the poses' own timestamps (phone clock)
  * and draws the walker where the phone is now: last pose + speed × (time
- * since it arrived + network delay). When the poses stop it stops predicting.
+ * since it arrived + network delay). It never predicts more than maxLead ahead.
  */
 export class MotionPredictor {
   /**
@@ -166,8 +166,11 @@ export class MotionPredictor {
   predict(nowMs) {
     if (!this.last) return null;
     const since = (nowMs - this.last.arrived) / 1000;
-    // No fresh pose for a while (phone paused, tracking lost): no guessing
-    const lead = since > this.maxLead ? 0 : Math.min(this.maxLead, since + this.networkLead);
+    // A pause in the poses (Wi-Fi hiccup, phone busy): the prediction goes at
+    // most maxLead ahead and holds there — snapping back to the last pose and
+    // jumping forward at the next one made the walker judder (measured: a
+    // 21.7 m walk drawn as 38.6 m of back-and-forth).
+    const lead = Math.min(this.maxLead, since + this.networkLead);
     const s = this.last.sample;
     return { ...s, x: s.x + this.vx * lead, y: s.y + this.vy * lead, yaw: s.yaw + this.vyaw * lead };
   }

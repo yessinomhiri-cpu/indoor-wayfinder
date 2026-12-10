@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
  * Modified     : 2026-12-10
- * Version      : 4.4.0
+ * Version      : 4.4.2 (the PC's broker in the QR, automatic reconnection)
  * Description  : Real-time link between the PC (3D digital twin) and the
  *                phone (WebXR AR), paired by a room code shown as a QR code.
  *                Messages go through a public MQTT broker (link/mqtt-socket)
@@ -55,8 +55,10 @@ export function topicsOf(room) {
 }
 
 /** URL the phone opens from the QR code. */
-export function phoneUrl(room, base) {
-  return new URL(`phone.html?room=${room}`, base).toString();
+export function phoneUrl(room, base, broker = null) {
+  // The broker the PC is on travels in the QR: both ends must use the same relay
+  const index = BROKERS.indexOf(broker);
+  return new URL(`phone.html?room=${room}${index >= 0 ? `&b=${index}` : ''}`, base).toString();
 }
 
 /**
@@ -92,6 +94,8 @@ export function parseMessage(text) {
  * One side of the link. `role` is 'pc' or 'phone': each side listens to the
  * other's topic and writes its own.
  */
+const RETRY_MS = 2000;
+
 export class LinkChannel {
   constructor(room, role) {
     this.room = room;
@@ -102,27 +106,58 @@ export class LinkChannel {
     this.broker = null;
   }
 
-  /** Connects to the first broker that answers. @returns {Promise<string>} broker URL */
-  async open() {
+  /**
+   * Connects to the preferred broker (the one in the phone's QR), else the
+   * first that answers. @param {number|null} [preferred] – Index in BROKERS.
+   * @returns {Promise<string>} broker URL
+   */
+  async open(preferred = null) {
+    this.closing = false;
+    const first = BROKERS[preferred];
+    const order = first ? [first, ...BROKERS.filter((url) => url !== first)] : BROKERS;
     let lastError = null;
-    for (const url of BROKERS) {
-      const socket = new MqttSocket(url, `iw-${this.role}-${this.room}-${Math.random().toString(36).slice(2, 8)}`);
+    for (const url of order) {
       try {
-        await socket.connect();
-        this.socket = socket;
-        this.broker = url;
-        this.connected = true;
-        socket.onclose = () => { this.connected = false; this.#emit({ t: 'link-closed' }); };
-        socket.subscribe(this.role === 'pc' ? this.topics.phone : this.topics.pc, (text) => {
-          const message = parseMessage(text);
-          if (message) this.#emit(message);
-        });
+        await this.#connect(url);
         return url;
       } catch (error) {
         lastError = error;
       }
     }
     throw new Error(`aucun relais joignable (${lastError ? lastError.message : '?'})`);
+  }
+
+  async #connect(url) {
+    const socket = new MqttSocket(url, `iw-${this.role}-${this.room}-${Math.random().toString(36).slice(2, 8)}`);
+    await socket.connect();
+    this.socket = socket;
+    this.broker = url;
+    this.connected = true;
+    // A dropped relay (Wi-Fi hiccup, broker restart) is not the end of the
+    // walk: same broker, same room, retried every 2 s until it is back
+    socket.onclose = () => {
+      if (this.closing || this.socket !== socket) return;
+      this.connected = false;
+      this.#emit({ t: 'link-lost' });
+      this.#reconnect();
+    };
+    socket.subscribe(this.role === 'pc' ? this.topics.phone : this.topics.pc, (text) => {
+      const message = parseMessage(text);
+      if (message) this.#emit(message);
+    });
+  }
+
+  #reconnect() {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(async () => {
+      if (this.closing) return;
+      try {
+        await this.#connect(this.broker);
+        this.#emit({ t: 'link-back' });
+      } catch {
+        this.#reconnect();
+      }
+    }, RETRY_MS);
   }
 
   send(message) {
@@ -138,6 +173,8 @@ export class LinkChannel {
   }
 
   close() {
+    this.closing = true;
+    clearTimeout(this.retryTimer);
     if (this.socket) {
       this.send({ t: 'bye' });
       this.socket.close();

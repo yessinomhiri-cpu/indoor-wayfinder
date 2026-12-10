@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
  * Modified     : 2026-12-10
- * Version      : 4.4.0
+ * Version      : 4.4.2
  * Description  : Node tests of the phone ↔ PC link: MQTT packet encoding and
  *                stream splitting (link/mqtt-socket), room codes, topics and
  *                messages (link/phone-link), and the calibration from the
@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import {
   encodeLength, connectPacket, subscribePacket, publishPacket, readPackets, parsePublish, PACKET
 } from '../link/mqtt-socket.mjs';
-import { createRoomCode, isRoomCode, topicsOf, phoneUrl, poseMessage, parseMessage } from '../link/phone-link.mjs';
+import { BROKERS, createRoomCode, isRoomCode, topicsOf, phoneUrl, poseMessage, parseMessage } from '../link/phone-link.mjs';
 import { PhoneCalibration, MotionPredictor, FOLLOW_RATE, headingOfQuaternion } from '../guidance/phone-pose.mjs';
 
 test('MQTT remaining length (1 to 3 bytes)', () => {
@@ -68,6 +68,8 @@ test('room codes, topics, phone URL and messages', () => {
   const topics = topicsOf(code);
   assert.notEqual(topics.phone, topics.pc);
   assert.equal(phoneUrl('ABCDEFGH', 'https://example.org/app/'), 'https://example.org/app/phone.html?room=ABCDEFGH');
+  // The PC's broker travels in the QR (both ends on the same relay)
+  assert.equal(phoneUrl('ABCDEFGH', 'https://example.org/app/', BROKERS[1]), 'https://example.org/app/phone.html?room=ABCDEFGH&b=1');
   const message = poseMessage({ position: { x: 1.23456, y: 1.4, z: -2 }, orientation: { x: 0, y: 0.70710678, z: 0, w: 0.70710678 } });
   assert.deepEqual(message.p, [1.235, 1.4, -2]);
   assert.equal(parseMessage(JSON.stringify(message)).t, 'pose');
@@ -150,11 +152,42 @@ test('walk replay: the walker keeps up with a walking phone and stops where it s
   assert.ok(Math.abs(predicted.final - 3.6) < 0.005, JSON.stringify(predicted)); // proportional: 3.6 m walked → 3.6 m in 3D
 });
 
-test('prediction stops when the poses stop (no runaway walker)', () => {
+test('prediction is bounded when the poses stop (no runaway walker)', () => {
   const predictor = new MotionPredictor();
-  for (let t = 0; t <= 1000; t += 66) predictor.push({ x: t / 1000, y: 0, level: 0, yaw: 0 }, t, t + 50);
+  for (let t = 0; t <= 1000; t += 100) predictor.push({ x: t / 1000, y: 0, level: 0, yaw: 0 }, t, t + 50);
   const soon = predictor.predict(1100);
   const later = predictor.predict(3000);
+  const muchLater = predictor.predict(9000);
   assert.ok(soon.x > 0.99 && soon.x < 1.25, JSON.stringify(soon));
-  assert.ok(Math.abs(later.x - predictor.last.sample.x) < 1e-9);
+  // Holds at most maxLead (0.3 s × 1 m/s) ahead, and stays there
+  assert.ok(later.x - predictor.last.sample.x <= 0.3 + 1e-9, JSON.stringify(later));
+  assert.ok(Math.abs(muchLater.x - later.x) < 1e-9);
+});
+
+test('pose bursts lost by the broker: the walker does not judder', () => {
+  // Measured on the public broker at 15 poses/s: ~0.4 s without a pose every
+  // second. Snapping back to the last pose in each gap drew a 21.7 m walk as
+  // 33 m of back-and-forth. Now: a path close to the distance walked.
+  const predictor = new MotionPredictor();
+  let walker = null;
+  let drawn = 0;
+  let back = 0;
+  const speed = 1.2;
+  for (let now = 0; now <= 10000; now += 1000 / 60) {
+    const t = Math.floor(now / 100) * 100;            // a pose every 100 ms…
+    if (t === now - (now % 100) && now % 100 < 1000 / 60 && t % 1000 < 600) {
+      predictor.push({ x: (t / 1000) * speed, y: 0, level: 0, yaw: 0 }, t, now);  // …but none for 0.4 s each second
+    }
+    const target = predictor.predict(now);
+    if (!target) continue;
+    const next = walker == null ? target.x : walker + (target.x - walker) * Math.min(1, FOLLOW_RATE / 60);
+    if (walker != null) {
+      drawn += Math.abs(next - walker);
+      if (next < walker) back += walker - next;
+    }
+    walker = next;
+  }
+  const walked = predictor.last.sample.x;
+  assert.ok(drawn < walked * 1.12, `drawn ${drawn.toFixed(2)} m for ${walked.toFixed(2)} m walked`);
+  assert.ok(back < 0.5, `went back ${back.toFixed(2)} m`);
 });

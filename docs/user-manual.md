@@ -134,6 +134,25 @@ mettre un ascenseur ou un escalier hors service, fermer une salle ;
 l'itinéraire change aussitôt et les portes vitrées s'ouvrent ou se ferment
 en 3D (voyant vert / rouge).
 
+## Relier un téléphone au PC (jumeau numérique)
+
+La vue 3D du PC peut suivre un téléphone qui marche dans le bâtiment.
+
+1. Sur le PC, choisissez le départ et la destination, puis **Relier un
+   téléphone (AR)** : un QR code s'affiche.
+2. Scannez-le avec le téléphone. Sur le PC, un **personnage** montre où vous
+   placer et une **flèche au sol** le sens à regarder (départ dans un local :
+   dans l'encadrement de sa porte, dos à la salle).
+3. Sur le téléphone : **Démarrer la réalité augmentée**, placez-vous comme le
+   personnage, bougez doucement le téléphone jusqu'à ce que le bouton
+   **Je suis au départ** s'active, touchez-le.
+4. Marchez : la vue du PC avance et tourne avec vous ; le téléphone affiche
+   la consigne, le local et les mètres restants. **Recaler** (face au
+   couloir) corrige une direction qui dérive.
+
+Il faut Internet sur les deux appareils. Un essai complet prêt à l'emploi :
+[demo-session.md](demo-session.md).
+
 ## Bon à savoir
 
 - À l'intérieur, la position vient des **QR codes** (le GPS n'est pas assez précis).

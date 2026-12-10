@@ -3,6 +3,50 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.4.2] - 2026-12-10
+
+**A real trip for the session: from the professor's office (A2-05) to a room of floor 2.**
+
+### Added
+
+- **Demo guide** [`docs/demo-session.md`](docs/demo-session.md): direct
+  links A2-05 → A2-20 / A2-12 / A2-15, what to check the day before, the
+  steps for the professor, measured results, troubleshooting.
+- **Start in a room's doorway**: when the trip starts inside a room, the
+  start figure stands just outside the plan's doorway the route leaves by,
+  back to the room, facing straight out of the door (before: at the point
+  where the route line crossed the room edge, 1.2 m from the door centre at
+  the door post, facing the route's first diagonal, 28° off). The phone says
+  « dans l'encadrement de la porte (Local A2-05), dos à la salle, face au
+  couloir ».
+- PC told when the phone starts its AR (`ar-started`, with the tracking
+  space), and when the phone loses tracking (the walker waits instead of
+  drifting).
+
+### Fixed
+
+- **Judder while following the phone**: measured on the real route A2-05 →
+  A2-20, the walker drew 33.4 m of back-and-forth for 21.7 m walked. Two
+  causes: the public broker drops ~22 % of messages at 15 poses/s (bursts of
+  0.4 s without a pose; 0 % at 10/s), and in each gap the prediction snapped
+  back to the last pose. The phone now sends 10 poses/s and the prediction
+  holds at most 0.3 s ahead during a gap: 22.16 m walked → 22.12 m drawn.
+- **Link**: the QR carries the PC's broker (`&b=0`), so the phone never ends
+  up on the other relay; a dropped relay reconnects by itself (2.5 s
+  measured) and is shown in the AR overlay (it was written in the page
+  hidden behind the AR).
+- **« Je suis au départ »** is enabled only once the tracking has been
+  steady for 1 s and the floor is found (calibrating while ARCore starts
+  shifted the walk).
+- The PC's view follows the phone's pitch damped and limited to ±20° (a
+  phone held toward the floor no longer makes it stare at the floor).
+- Service worker: each page is cached under its own path (`phone.html` used
+  to overwrite the app shell cached as `index.html`).
+- Phone overlay wording: « Suivi illimité (unbounded) », « lumière estimée ✓ ».
+- Tests: prediction bounded during a gap, no judder with broker bursts
+  (fails on 4.4.1: 18.4 m drawn for 11.4 m), broker in the phone URL —
+  105 tests.
+
 ## [4.4.1] - 2026-12-10
 
 **Phone ↔ PC: stand like the figure, and a metre walked is a metre in 3D.**

@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-03
- * Version      : 4.3.0 (climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
+ * Modified     : 2026-12-10
+ * Version      : 4.4.2 (phone link: start in the plan's doorway, damped pitch, start figure, phone FOV; climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
  * Description  : First-person walk through the building, driven by the user
  *                like a game: the same WebGPU scene as the map (building,
  *                furnished rooms, doors with name plates, ceilings, sky)
@@ -225,7 +225,9 @@ export class ImmersiveView {
   setPreview(on) {
     if (!this.active) return;
     if (on) {
-      this.previewBearing = ((this.path.bearingAt(this.s ?? 0, 3) % 360) + 360) % 360;
+      // Starting in a room: stand in its doorway (a place one can find), facing out along the route
+      const door = (this.walked || 0) < 0.5 ? this.#toRoomDoor() : null;
+      this.previewBearing = door ? door.bearing : ((this.path.bearingAt(this.s ?? 0, 3) % 360) + 360) % 360;
       this.yaw = -THREE.MathUtils.degToRad(this.previewBearing);
       this.pitch = -0.05;
       this.velocity = { x: 0, y: 0 };
@@ -238,6 +240,54 @@ export class ImmersiveView {
       this.transition = { t: 0, duration: 1.3, from: this.camera.position.clone(), fromQuat: this.camera.quaternion.clone() };
     }
     this.#emit(true);
+  }
+
+  /**
+   * When the route starts inside a room: the walker stands just outside the
+   * plan's doorway the route leaves by (a place anyone can find: back to the
+   * room, in the door frame), facing straight out of the door — a direction
+   * the body finds by itself, unlike the route's first diagonal.
+   * @returns {{bearing: number}|null} Facing (degrees from north), or null.
+   */
+  #toRoomDoor() {
+    const map = this.map.buildingMap;
+    const start = this.path.at(0);
+    const room = map.roomAt(start.level, map.cellIndex(start.x, start.y));
+    this.doorOf = null;
+    if (!room) return null;
+    // Where the route line leaves the room
+    let exit = null;
+    for (let s = 0; s <= Math.min(this.path.length, 30); s += 0.1) {
+      const p = this.path.at(s);
+      if (p.level !== start.level) return null;
+      if (map.roomAt(p.level, map.cellIndex(p.x, p.y)) !== room) { exit = { ...p, s }; break; }
+    }
+    if (!exit) return null;
+    // The room's doorway nearest that point (the plan's door: centre, direction)
+    let door = null;
+    for (const d of map.getFloor(start.level).doorways || []) {
+      if (!d.rooms || !d.rooms.includes(room)) continue;
+      const distance = Math.hypot(d.x - exit.x, d.y - exit.y);
+      if (distance < 2.5 && (!door || distance < door.distance)) door = { ...d, distance };
+    }
+    let x = exit.x;
+    let y = exit.y;
+    let bearing = ((this.path.bearingAt(exit.s, 1) % 360) + 360) % 360;
+    if (door) {
+      // Door normal, pointing out of the room (same convention as the arrival door)
+      const into = door.rooms[0] === room ? 1 : -1;
+      const ox = Math.sin(door.angle) * into;
+      const oy = -Math.cos(door.angle) * into;
+      for (const out of [0.5, 0.35, 0.2, 0]) {
+        if (!this.#blocked(door.x + ox * out, door.y + oy * out)) { x = door.x + ox * out; y = door.y + oy * out; break; }
+      }
+      bearing = ((Math.atan2(ox, oy) * 180) / Math.PI + 360) % 360;
+    }
+    this.player = { x, y, level: start.level };
+    this.s = this.path.project(start.level, x, y);
+    const place = map.getPlace(room);
+    this.doorOf = place ? place.name : room;
+    return { bearing };
   }
 
   /** Where and which way the user must stand for the calibration (plan, degrees). */
@@ -275,7 +325,10 @@ export class ImmersiveView {
     this.bob += (moved / Math.max(delta, 1e-3)) * delta * 5.2;
     const turn = Math.atan2(Math.sin(remote.yaw - this.yaw), Math.cos(remote.yaw - this.yaw));
     this.yaw += turn * Math.min(1, delta * FOLLOW_RATE * 0.75);
-    this.pitch += (THREE.MathUtils.clamp(remote.pitch, -1.2, 1.1) - this.pitch) * Math.min(1, delta * FOLLOW_RATE * 0.75);
+    // Pitch damped and limited (±20°): a phone held toward the floor to read
+    // its screen must not make the PC view stare at the floor
+    const pitch = THREE.MathUtils.clamp(remote.pitch * 0.6, -0.35, 0.35);
+    this.pitch += (pitch - this.pitch) * Math.min(1, delta * FOLLOW_RATE * 0.75);
   }
 
   /** Camera behind and above the figure, looking where it must face (kept out of the walls). */

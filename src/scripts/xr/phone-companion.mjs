@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
  * Modified     : 2026-12-10
- * Version      : 4.4.0
+ * Version      : 4.4.2 (10 poses/s, « Je suis au départ » once tracking is steady, link lost / back in the AR overlay)
  * Description  : Phone side of the phone ↔ PC link (phone.html, opened by
  *                scanning the QR code shown on the PC). It joins the PC's
  *                room, then one explicit button « Démarrer la réalité
@@ -14,7 +14,7 @@
  *                WebGPU (unbounded tracking, hit test, anchors, planes,
  *                depth, light, dom-overlay). At the start place the user taps
  *                « Je suis au départ » (calibration on the figure's pose); from
- *                then on the phone's 6-DoF pose is sent 15 times a second and
+ *                then on the phone's 6-DoF pose is sent 10 times a second and
  *                the PC's 3D view walks with it. The PC sends back the
  *                instruction, the room and the floor, shown over the camera.
  *                v4.4.1: the PC shows a figure where to stand and the way to
@@ -27,12 +27,18 @@
 import { LinkChannel, isRoomCode, poseMessage } from '../link/phone-link.mjs';
 import { Compass } from '../sensors/geo.mjs';
 
-const SEND_EVERY_MS = 66;          // ≈ 15 poses per second
+// 10 poses per second: measured, the public broker drops ~22 % of messages
+// at 15 per second (bursts of 0.4 s without a pose), none at 10
+const SEND_EVERY_MS = 100;
+const STEADY_MS = 1000;            // tracking steady this long before « Je suis au départ »
+const SPACE_NAME = { unbounded: 'illimité (unbounded)', 'local-floor': 'au sol (local-floor)', local: 'local' };
 const $ = (id) => document.getElementById(id);
 
 class PhoneCompanion {
   constructor() {
-    this.room = new URLSearchParams(location.search).get('room');
+    const params = new URLSearchParams(location.search);
+    this.room = params.get('room');
+    this.broker = params.has('b') ? Number(params.get('b')) : null;  // the PC's relay
     this.compass = new Compass();
     this.device = null;
     this.session = null;
@@ -52,7 +58,7 @@ class PhoneCompanion {
     this.link = new LinkChannel(this.room, 'phone');
     this.link.subscribe((message) => this.onMessage(message));
     try {
-      await this.link.open();
+      await this.link.open(this.broker);
       this.link.send({ t: 'hello', ua: navigator.userAgent });
       this.say('Relié au relais. En attente du PC…');
       this.helloTimer = setInterval(() => { if (!this.ready) this.link.send({ t: 'hello', ua: navigator.userAgent }); }, 2000);
@@ -97,8 +103,17 @@ class PhoneCompanion {
     } else if (message.t === 'status') {
       $('xr-instruction').textContent = message.arrived ? `Arrivé : ${message.destination || ''}` : (message.instruction || '');
       $('xr-place').textContent = [message.room, message.levelName, message.remaining != null ? `${Math.round(message.remaining)} m restants` : null].filter(Boolean).join(' · ');
-    } else if (message.t === 'link-closed') {
-      this.say('Lien perdu avec le relais. Rechargez la page.', 'fail');
+    } else if (message.t === 'link-lost') {
+      // Shown in the AR overlay too (the page behind it is hidden)
+      this.say('Lien perdu avec le relais — reconnexion…', 'fail');
+      $('xr-note').textContent = '⚠ Lien avec le PC perdu — reconnexion automatique…';
+    } else if (message.t === 'link-back') {
+      this.say(this.ready ? 'PC relié ✓ (lien rétabli)' : 'Relié au relais. En attente du PC…', 'ok');
+      $('xr-note').textContent = 'Lien avec le PC rétabli ✓';
+      if (!this.ready) this.link.send({ t: 'hello', ua: navigator.userAgent });
+    } else if (message.t === 'bye') {
+      this.say('Le PC a fermé le lien. Rescannez son QR code.', 'fail');
+      $('xr-note').textContent = '⚠ Le PC a fermé le lien.';
     }
   }
 
@@ -116,7 +131,8 @@ class PhoneCompanion {
       ? `Reprenez ici : ${anchor.name}`
       : `Placez-vous au départ : ${anchor.name} (${anchor.levelName})`;
     $('xr-calibrate-text').textContent = 'Mettez-vous exactement à la place du personnage affiché sur le PC et regardez dans le sens de sa flèche, téléphone tenu droit devant vous.';
-    $('btn-xr-calibrate').textContent = anchor.resume ? 'Je suis en place' : 'Je suis au départ';
+    this.calibrateLabel = anchor.resume ? 'Je suis en place' : 'Je suis au départ';
+    if (!$('btn-xr-calibrate').disabled) $('btn-xr-calibrate').textContent = this.calibrateLabel;
   }
 
   /** Compass hint toward the figure's direction (indoors a compass is only approximate). */
@@ -170,7 +186,10 @@ class PhoneCompanion {
     try { hitSource = await session.requestHitTestSource({ space: await session.requestReferenceSpace('viewer') }); } catch { hitSource = null; }
     let probe = null;
     try { probe = session.requestLightProbe ? await session.requestLightProbe() : null; } catch { probe = null; }
-    $('xr-note').textContent = `Suivi « ${this.spaceType} ». Placez-vous au départ.`;
+    $('xr-note').textContent = `Suivi ${SPACE_NAME[this.spaceType] || this.spaceType}. Placez-vous au départ.`;
+    this.link.send({ t: 'ar-started', space: this.spaceType });
+    this.steadySince = null;
+    this.updateCalibrate(false, 'Bougez doucement le téléphone…');
 
     let lastSent = 0;
     let lastPanel = 0;
@@ -180,6 +199,9 @@ class PhoneCompanion {
       const pose = frame.getViewerPose(space);
       if (pose) {
         this.lastPose = poseMessage(pose.transform, !pose.emulatedPosition, time);
+        // Real 6-DoF tracking (not an estimated position) since when
+        if (pose.emulatedPosition) this.steadySince = null;
+        else if (this.steadySince == null) this.steadySince = time;
         // Vertical field of view of the camera image (the PC uses the same)
         const projection = pose.views[0] && pose.views[0].projectionMatrix;
         if (projection && projection[5] > 0) this.fovY = (2 * Math.atan(1 / projection[5]) * 180) / Math.PI;
@@ -213,13 +235,20 @@ class PhoneCompanion {
       }
       if (time - lastPanel > 300) {
         lastPanel = time;
-        if (!this.calibrated) $('xr-facing').textContent = this.facingHint();
+        if (!this.calibrated) {
+          $('xr-facing').textContent = this.facingHint();
+          // « Je suis au départ » only once the tracking is steady and the
+          // floor found: calibrating while ARCore starts up shifts the walk
+          const steady = this.steadySince != null && time - this.steadySince > STEADY_MS;
+          const floor = this.sensors.floor || !hitSource;
+          this.updateCalibrate(steady && floor, !steady ? 'Bougez doucement le téléphone…' : 'Visez le sol un instant…');
+        }
         const s = this.sensors;
         $('xr-sensors').textContent = [
           s.floor ? 'sol détecté ✓' : 'cherche le sol…',
           `murs : ${s.walls}`,
           s.depth ? `devant : ${s.depth.toFixed(1)} m` : null,
-          s.light != null ? `lumière : ${s.light.toFixed(1)}` : null,
+          s.light != null ? 'lumière estimée ✓' : null,
           this.compass.heading != null ? `boussole : ${Math.round(this.compass.heading)}°` : null
         ].filter(Boolean).join(' · ');
       }
@@ -227,9 +256,16 @@ class PhoneCompanion {
     session.requestAnimationFrame(onFrame);
   }
 
+  /** Enables « Je suis au départ » (or says what it waits for). */
+  updateCalibrate(ready, waiting) {
+    const button = $('btn-xr-calibrate');
+    button.disabled = !ready;
+    button.textContent = ready ? (this.calibrateLabel || 'Je suis au départ') : waiting;
+  }
+
   /** « Je suis au départ » : the PC fixes the start and the heading. */
   calibrate() {
-    if (!this.lastPose) return;
+    if (!this.lastPose || $('btn-xr-calibrate').disabled) return;
     const heading = this.compass.absolute && this.compass.heading != null ? this.compass.heading : null;
     this.link.send({ t: 'calibrate', p: this.lastPose.p, q: this.lastPose.q, ts: this.lastPose.ts, heading, fovY: this.fovY ? Math.round(this.fovY * 10) / 10 : null });
     $('xr-note').textContent = 'Calage envoyé au PC…';
