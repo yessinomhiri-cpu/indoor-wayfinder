@@ -6,7 +6,7 @@
   Authors      : Amin, Yassine, Oussema
   Created      : 2026-11-04
   Modified     : 2026-12-10
-  Version      : 4.5.0 (« QR du départ » sheet, phone link sheet; full-screen shell: search bar, map rail, bottom dock, first-person walk)
+  Version      : 4.5.1 (« QR du départ » sheet and icon button, phone link sheet; full-screen shell: search bar, map rail, bottom dock, first-person walk)
   Description  : Application shell. The WebGPU view fills the screen; the
                  interface floats over it and stays small:
                    - top: search bar ("Où allez-vous ?") and a menu;
@@ -311,8 +311,8 @@
           <span class="position-text">Départ : <strong id="position-label">—</strong></span>
           <button id="btn-rescan" class="link-btn" type="button">Changer</button>
           <button id="btn-start-qr" class="link-btn start-qr-btn" type="button" aria-haspopup="dialog" aria-controls="place-qr-sheet" title="QR code de ce départ, à scanner avec le téléphone">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>
-            QR
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>
+            <span class="visually-hidden">QR code de ce départ</span>
           </button>
         </div>
         <button id="btn-start-ar" class="action-btn btn-action-secondary" type="button" disabled title="Choisissez un départ et une destination pour commencer le guidage">
