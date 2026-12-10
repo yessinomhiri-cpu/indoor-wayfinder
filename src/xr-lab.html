@@ -62,10 +62,28 @@
       </p>
     </section>
 
+    <!-- ==================== How to ==================== -->
+    <h2 class="group">Comment faire</h2>
+    <ol class="howto">
+      <li>Sur le PC, ouvrez aussi cette page : son logo servira d’image repère.</li>
+      <li>Sur le téléphone, touchez <strong>Démarrer la réalité augmentée</strong>.</li>
+      <li>Suivez la liste « À faire » affichée sur la caméra : chaque ligne se coche toute seule. <strong>Pas de limite de temps.</strong></li>
+      <li>Touchez <strong>Terminer et voir le bilan</strong>.</li>
+      <li>En bas de cette page apparaît le <strong>rapport</strong> : touchez <strong>Copier le rapport</strong> (ou <strong>Partager</strong>) et collez-le dans la conversation.</li>
+    </ol>
+
     <!-- ==================== Results ==================== -->
     <section id="lab-results-card" class="results" hidden>
       <h2 id="lab-results-title" class="results-title"></h2>
       <div id="lab-results"></div>
+    </section>
+    <section id="lab-report-card" class="report" hidden>
+      <h2 class="results-title">Rapport à envoyer</h2>
+      <textarea id="lab-report" readonly rows="12" aria-label="Rapport du laboratoire WebXR"></textarea>
+      <div class="actions">
+        <button id="btn-copy-lab-2" class="primary" type="button">Copier le rapport</button>
+        <button id="btn-share-lab" type="button" hidden>Partager</button>
+      </div>
     </section>
     <div class="actions">
       <button id="btn-copy-lab" type="button" disabled>Copier le rapport</button>
@@ -84,8 +102,14 @@
   <!-- ==================== Live panel over the camera (dom-overlay root) ==================== -->
   <div id="xr-overlay" class="xr-overlay">
     <div class="xr-panel">
-      <div id="xr-pose" class="xr-pose">Démarrage…</div>
-      <div id="xr-live" class="xr-live"></div>
+      <h2 class="xr-title">À faire (ça se coche tout seul)</h2>
+      <ol id="xr-tasks" class="xr-tasks"></ol>
+      <p id="xr-tasks-status" class="xr-status">Pas de limite de temps, prenez votre temps.</p>
+      <details class="xr-more">
+        <summary>Détail de chaque fonction</summary>
+        <div id="xr-pose" class="xr-pose">Démarrage…</div>
+        <div id="xr-live" class="xr-live"></div>
+      </details>
     </div>
     <button id="btn-stop-xr" class="primary" type="button">Terminer et voir le bilan</button>
   </div>

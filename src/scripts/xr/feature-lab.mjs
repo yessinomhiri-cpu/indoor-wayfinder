@@ -28,7 +28,7 @@
  */
 
 import {
-  XR_FEATURES, FLAGS, buildSessionInits, summarizeLab, formatLabReport, headingOf, VERDICT
+  XR_FEATURES, FLAGS, buildSessionInits, summarizeLab, formatLabReport, headingOf, labTasks, VERDICT
 } from './xr-features.mjs';
 
 const TARGET_URL = 'assets/icons/icon-512.png';
@@ -279,7 +279,7 @@ class FeatureLab {
               ev['depth-sensing'].detail = centre !== null
                 ? `${centre.toFixed(2)} m au centre · carte ${info.width}×${info.height} (${ev['depth-sensing'].usage}, ${ev['depth-sensing'].format})`
                 : `carte de profondeur GPU ${info.width || '?'}×${info.height || '?'} (${ev['depth-sensing'].usage})`;
-              if (centre !== null && centre > 0 && centre < OBSTACLE_M) state.obstacle = true;
+              if (centre !== null && centre > 0 && centre < OBSTACLE_M) { state.obstacle = true; ev['depth-sensing'].near = true; }
             }
           } catch (error) {
             ev['depth-sensing'].detail = `pas encore de données (${error.name})`;
@@ -290,6 +290,7 @@ class FeatureLab {
           let horizontal = 0;
           let vertical = 0;
           frame.detectedPlanes.forEach((plane) => { if (plane.orientation === 'vertical') vertical++; else horizontal++; });
+          if (vertical) ev['plane-detection'].walls = true;
           if (horizontal + vertical) {
             ev['plane-detection'].samples++;
             ev['plane-detection'].detail = `${horizontal} plan(s) horizontal(aux) (sol), ${vertical} vertical(aux) (murs)`;
@@ -360,8 +361,20 @@ class FeatureLab {
     }
   }
 
-  /** Live panel over the camera. */
+  /** Live panel over the camera: what to do (ticked as it happens), then each feature. */
   renderLive(pose, seconds) {
+    const tasks = labTasks(this.evidence);
+    const available = tasks.filter((task) => task.available);
+    const done = available.filter((task) => task.done).length;
+    $('xr-tasks').replaceChildren(...tasks.map((task) => {
+      const item = document.createElement('li');
+      item.className = !task.available ? 'is-na' : task.done ? 'is-done' : '';
+      item.textContent = `${!task.available ? '–' : task.done ? '✓' : '○'} ${task.text}${task.available ? '' : ' (non disponible sur ce téléphone)'}`;
+      return item;
+    }));
+    $('xr-tasks-status').textContent = available.length && done === available.length
+      ? 'Tout est testé ✓ — touchez « Terminer et voir le bilan ».'
+      : `${done} / ${available.length} fait · pas de limite de temps, prenez votre temps.`;
     const position = pose ? pose.transform.position : null;
     const heading = pose ? headingOf(pose.transform.orientation) : 0;
     $('xr-pose').textContent = position
@@ -406,6 +419,16 @@ class FeatureLab {
     }));
     $('lab-results-card').hidden = false;
     $('btn-copy-lab').disabled = false;
+    $('lab-report').value = this.report;
+    $('lab-report-card').hidden = false;
+    $('btn-share-lab').hidden = !navigator.share;
+    $('lab-report-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async shareReport() {
+    const text = this.report || $('lab-report').value;
+    if (!text || !navigator.share) return;
+    try { await navigator.share({ title: 'Rapport du laboratoire WebXR', text }); } catch { /* cancelled */ }
   }
 
   async copyReport(button) {
@@ -424,10 +447,20 @@ class FeatureLab {
     // No await before requestSession(): the call stays inside the tap
     $('btn-start-xr').addEventListener('click', () => { this.start(); });
     $('btn-copy-lab').addEventListener('click', (event) => this.copyReport(event.currentTarget));
+    $('btn-copy-lab-2').addEventListener('click', (event) => this.copyReport(event.currentTarget));
+    $('btn-share-lab').addEventListener('click', () => this.shareReport());
     $('xr-overlay').addEventListener('beforexrselect', (event) => event.preventDefault());
     $('lab-target').src = TARGET_URL;
     try {
-      if (localStorage.getItem('iw.xrLab.lastReport')) $('btn-copy-lab').disabled = false;
+      const last = localStorage.getItem('iw.xrLab.lastReport');
+      if (last) {
+        // The last report stays available after a reload
+        this.report = last;
+        $('btn-copy-lab').disabled = false;
+        $('lab-report').value = last;
+        $('lab-report-card').hidden = false;
+        $('btn-share-lab').hidden = !navigator.share;
+      }
     } catch { /* private mode */ }
   }
 }

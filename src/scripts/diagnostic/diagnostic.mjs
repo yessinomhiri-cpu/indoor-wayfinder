@@ -24,7 +24,7 @@
  * ==========================================================================
  */
 
-export const APP_VERSION = '4.3.2';
+export const APP_VERSION = '4.3.3';
 
 /** Check outcomes. */
 export const STATUS = Object.freeze({
@@ -39,7 +39,7 @@ export const STATUS = Object.freeze({
 export const WEBXR_WEBGPU_FLAG = 'chrome://flags/#webxr-webgpu-binding';
 
 /** Duration of the real AR session test. */
-const AR_TEST_DURATION_MS = 20000;
+const AR_TEST_DURATION_MS = 60000;  // 60 s: time to aim at the floor and move around (the stop button ends it sooner)
 
 /** Files that must be in the Service Worker cache for the offline demo. */
 const OFFLINE_REQUIRED = [

@@ -17,7 +17,7 @@
  * ==========================================================================
  */
 
-export const LAB_VERSION = '4.3.2';
+export const LAB_VERSION = '4.3.3';
 
 /** Chrome flags that expose features still in incubation on Android. */
 export const FLAGS = Object.freeze({
@@ -184,6 +184,29 @@ export function formatLabReport(meta, evidence) {
     if (row.fix) lines.push(`      → ${row.fix}`);
   }
   return lines.join('\n');
+}
+
+/**
+ * labTasks
+ * --------
+ * What the tester does during the session, in order, each ticked as soon as
+ * the feature delivers it; a task is unavailable when its feature was not
+ * granted.
+ *
+ * @param {Object<string, Object>} evidence
+ * @returns {{id: string, text: string, available: boolean, done: boolean}[]}
+ */
+export function labTasks(evidence) {
+  const ev = (id) => evidence[id] || {};
+  const task = (id, feature, text, done) => ({ id, text, available: Boolean(ev(feature).granted), done: Boolean(ev(feature).granted && done) });
+  return [
+    task('floor', 'hit-test', 'Visez le sol à 1–2 m devant vous et bougez lentement', ev('hit-test').samples > 0),
+    task('anchor', 'anchors', 'Gardez le sol visé : une ancre s’y pose toute seule', ev('anchors').samples > 0),
+    task('wall', 'plane-detection', 'Balayez lentement un mur avec le téléphone', Boolean(ev('plane-detection').walls)),
+    task('depth', 'depth-sensing', 'Approchez la main à 50 cm devant la caméra', Boolean(ev('depth-sensing').near)),
+    task('image', 'image-tracking', 'Montrez le logo affiché sur le PC (page du laboratoire)', ev('image-tracking').samples > 0),
+    task('light', 'light-estimation', 'Rien à faire : la lumière est mesurée toute seule', ev('light-estimation').samples > 0)
+  ];
 }
 
 /** Heading (degrees, 0 = initial forward, clockwise) of an XR orientation quaternion. */
