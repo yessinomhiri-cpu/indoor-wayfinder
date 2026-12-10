@@ -6,7 +6,7 @@
   Authors      : Amin, Yassine, Oussema
   Created      : 2026-11-04
   Modified     : 2026-12-10
-  Version      : 4.6.0 (phone link: AR guidance arrow; « QR du départ » sheet and icon button, phone link sheet; full-screen shell: search bar, map rail, bottom dock, first-person walk)
+  Version      : 4.7.0 (Scanner reads door plaques; phone link: AR guidance arrow; « QR du départ » sheet and icon button, phone link sheet; full-screen shell: search bar, map rail, bottom dock, first-person walk)
   Description  : Application shell. The WebGPU view fills the screen; the
                  interface floats over it and stays small:
                    - top: search bar ("Où allez-vous ?") and a menu;
@@ -45,7 +45,8 @@
       "three/tsl":     "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
       "jsqr":          "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm",
-      "qrcode-generator": "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm"
+      "qrcode-generator": "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm",
+      "tesseract.js":  "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js"
     }
   }
   </script>
@@ -391,7 +392,8 @@
       </div>
 
       <div class="scan-guidance">
-        <p class="scan-guidance-primary">Scannez le QR code le plus proche</p>
+        <p class="scan-guidance-primary">Scannez un QR code ou la plaque d’une porte</p>
+        <p id="scan-plaque" class="scan-plaque" aria-live="polite"></p>
         <p class="scan-guidance-secondary">Cadrez un repère mural pour calibrer votre position intérieure et synchroniser le graphe AR.</p>
         <!-- Shown when the camera cannot start: the reason and the fix -->
         <div id="scan-error" class="scan-error" role="alert" hidden>
@@ -404,7 +406,7 @@
         </div>
         <label class="qr-upload-btn">
           <input id="qr-file-input" type="file" accept="image/*" />
-          <span>Importer une image QR</span>
+          <span>Importer une photo (QR ou plaque)</span>
         </label>
       </div>
     </div>

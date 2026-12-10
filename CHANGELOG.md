@@ -3,6 +3,38 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.7.0] - 2026-12-10
+
+**Placed by the door plaque: no QR code, no searching.**
+
+### Added
+
+- **The Scanner reads door plaques** (`src/scripts/sensors/plaque-reader.mjs`,
+  `src/scripts/core/auto-locate.mjs`): while it looks for a QR code, the
+  camera image is also read every 1.2 s; a plaque « A2-05 » (or « Salle A
+  2.05 », « Amphi Ibn Rochd »…) read twice in a row places the user at that
+  room, floor included. An imported photo without a QR code is read too.
+- Text engine: Chrome's built-in TextDetector when the phone has it,
+  otherwise Tesseract.js 5.1.1 (WebAssembly, run on the phone: no image
+  leaves it), loaded from jsDelivr only then (~7 MB, once).
+- Matching from the building data: room codes « letter, floor, number »
+  and distinctive place names, tolerant of the usual misreads (O/0, I/1,
+  S/5…). Generic: any building with numbered doors.
+- Tests: plaque matching — 115 tests.
+
+### Checked
+
+- In Chrome, 7 plaque photos drawn on a wall, imported in the Scanner: 6
+  placed at the right room (straight, tilted −10° to +8°, noise, a second
+  line, a name plaque « Amphi Ibn Rochd »); missed: small text tilted 4°.
+  « Sortie » is refused. 0.3–2.6 s per photo once the reader is loaded.
+- Measured on the way: Tesseract reads nothing on a plaque tilted by more
+  than ~3° or with very big letters, so each attempt uses a variant
+  (straightened ±3° / ±5° / ±10°, resized; the camera cycles through them,
+  a photo tries them all); the sparse page mode read nothing at all.
+- Not checked: real SUP'COM plaques (their size, font, reflections) and
+  whether the app's room codes match them.
+
 ## [4.6.0] - 2026-12-10
 
 **AR guidance on the phone, in sync with the PC: a 3D arrow, chevrons on the floor, a pin over the destination, and each step reached shown on both.**

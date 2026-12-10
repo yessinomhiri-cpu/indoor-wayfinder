@@ -40,6 +40,12 @@ porte du local.
 4. Ouvrir les liens sur le **lien Vercel** (pas en local) : le QR de
    jumelage reprend l'adresse de la page du PC.
 
+### Variante : placé par la plaque de la porte (v4.7.0)
+
+Sur le téléphone, **Scanner**, puis viser la plaque « A2-05 » du bureau à
+1 m environ : « Vous êtes ici : Local A2-05 ». À essayer la veille sur la
+vraie plaque (taille, reflets) ; le lecteur se charge une fois (connexion).
+
 ### Variante : le téléphone seul, placé par un QR code
 
 Sur n'importe quel écran : choisir le départ **Local A2-05** (et la
