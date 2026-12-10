@@ -484,7 +484,16 @@ Le QR contient l'indice du broker du PC (`&b=0`) : le téléphone s'y connecte
 d'abord. Si la connexion tombe, `LinkChannel` émet `link-lost`, réessaie le
 même broker toutes les 2 s et émet `link-back` (2,5 s mesurées) ; le
 téléphone l'affiche dans la couche AR. *Je suis au départ* n'est actif
-qu'après 1 s de suivi réel (`!emulatedPosition`) et le sol trouvé. Les
+qu'après 1 s de suivi réel (`!emulatedPosition`) et le sol trouvé — v4.7.1 :
+le sol attendu 2,5 s au plus (hauteur estimée sous le téléphone), 6 s au
+plus en tout ; puis départ automatique après 3 s de compte à rebours
+(`startPanel`). Le calage est renvoyé toutes les 2,5 s (4 essais) tant que
+le PC n'a pas répondu `calibrated` (`sendCalibrate`) ; le PC reconnaît un
+calage renvoyé (même `ts`) et répond sans recaler. Sans guidage 3 s après
+le calage, le téléphone dit attendre le PC (page du PC visible : sa vue 3D
+calcule le guidage à chaque image). Vérifié avec une session WebXR simulée
+reliée à un vrai onglet PC : sol jamais vu → départ seul à 8,5 s ; réponse
+du PC perdue → renvoi, flèche dessinée ; PC muet → message après 4 essais. Les
 poses `tracking: false` ne déplacent plus le marcheur ; `ar-started`
 prévient le PC. Le tangage suivi est amorti (×0,6) et limité à ±20°.
 

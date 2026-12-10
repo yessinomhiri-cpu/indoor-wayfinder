@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
  * Modified     : 2026-12-10
- * Version      : 4.6.0 (3D guidance arrow, floor chevrons and destination pin drawn in AR with WebGPU; steps reached; 10 poses/s)
+ * Version      : 4.7.1 (the AR start never stalls: automatic start after 3 s, calibration resent until the PC answers, waits explained)
  * Description  : Phone side of the phone ↔ PC link (phone.html, opened by
  *                scanning the QR code shown on the PC). It joins the PC's
  *                room, then one explicit button « Démarrer la réalité
@@ -27,6 +27,13 @@
  *                hit test) and a pin over the destination, with WebGPU, at
  *                its own frame rate (xr/guide-renderer.mjs), and shows (and
  *                vibrates) each step reached, as the PC does.
+ *                v4.7.1: the start could stall on the « localising » card
+ *                (button grey until the floor was seen; a calibration lost
+ *                on the relay was never answered). Now « Je suis au départ »
+ *                is offered once the tracking is steady (the floor is
+ *                awaited 2.5 s at most, 6 s at most in all) and happens by
+ *                itself after a 3 s countdown; the calibration is resent
+ *                until the PC answers, and every wait says what it waits for.
  * ==========================================================================
  */
 
@@ -40,6 +47,12 @@ import { GuideRenderer } from './guide-renderer.mjs';
 // at 15 per second (bursts of 0.4 s without a pose), none at 10
 const SEND_EVERY_MS = 100;
 const STEADY_MS = 1000;            // tracking steady this long before « Je suis au départ »
+const FLOOR_WAIT_MS = 2500;        // then the floor awaited at most this long (else the guess under the phone)
+const READY_AT_MOST_MS = 6000;     // « Je suis au départ » offered after this in any case
+const AUTO_START_MS = 3000;        // countdown before the automatic « Je suis au départ »
+const RESEND_MS = 2500;            // calibration resent if the PC has not answered
+const RESEND_TRIES = 4;
+const GUIDE_WAIT_MS = 3000;        // after the calibration, the PC's guidance expected within
 const SPACE_NAME = { unbounded: 'illimité (unbounded)', 'local-floor': 'au sol (local-floor)', local: 'local' };
 const EYE_TO_FLOOR = 1.35;         // floor guess under the phone until the hit test finds it
 const NEXT_STEP = {
@@ -115,6 +128,9 @@ class PhoneCompanion {
       this.anchor = message;
       this.showAnchor();
     } else if (message.t === 'calibrated') {
+      clearTimeout(this.calibrateTimer);
+      this.calibrating = null;
+      this.calibratedAt = performance.now();
       this.calibrated = true;
       $('xr-calibrate').hidden = true;
       $('xr-guidance').hidden = false;
@@ -241,6 +257,11 @@ class PhoneCompanion {
     $('xr-note').textContent = `Suivi ${SPACE_NAME[this.spaceType] || this.spaceType}. Placez-vous au départ.`;
     this.link.send({ t: 'ar-started', space: this.spaceType });
     this.steadySince = null;
+    this.firstFrame = null;
+    this.offered = false;      // « Je suis au départ » offered (stays so)
+    this.autoAt = null;        // time of the automatic start
+    this.autoOff = false;      // after a failed calibration: by hand only
+    this.calibrating = null;
     this.updateCalibrate(false, 'Bougez doucement le téléphone…');
 
     let lastSent = 0;
@@ -248,6 +269,7 @@ class PhoneCompanion {
     const onFrame = (time, frame) => {
       if (!this.session) return;
       session.requestAnimationFrame(onFrame);
+      if (this.firstFrame == null) this.firstFrame = time;
       const pose = frame.getViewerPose(space);
       if (pose) {
         this.lastPose = poseMessage(pose.transform, !pose.emulatedPosition, time);
@@ -301,13 +323,11 @@ class PhoneCompanion {
       }
       if (time - lastPanel > 300) {
         lastPanel = time;
-        if (!this.calibrated) {
+        if (!this.calibrated && !this.calibrating) {
           $('xr-facing').textContent = this.facingHint();
-          // « Je suis au départ » only once the tracking is steady and the
-          // floor found: calibrating while ARCore starts up shifts the walk
-          const steady = this.steadySince != null && time - this.steadySince > STEADY_MS;
-          const floor = this.sensors.floor || !hitSource;
-          this.updateCalibrate(steady && floor, !steady ? 'Bougez doucement le téléphone…' : 'Visez le sol un instant…');
+          this.startPanel(time, Boolean(this.sensors.floor || !hitSource));
+        } else if (this.calibrated && !this.guide && performance.now() - this.calibratedAt > GUIDE_WAIT_MS) {
+          $('xr-note').textContent = '⏳ En attente du guidage du PC… La page du PC doit rester ouverte et visible (pas en veille, pas réduite).';
         }
         const s = this.sensors;
         $('xr-sensors').textContent = [
@@ -337,19 +357,66 @@ class PhoneCompanion {
     return this.floorY != null && Math.abs(this.floorY - guess) < 0.9 ? this.floorY : guess;
   }
 
-  /** Enables « Je suis au départ » (or says what it waits for). */
-  updateCalibrate(ready, waiting) {
-    const button = $('btn-xr-calibrate');
-    button.disabled = !ready;
-    button.textContent = ready ? (this.calibrateLabel || 'Je suis au départ') : waiting;
+  /**
+   * Before the calibration: « Je suis au départ » is offered once the
+   * tracking is steady (calibrating while ARCore starts up shifts the walk)
+   * and the floor seen — but never waits for ever: the floor at most
+   * FLOOR_WAIT_MS more (the guess under the phone is used), READY_AT_MOST_MS
+   * in all. Then it happens by itself after AUTO_START_MS.
+   */
+  startPanel(time, floor) {
+    const steadyFor = this.steadySince != null ? time - this.steadySince : 0;
+    const elapsed = time - (this.firstFrame ?? time);
+    if (!this.offered) {
+      const steady = steadyFor > STEADY_MS;
+      this.offered = (steady && (floor || steadyFor > STEADY_MS + FLOOR_WAIT_MS)) || elapsed > READY_AT_MOST_MS;
+      if (!this.offered) {
+        this.updateCalibrate(false, !steady ? 'Bougez doucement le téléphone…' : 'Visez le sol un instant…');
+        return;
+      }
+      if (this.steadySince == null) $('xr-note').textContent = '⚠ Suivi AR encore instable (visez une zone éclairée et texturée) — départ possible quand même.';
+    }
+    const label = this.calibrateLabel || 'Je suis au départ';
+    if (this.autoOff) { this.updateCalibrate(true, label); return; }
+    if (this.autoAt == null) this.autoAt = time + AUTO_START_MS;
+    const left = Math.ceil((this.autoAt - time) / 1000);
+    if (left <= 0) { this.calibrate(); return; }
+    this.updateCalibrate(true, `${label} — auto dans ${left} s`);
   }
 
-  /** « Je suis au départ » : the PC fixes the start and the heading. */
+  /** Enables « Je suis au départ » (or says what it waits for). */
+  updateCalibrate(ready, text) {
+    const button = $('btn-xr-calibrate');
+    button.disabled = !ready;
+    button.textContent = text;
+  }
+
+  /** « Je suis au départ » (tapped or automatic): the PC fixes the start and the heading. */
   calibrate() {
-    if (!this.lastPose || $('btn-xr-calibrate').disabled) return;
+    if (!this.lastPose || this.calibrated || this.calibrating || !this.offered) return;
     const heading = this.compass.absolute && this.compass.heading != null ? this.compass.heading : null;
-    this.link.send({ t: 'calibrate', p: this.lastPose.p, q: this.lastPose.q, ts: this.lastPose.ts, heading, fovY: this.fovY ? Math.round(this.fovY * 10) / 10 : null });
-    $('xr-note').textContent = 'Calage envoyé au PC…';
+    this.calibrating = { t: 'calibrate', p: this.lastPose.p, q: this.lastPose.q, ts: this.lastPose.ts, heading, fovY: this.fovY ? Math.round(this.fovY * 10) / 10 : null };
+    this.calibrateTries = 0;
+    this.updateCalibrate(false, 'Calage…');
+    this.sendCalibrate();
+  }
+
+  /** The same calibration again until the PC answers (a relay message can be lost). */
+  sendCalibrate() {
+    clearTimeout(this.calibrateTimer);
+    if (!this.calibrating || this.calibrated || !this.session) return;
+    if (this.calibrateTries >= RESEND_TRIES) {
+      this.calibrating = null;
+      this.autoOff = true;
+      const label = this.calibrateLabel || 'Je suis au départ';
+      this.updateCalibrate(true, label);
+      $('xr-note').textContent = `⚠ Le PC ne répond pas : la page du PC doit rester ouverte et visible, Internet des deux côtés. Touchez « ${label} » pour réessayer.`;
+      return;
+    }
+    this.calibrateTries++;
+    this.link.send(this.calibrating);
+    $('xr-note').textContent = this.calibrateTries === 1 ? 'Calage envoyé au PC…' : `Le PC n’a pas encore répondu… nouvel essai (${this.calibrateTries}/${RESEND_TRIES})`;
+    this.calibrateTimer = setTimeout(() => this.sendCalibrate(), RESEND_MS);
   }
 
   /** « Recaler » : the user faces the way the route goes. */
@@ -362,6 +429,8 @@ class PhoneCompanion {
   onEnd() {
     this.session = null;
     this.calibrated = false;
+    this.calibrating = null;
+    clearTimeout(this.calibrateTimer);
     document.body.classList.remove('is-xr');
     $('xr-overlay').classList.remove('is-active');
     $('xr-calibrate').hidden = false;
