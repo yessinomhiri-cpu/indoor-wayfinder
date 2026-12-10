@@ -134,6 +134,20 @@ mettre un ascenseur ou un escalier hors service, fermer une salle ;
 l'itinéraire change aussitôt et les portes vitrées s'ouvrent ou se ferment
 en 3D (voyant vert / rouge).
 
+## Le QR code de votre départ
+
+Pas de QR code collé là où vous êtes ? Créez-le :
+
+1. Choisissez votre départ dans la liste (*Départ : scannez un QR ou
+   choisissez…*), par exemple **Local A2-05**, et si vous voulez la
+   destination.
+2. Dans la pastille **Départ** en bas, touchez **QR** : le QR code de ce lieu
+   s'affiche (avec la destination si vous l'avez choisie).
+3. Sur le téléphone, scannez-le avec l'**appareil photo** (l'application
+   s'ouvre déjà placée à ce départ) ou dans l'application avec **Scanner**.
+   « Vous êtes ici : … » confirme la position.
+4. **Imprimer pour la porte** imprime la carte seule, à coller au mur.
+
 ## Relier un téléphone au PC (jumeau numérique)
 
 La vue 3D du PC peut suivre un téléphone qui marche dans le bâtiment.

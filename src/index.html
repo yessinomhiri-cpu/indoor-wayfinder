@@ -5,8 +5,8 @@
   Team         : SUP'COM SIA – Indoor Wayfinder
   Authors      : Amin, Yassine, Oussema
   Created      : 2026-11-04
-  Modified     : 2026-11-28
-  Version      : 4.1.0 (full-screen shell: search bar, map rail, bottom dock, first-person walk)
+  Modified     : 2026-12-10
+  Version      : 4.5.0 (« QR du départ » sheet, phone link sheet; full-screen shell: search bar, map rail, bottom dock, first-person walk)
   Description  : Application shell. The WebGPU view fills the screen; the
                  interface floats over it and stays small:
                    - top: search bar ("Où allez-vous ?") and a menu;
@@ -310,6 +310,10 @@
           <span class="position-dot" aria-hidden="true"></span>
           <span class="position-text">Départ : <strong id="position-label">—</strong></span>
           <button id="btn-rescan" class="link-btn" type="button">Changer</button>
+          <button id="btn-start-qr" class="link-btn start-qr-btn" type="button" aria-haspopup="dialog" aria-controls="place-qr-sheet" title="QR code de ce départ, à scanner avec le téléphone">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>
+            QR
+          </button>
         </div>
         <button id="btn-start-ar" class="action-btn btn-action-secondary" type="button" disabled title="Choisissez un départ et une destination pour commencer le guidage">
           <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
@@ -434,6 +438,33 @@
           <li data-step="calibrated" data-state="todo"><span class="pair-step-text">Au départ : « Je suis au départ » — la vue 3D s’ouvre et suit le téléphone</span></li>
         </ol>
         <p class="pair-url"><span id="pair-url"></span></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="place-qr-sheet" class="destination-sheet pair-sheet place-qr-sheet" role="dialog" aria-modal="true" aria-labelledby="place-qr-title" aria-hidden="true" inert>
+    <div class="sheet-drag-handle-bar"><div class="sheet-drag-pill"></div></div>
+    <div class="sheet-header">
+      <div>
+        <h2 id="place-qr-title" class="sheet-title">QR du départ</h2>
+        <p class="sheet-subtitle">Scannez-le avec le téléphone : il se place à ce départ.</p>
+      </div>
+      <button id="btn-close-place-qr" class="icon-btn" type="button" aria-label="Fermer le QR du départ">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="pair-body">
+      <div id="place-qr-code" class="pair-qr" aria-label="QR code du départ"></div>
+      <div class="pair-side">
+        <p class="place-qr-name"><strong id="place-qr-name">—</strong> · <span id="place-qr-level"></span></p>
+        <p id="place-qr-trip" class="place-qr-trip"></p>
+        <ol class="pair-steps">
+          <li data-state="pending"><span class="pair-step-text">Placez-vous à ce départ (à sa porte pour un local).</span></li>
+          <li data-state="pending"><span class="pair-step-text">Téléphone : appareil photo, ou dans l’application <strong>Scanner</strong> → visez ce QR.</span></li>
+          <li data-state="pending"><span class="pair-step-text">« Vous êtes ici : … » s’affiche : choisissez la destination si besoin, puis <strong>Guidage</strong>.</span></li>
+        </ol>
+        <button id="btn-print-place-qr" class="action-btn btn-action-secondary" type="button">Imprimer pour la porte</button>
+        <p class="pair-url"><span id="place-qr-url"></span></p>
       </div>
     </div>
   </section>

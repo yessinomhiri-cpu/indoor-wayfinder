@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
  * Modified     : 2026-12-10
- * Version      : 4.4.2 (phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
+ * Version      : 4.5.0 (« QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
  * Description  : Application controller and NavigationService facade: wires
  *                the QR scanner, the SUP'COM campus model and router, the
  *                WebGPU 3D view, immersive-ar guidance, compass, outdoor GPS,
@@ -27,6 +27,7 @@ import { ImmersiveView } from '../render/immersive/immersive-view.mjs';
 import { ImmersiveHud } from '../ui/immersive-hud.mjs';
 import { SearchResults } from '../ui/search-results.mjs';
 import { PhonePairing } from '../ui/phone-pairing.mjs';
+import { PlaceQrSheet, readPlaceQr } from '../ui/place-qr.mjs';
 import { ARGuide, isUserActivationError } from '../xr/ar-session.mjs';
 import { CameraGuide } from '../xr/camera-guide.mjs';
 import { Voice, VoiceAnnouncer } from '../guidance/voice.mjs';
@@ -35,7 +36,7 @@ import { Compass, GpsTracker, shortCardinal } from '../sensors/geo.mjs';
 import { SurveyStore } from '../core/survey-store.mjs';
 import { hasWebGPU } from '../render/webgpu.mjs';
 
-const APP_VERSION = '4.4.2';
+const APP_VERSION = '4.5.0';
 const WALKING_SPEED = 1.2; // m/s
 
 // ---------------------------------------------------------------------------
@@ -626,10 +627,12 @@ function setupTouchDismissSheet(sheet, handle) {
 // ===========================================================================
 
 function handleQrDetection(rawQrCode) {
-  const value = (rawQrCode || '').trim();
+  // A printed place id, or a « QR du départ » link (?depart=ID&destination=ID)
+  const { placeId: value, destinationId } = readPlaceQr(rawQrCode);
   if (!buildingMap) { showStatusToast('Plan du bâtiment en cours de chargement…', 3000); return; }
   const resumeCamera = resumeCameraAfterScan;
   if (setCurrentPlace(value, 'qr')) {
+    if (destinationId && !currentDestinationId && buildingMap.getPlace(destinationId)) selectDestination(destinationId);
     resumeCameraAfterScan = false;
     if ('vibrate' in navigator) {
       try { navigator.vibrate([100, 50, 100]); } catch (error) { /* not supported */ }
@@ -1450,8 +1453,22 @@ function initUIEventListeners() {
     const id = startSelectElement.value;
     if (id && setCurrentPlace(id, 'manual')) {
       const place = buildingMap.getPlace(id);
-      showStatusToast(`Départ : ${place.name} (${levelShort(place.level)})`, 3000);
+      showStatusToast(`Départ : ${place.name} (${levelShort(place.level)}) — « QR » pour le scanner avec le téléphone`, 4000);
     }
+  });
+
+  // « QR du départ »: the chosen start's QR, scanned by the phone to stand there
+  const placeQrSheet = new PlaceQrSheet({
+    sheet: $('place-qr-sheet'),
+    backdrop: sheetBackdropElement,
+    inertWhileOpen: [uiOverlayElement, mapViewElement],
+    levelName: (level) => buildingMap.levelName(level)
+  });
+  sheetBackdropElement.addEventListener('click', () => placeQrSheet.close());
+  $('btn-start-qr').addEventListener('click', () => {
+    const place = currentPosition && currentPosition.placeId && buildingMap.getPlace(currentPosition.placeId);
+    if (!place) { showStatusToast('Choisissez d’abord un départ (un lieu du plan)', 3500); return; }
+    placeQrSheet.open(place, currentDestinationId ? buildingMap.getPlace(currentDestinationId) : null);
   });
 
   qrFileInput.addEventListener('change', async () => {
