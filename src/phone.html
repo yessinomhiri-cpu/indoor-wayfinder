@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!--
+  ==========================================================================
+  Module       : phone.html
+  Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+  Team         : SUP'COM SIA – Indoor Wayfinder
+  Authors      : Amin, Yassine, Oussema
+  Created      : 2026-12-10
+  Modified     : 2026-12-10
+  Version      : 4.4.0 (phone ↔ PC link)
+  Description  : Phone side of the phone ↔ PC link, opened by scanning the QR
+                 code shown on the PC. One button starts the WebXR AR session
+                 (WebGPU); « Je suis au départ » calibrates; then the phone's
+                 movements drive the PC's 3D view, and the PC's guidance is
+                 shown over the camera. Logic in scripts/xr/phone-companion.mjs.
+  ==========================================================================
+-->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070913" />
+  <title>Téléphone relié — Indoor Wayfinder</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+  <link rel="stylesheet" href="styles/phone.css" />
+  <script type="module" src="scripts/xr/phone-companion.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Téléphone relié au PC</h1>
+      <span class="room">salle <strong id="phone-room">—</strong></span>
+    </header>
+    <p id="phone-status" class="status" aria-live="polite">Connexion…</p>
+
+    <dl class="trip">
+      <dt>Départ</dt><dd id="phone-start">—</dd>
+      <dt>Destination</dt><dd id="phone-destination">—</dd>
+    </dl>
+
+    <button id="btn-phone-ar" class="primary big" type="button" disabled>Démarrer la réalité augmentée</button>
+
+    <ol class="howto">
+      <li>Touchez <strong>Démarrer la réalité augmentée</strong> et autorisez la caméra.</li>
+      <li>Placez-vous <strong>au point de départ</strong>, tournez-vous dans le sens du couloir, puis touchez <strong>Je suis au départ</strong>.</li>
+      <li>Marchez en tenant le téléphone devant vous : sur le PC, la vue 3D de SUP’COM avance et tourne avec vous.</li>
+      <li>Si la direction dérive, faites face au couloir et touchez <strong>Recaler</strong>.</li>
+    </ol>
+  </main>
+
+  <!-- ==================== Over the camera (dom-overlay root) ==================== -->
+  <div id="xr-overlay" class="xr-overlay">
+    <div class="xr-top">
+      <div id="xr-calibrate" class="xr-card">
+        <strong id="xr-calibrate-title">Placez-vous au départ</strong>
+        <p>Tournez-vous dans le sens du couloir, téléphone devant vous, puis touchez le bouton.</p>
+        <button id="btn-xr-calibrate" class="primary" type="button">Je suis au départ</button>
+      </div>
+      <div id="xr-guidance" class="xr-card" hidden>
+        <div id="xr-instruction" class="xr-instruction">—</div>
+        <div id="xr-place" class="xr-place"></div>
+      </div>
+      <div id="xr-note" class="xr-note"></div>
+      <div id="xr-sensors" class="xr-sensors"></div>
+    </div>
+    <div class="xr-actions">
+      <button id="btn-xr-align" type="button">Recaler</button>
+      <button id="btn-xr-end" type="button">Terminer</button>
+    </div>
+  </div>
+</body>
+</html>

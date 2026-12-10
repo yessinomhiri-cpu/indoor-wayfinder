@@ -15,7 +15,7 @@
  * ==========================================================================
  */
 
-const CACHE_NAME = 'indoor-wayfinder-v4.3.4';
+const CACHE_NAME = 'indoor-wayfinder-v4.4.0';
 const SCOPE_URL = self.registration.scope;
 
 /** Application files required to boot the shell offline. */
@@ -32,6 +32,7 @@ const APP_SHELL = [
   new URL('diagnostic.html', SCOPE_URL).href,
   new URL('index.html', SCOPE_URL).href,
   new URL('manifest.webmanifest', SCOPE_URL).href,
+  new URL('phone.html', SCOPE_URL).href,
   new URL('scripts/app/app.mjs', SCOPE_URL).href,
   new URL('scripts/app/boot-guard.mjs', SCOPE_URL).href,
   new URL('scripts/core/access.mjs', SCOPE_URL).href,
@@ -47,9 +48,12 @@ const APP_SHELL = [
   new URL('scripts/diagnostic/diagnostic.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/ar-guidance.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/nav-format.mjs', SCOPE_URL).href,
+  new URL('scripts/guidance/phone-pose.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/route-follower.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/route-path.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/voice.mjs', SCOPE_URL).href,
+  new URL('scripts/link/mqtt-socket.mjs', SCOPE_URL).href,
+  new URL('scripts/link/phone-link.mjs', SCOPE_URL).href,
   new URL('scripts/main.mjs', SCOPE_URL).href,
   new URL('scripts/render/animation-loop.mjs', SCOPE_URL).href,
   new URL('scripts/render/building/doors.mjs', SCOPE_URL).href,
@@ -71,11 +75,13 @@ const APP_SHELL = [
   new URL('scripts/sensors/qr-scanner.mjs', SCOPE_URL).href,
   new URL('scripts/ui/access-panel.mjs', SCOPE_URL).href,
   new URL('scripts/ui/immersive-hud.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/phone-pairing.mjs', SCOPE_URL).href,
   new URL('scripts/ui/search-results.mjs', SCOPE_URL).href,
   new URL('scripts/xr/ar-session.mjs', SCOPE_URL).href,
   new URL('scripts/xr/camera-guide.mjs', SCOPE_URL).href,
   new URL('scripts/xr/feature-lab.mjs', SCOPE_URL).href,
   new URL('scripts/xr/image-target.mjs', SCOPE_URL).href,
+  new URL('scripts/xr/phone-companion.mjs', SCOPE_URL).href,
   new URL('scripts/xr/xr-features.mjs', SCOPE_URL).href,
   new URL('styles/access.css', SCOPE_URL).href,
   new URL('styles/accessibility.css', SCOPE_URL).href,
@@ -85,6 +91,8 @@ const APP_SHELL = [
   new URL('styles/diagnostic.css', SCOPE_URL).href,
   new URL('styles/fallback.css', SCOPE_URL).href,
   new URL('styles/guidance.css', SCOPE_URL).href,
+  new URL('styles/pair.css', SCOPE_URL).href,
+  new URL('styles/phone.css', SCOPE_URL).href,
   new URL('styles/route-card.css', SCOPE_URL).href,
   new URL('styles/scan.css', SCOPE_URL).href,
   new URL('styles/search.css', SCOPE_URL).href,
@@ -101,7 +109,8 @@ const CDN_ASSETS = [
   'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js',
   'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js',
   'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js',
-  'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm'
+  'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm',
+  'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm'
 ];
 
 /**

@@ -72,7 +72,17 @@ export class ImmersiveHud {
    * @param {import('../core/router.mjs').Router} router
    * @param {string} destinationId
    */
-  open(route, router, destinationId) {
+  /** A phone starts (or stops, null) driving the walk already open. */
+  setRemote(remote) {
+    this.remote = remote;
+    this.hud.classList.toggle('is-following', Boolean(remote));
+    this.view.setRemote(remote);
+  }
+
+  open(route, router, destinationId, { remote = null, onState = null } = {}) {
+    this.remote = remote;
+    this.onState = onState;
+    this.hud.classList.toggle('is-following', Boolean(remote));
     document.body.classList.add('is-immersive');
     this.hud.hidden = false;
     this.arrival.hidden = true;
@@ -85,7 +95,8 @@ export class ImmersiveHud {
       destinationId,
       onUpdate: (state) => this.#render(state),
       onEnd: () => this.#closed(),
-      onReroute: (newRoute) => this.onReroute(newRoute)
+      onReroute: (newRoute) => this.onReroute(newRoute),
+      remote
     });
     if (!started) this.#closed();
     else window.dispatchEvent(new Event('resize'));
@@ -107,6 +118,7 @@ export class ImmersiveHud {
   // ------------------------------------------------------------- render
 
   #render(state) {
+    if (this.onState) this.onState(state);
     if (state.transition) {
       this.fade.classList.remove('is-on');
       void this.fade.offsetWidth; // restart the animation

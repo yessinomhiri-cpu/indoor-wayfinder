@@ -81,7 +81,9 @@ export class ImmersiveView {
    * @param {Function} [options.onReroute] – (route) new route after leaving it.
    * @returns {boolean}
    */
-  start(route, { router, destinationId, onUpdate = () => {}, onEnd = () => {}, onReroute = () => {} }) {
+  start(route, { router, destinationId, onUpdate = () => {}, onEnd = () => {}, onReroute = () => {}, remote = null }) {
+    // remote: a phone whose real movements drive the walker ({ current() → pose on the plan })
+    this.remote = remote;
     if (this.active) this.stop();
     this.destination = this.map.buildingMap.getPlace(destinationId);
     route = this.#toDoor(route);
@@ -127,7 +129,7 @@ export class ImmersiveView {
     const loop = this.map.loop;
     loop.add(this);
     loop.setView(this);
-    this.controls.enable();
+    if (!this.remote) this.controls.enable(); // following a phone: no keyboard / mouse walking
     this.active = true;
     this.#emit(true);
     return true;
@@ -183,6 +185,48 @@ export class ImmersiveView {
     this.#unstick();
     this.#faceRouteAhead();
     this.#emit(true, { transition: true });
+  }
+
+  /**
+   * Starts / stops following a phone during the walk (null: the keyboard and
+   * mouse walk again, from where the phone left the walker).
+   */
+  setRemote(remote) {
+    this.remote = remote;
+    if (!this.active) return;
+    if (remote) this.controls.disable();
+    else this.controls.enable();
+  }
+
+  /**
+   * The walker follows the phone: position eased toward the phone's (kept on
+   * walkable floor), heading and pitch eased toward the phone's, floor
+   * changed when the phone climbs or goes down a floor.
+   */
+  #followRemote(remote, delta) {
+    const map = this.map.buildingMap;
+    if (remote.level !== this.player.level && map.levels.includes(remote.level)) {
+      this.player = { x: remote.x, y: remote.y, level: remote.level };
+      this.s = null;
+      this.#showLevel(remote.level);
+    }
+    let { x, y } = remote;
+    const cell = map.cellIndex(x, y);
+    if (cell < 0 || !map.walkClass(this.player.level, cell)) {
+      // A little drift into a wall: show the walker on the nearest floor cell
+      const snapped = map.snap(this.player.level, x, y, 2);
+      if (snapped >= 0) [x, y] = map.cellCentre(snapped);
+    }
+    const k = Math.min(1, delta * 8);
+    const before = [this.player.x, this.player.y];
+    this.player.x += (x - this.player.x) * k;
+    this.player.y += (y - this.player.y) * k;
+    const moved = Math.hypot(this.player.x - before[0], this.player.y - before[1]);
+    this.walked = (this.walked || 0) + moved;
+    this.bob += (moved / Math.max(delta, 1e-3)) * delta * 5.2;
+    const turn = Math.atan2(Math.sin(remote.yaw - this.yaw), Math.cos(remote.yaw - this.yaw));
+    this.yaw += turn * Math.min(1, delta * 10);
+    this.pitch += (THREE.MathUtils.clamp(remote.pitch, -1.2, 1.1) - this.pitch) * Math.min(1, delta * 10);
   }
 
   /** Face the way on: the route a few metres ahead on the walker's floor. */
@@ -350,8 +394,12 @@ export class ImmersiveView {
       this.pitch += (slope * 0.6 - this.pitch) * Math.min(1, delta * 3);
     }
 
+    // Following a phone: its real position and heading drive the walker
+    const remote = this.remote ? this.remote.current() : null;
+    if (remote) this.#followRemote(remote, delta);
+
     // Move (relative to where the walker looks), eased, with collisions
-    const { forward, strafe, run } = climbing ? { forward: 0, strafe: 0, run: false } : this.controls.move;
+    const { forward, strafe, run } = climbing || this.remote ? { forward: 0, strafe: 0, run: false } : this.controls.move;
     const speed = run ? RUN_SPEED : WALK_SPEED;
     const length = Math.hypot(forward, strafe) || 1;
     // Plan frame: x east, y north; yaw 0 looks north (−Z)
@@ -942,7 +990,7 @@ export class ImmersiveView {
     const map = this.map.buildingMap;
     const { player } = this;
     let near = null;
-    for (const connector of this.climb ? [] : map.connectors) { // no prompt while on the stairs
+    for (const connector of this.climb || this.remote ? [] : map.connectors) { // no prompt on the stairs or when a phone walks them for real
       if (!connector.levels.includes(player.level) || connector.levels.length < 2) continue;
       if (this.map.access && !this.map.access.isConnectorAvailable(connector.id)) continue;
       // Some connector points lie inside the stair block or the lift shaft:

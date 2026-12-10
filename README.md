@@ -5,7 +5,7 @@ Pick any room on any of the four floors; walk to it yourself in first person
 (keyboard, mouse or touch), or follow a 3D arrow on the camera image or in
 augmented reality. WebGPU only, works offline, nothing to install.
 
-[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.3.4` ·
+[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.4.0` ·
 [Changelog](CHANGELOG.md) · [Attribution](ATTRIBUTION.md)
 
 | | |
@@ -59,6 +59,10 @@ Direct links: [Accueil → B2-05 (two floors up)](https://indoor-wayfinder-lyart
   rerouting; arrival pop-up at the destination's door.
 - **Guidance on the spot** — camera mode on any Android phone (compass + step
   counter) or WebXR `immersive-ar` on WebGPU; card, voice, vibration.
+- **Phone ↔ PC digital twin** — *Relier un téléphone (AR)* on the route card:
+  scan the QR with the phone, start AR, tap *Je suis au départ*, then walk —
+  the PC's first-person 3D view of SUP'COM moves and turns with the phone in
+  real time, and the phone shows the PC's guidance over the camera.
 - **WebXR feature lab** — menu ☰ → *Laboratoire WebXR*: one button starts the
   AR session and shows every WebXR Device API feature at work on the phone
   (hit test, anchors, depth, planes, image tracking, light, camera access…),
@@ -76,6 +80,7 @@ Direct links: [Accueil → B2-05 (two floors up)](https://indoor-wayfinder-lyart
 | Building meshes — exterior, interior, furniture, doors, stairs | `src/scripts/render/building/` |
 | **WebXR Device API** — `immersive-ar`, hit test, anchors, `XRGPUBinding` | `src/scripts/xr/ar-session.mjs` |
 | **WebXR feature lab** — every feature requested and shown live | `src/scripts/xr/feature-lab.mjs` (`src/xr-lab.html`) |
+| **Phone in AR driving the PC's 3D view** — WebXR pose → link → walk | `src/scripts/xr/phone-companion.mjs` (`src/phone.html`), `src/scripts/link/`, `src/scripts/guidance/phone-pose.mjs`, `src/scripts/ui/phone-pairing.mjs` |
 
 ## Project layout
 
@@ -89,7 +94,8 @@ project-root/
 │   │   ├── app/             controller
 │   │   ├── core/            building, loader, router, access states, stairwells, room types
 │   │   ├── render/          animation loop, WebGPU, map view, building/, immersive/
-│   │   ├── xr/              WebXR AR session, camera mode
+│   │   ├── xr/              WebXR AR session, camera mode, feature lab, phone companion
+│   │   ├── link/            phone ↔ PC real-time link (MQTT over WebSocket)
 │   │   ├── guidance/        localisation, route path, voice
 │   │   ├── sensors/ · ui/ · diagnostic/
 │   │   ├── tools/           plan import, precache list (Node)
@@ -105,7 +111,7 @@ project-root/
 
 ```bash
 npm run serve          # http://localhost:8000 (serves src/)
-npm test               # 96 Node tests, no browser needed
+npm test               # 102 Node tests, no browser needed
 npm run import-plans   # re-import the plans into src/assets/buildings/supcom/map.json
 npm run precache       # refresh the Service Worker's file list
 ```
@@ -119,7 +125,7 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
 
 ## Verified
 
-- **96 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab,
+- **102 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab, phone ↔ PC link and calibration,
   walkability (routes never inside a wall, room entries by doorways),
   stairwells, AR guidance, camera mode, voice, diagnostic, QR decoding.
 - **Simulated player, 30 routes on all floors** (every frame of the walk, from
@@ -128,6 +134,12 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
   reports addressed.
 - Chrome WebGPU: walk, stairs, doors, arrival pop-up; phone layout 375 × 812;
   no `webgl` anywhere in the code.
+- **WebXR lab on the demo phone** (Chrome 158): 11 of 12 features work —
+  WebGPU binding, unbounded tracking, hit test, anchors, depth, planes, image
+  tracking, light, camera access, dom-overlay (mesh detection refused).
+- **Phone ↔ PC link**: simulated phone through the public broker — pairing,
+  calibration, walk followed, guidance back in < 0.5 s, AR quit / resumed,
+  disconnection.
 
 ## Known limits
 
@@ -137,7 +149,9 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
 - Staircase shapes come from the tread lines of the plans; where the plan
   leaves a stair hall solid on the upper floor, the walk arrives where the
   route continues.
-- Not yet tested on the real phone: frame rate of the walk, AR on the S23.
+- Phone ↔ PC link: the AR tracking drifts slowly (about 1 m every 50 m);
+  « Recaler » fixes the heading. The link needs Internet on both devices
+  (public relay; only the pose numbers and short texts travel).
 
 ## QR codes
 

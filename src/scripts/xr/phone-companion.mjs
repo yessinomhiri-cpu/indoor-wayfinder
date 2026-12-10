@@ -1,0 +1,245 @@
+/**
+ * ==========================================================================
+ * Module       : xr/phone-companion.mjs
+ * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Team         : SUP'COM SIA – Indoor Wayfinder
+ * Authors      : Amin, Yassine, Oussema
+ * Created      : 2026-12-10
+ * Modified     : 2026-12-10
+ * Version      : 4.4.0
+ * Description  : Phone side of the phone ↔ PC link (phone.html, opened by
+ *                scanning the QR code shown on the PC). It joins the PC's
+ *                room, then one explicit button « Démarrer la réalité
+ *                augmentée » opens a WebXR immersive-ar session rendered with
+ *                WebGPU (unbounded tracking, hit test, anchors, planes,
+ *                depth, light, dom-overlay). At the start place the user taps
+ *                « Je suis au départ » (calibration with the compass); from
+ *                then on the phone's 6-DoF pose is sent 15 times a second and
+ *                the PC's 3D view walks with it. The PC sends back the
+ *                instruction, the room and the floor, shown over the camera.
+ * ==========================================================================
+ */
+
+import { LinkChannel, isRoomCode, poseMessage } from '../link/phone-link.mjs';
+import { Compass } from '../sensors/geo.mjs';
+
+const SEND_EVERY_MS = 66;          // ≈ 15 poses per second
+const $ = (id) => document.getElementById(id);
+
+class PhoneCompanion {
+  constructor() {
+    this.room = new URLSearchParams(location.search).get('room');
+    this.compass = new Compass();
+    this.device = null;
+    this.session = null;
+    this.calibrated = false;
+    this.lastPose = null;
+    this.sensors = { floor: false, walls: 0, depth: null, light: null };
+  }
+
+  async prepare() {
+    if (!isRoomCode(this.room)) {
+      this.say('Ouvrez cette page en scannant le QR code affiché sur le PC (menu ☰ → « Relier un téléphone »).', 'fail');
+      return;
+    }
+    $('phone-room').textContent = this.room;
+    this.compass.start();
+    // Link first: the PC answers with the start and the destination
+    this.link = new LinkChannel(this.room, 'phone');
+    this.link.subscribe((message) => this.onMessage(message));
+    try {
+      await this.link.open();
+      this.link.send({ t: 'hello', ua: navigator.userAgent });
+      this.say('Relié au relais. En attente du PC…');
+      this.helloTimer = setInterval(() => { if (!this.ready) this.link.send({ t: 'hello', ua: navigator.userAgent }); }, 2000);
+    } catch (error) {
+      this.say(`Relais injoignable : ${error.message}. Vérifiez la connexion Internet.`, 'fail');
+      return;
+    }
+    // WebGPU device for the AR layer (created before the tap)
+    try {
+      const adapter = navigator.gpu && await navigator.gpu.requestAdapter({ powerPreference: 'high-performance', xrCompatible: true });
+      this.device = adapter ? await adapter.requestDevice() : null;
+    } catch { this.device = null; }
+    const xrOk = navigator.xr && await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);
+    const problems = [];
+    if (!this.device) problems.push('WebGPU indisponible');
+    if (!xrOk) problems.push('AR (ARCore) indisponible');
+    if (typeof globalThis.XRGPUBinding === 'undefined') problems.push('activez chrome://flags/#webxr-webgpu-binding');
+    this.problem = problems.length ? `impossible de démarrer l’AR ici : ${problems.join(' · ')}.` : null;
+    if (this.problem) this.say(this.ready ? `PC relié ✓ — mais ${this.problem}` : `Relié au relais, mais ${this.problem}`, 'fail');
+    this.arPossible = problems.length === 0;
+    this.updateButton();
+  }
+
+  onMessage(message) {
+    if (message.t === 'ready') {
+      this.ready = true;
+      clearInterval(this.helloTimer);
+      this.start = message.start;
+      $('phone-start').textContent = message.start ? `${message.start.name} (${message.start.levelName})` : '—';
+      $('phone-destination').textContent = message.destination ? message.destination.name : '—';
+      if (this.problem) this.say(`PC relié ✓ — mais ${this.problem}`, 'fail');
+      else this.say('PC relié ✓ — touchez « Démarrer la réalité augmentée ».', 'ok');
+      this.updateButton();
+    } else if (message.t === 'calibrated') {
+      this.calibrated = true;
+      this.wasCalibrated = true;
+      $('xr-calibrate').hidden = true;
+      $('xr-guidance').hidden = false;
+      $('xr-note').textContent = `Calé (${message.source}). Marchez : la vue 3D du PC vous suit.`;
+    } else if (message.t === 'status') {
+      $('xr-instruction').textContent = message.arrived ? `Arrivé : ${message.destination || ''}` : (message.instruction || '');
+      $('xr-place').textContent = [message.room, message.levelName, message.remaining != null ? `${Math.round(message.remaining)} m restants` : null].filter(Boolean).join(' · ');
+    } else if (message.t === 'link-closed') {
+      this.say('Lien perdu avec le relais. Rechargez la page.', 'fail');
+    }
+  }
+
+  say(text, kind = '') {
+    const status = $('phone-status');
+    status.textContent = text;
+    status.className = `status ${kind ? `is-${kind}` : ''}`;
+  }
+
+  updateButton() {
+    $('btn-phone-ar').disabled = !(this.arPossible && this.ready);
+  }
+
+  // ------------------------------------------------------------ AR session
+
+  /** requestSession() is the first asynchronous call of the tap. */
+  async startAr() {
+    if (this.session || !this.device) return;
+    let session;
+    try {
+      session = await navigator.xr.requestSession('immersive-ar', {
+        requiredFeatures: ['webgpu'],
+        optionalFeatures: ['unbounded', 'local-floor', 'hit-test', 'anchors', 'plane-detection', 'depth-sensing', 'light-estimation', 'dom-overlay'],
+        depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
+        domOverlay: { root: $('xr-overlay') }
+      });
+    } catch (error) {
+      this.say(`Session AR refusée : ${error.name} ${error.message}`, 'fail');
+      return;
+    }
+    this.session = session;
+    document.body.classList.add('is-xr');
+    $('xr-overlay').classList.add('is-active');
+    // After a first calibration the PC's walk is open: resume where it is
+    $('xr-calibrate-title').textContent = this.wasCalibrated ? 'Reprendre le suivi ici' : `Placez-vous au départ : ${this.start ? this.start.name : 'le point de départ'}`;
+    $('btn-xr-calibrate').textContent = this.wasCalibrated ? 'Reprendre ici' : 'Je suis au départ';
+    session.addEventListener('end', () => this.onEnd());
+    $('btn-xr-end').onclick = () => session.end().catch(() => {});
+    $('btn-xr-calibrate').onclick = () => this.calibrate();
+    $('btn-xr-align').onclick = () => this.align();
+
+    const binding = new globalThis.XRGPUBinding(session, this.device);
+    const layer = binding.createProjectionLayer({ colorFormat: binding.getPreferredColorFormat() });
+    session.updateRenderState({ layers: [layer] });
+    let space = null;
+    for (const type of ['unbounded', 'local-floor', 'local']) {
+      try { space = await session.requestReferenceSpace(type); this.spaceType = type; break; } catch { /* next */ }
+    }
+    let hitSource = null;
+    try { hitSource = await session.requestHitTestSource({ space: await session.requestReferenceSpace('viewer') }); } catch { hitSource = null; }
+    let probe = null;
+    try { probe = session.requestLightProbe ? await session.requestLightProbe() : null; } catch { probe = null; }
+    $('xr-note').textContent = `Suivi « ${this.spaceType} ». Placez-vous au départ.`;
+
+    let lastSent = 0;
+    let lastPanel = 0;
+    const onFrame = (time, frame) => {
+      if (!this.session) return;
+      session.requestAnimationFrame(onFrame);
+      const pose = frame.getViewerPose(space);
+      if (pose) {
+        this.lastPose = poseMessage(pose.transform, !pose.emulatedPosition);
+        if (this.calibrated && time - lastSent > SEND_EVERY_MS) {
+          lastSent = time;
+          this.link.send(this.lastPose);
+        }
+        // The sensors at work (shown to the user)
+        if (hitSource) this.sensors.floor = frame.getHitTestResults(hitSource).length > 0;
+        if (frame.detectedPlanes) {
+          let walls = 0;
+          frame.detectedPlanes.forEach((plane) => { if (plane.orientation === 'vertical') walls++; });
+          this.sensors.walls = walls;
+        }
+        try {
+          const info = frame.getDepthInformation && frame.getDepthInformation(pose.views[0]);
+          if (info) this.sensors.depth = info.getDepthInMeters(0.5, 0.5);
+        } catch { /* no depth yet */ }
+        if (probe && frame.getLightEstimate) {
+          const estimate = frame.getLightEstimate(probe);
+          if (estimate) this.sensors.light = (estimate.primaryLightIntensity.x + estimate.primaryLightIntensity.y + estimate.primaryLightIntensity.z) / 3;
+        }
+        // Camera image only: a transparent WebGPU layer over it
+        const encoder = this.device.createCommandEncoder();
+        for (const view of pose.views) {
+          const sub = binding.getViewSubImage(layer, view);
+          const descriptor = typeof sub.getViewDescriptor === 'function' ? sub.getViewDescriptor() : { dimension: '2d', baseArrayLayer: sub.imageIndex || 0, arrayLayerCount: 1 };
+          encoder.beginRenderPass({ colorAttachments: [{ view: sub.colorTexture.createView(descriptor), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] }).end();
+        }
+        this.device.queue.submit([encoder.finish()]);
+      }
+      if (time - lastPanel > 300) {
+        lastPanel = time;
+        const s = this.sensors;
+        $('xr-sensors').textContent = [
+          s.floor ? 'sol détecté ✓' : 'cherche le sol…',
+          `murs : ${s.walls}`,
+          s.depth ? `devant : ${s.depth.toFixed(1)} m` : null,
+          s.light != null ? `lumière : ${s.light.toFixed(1)}` : null,
+          this.compass.heading != null ? `boussole : ${Math.round(this.compass.heading)}°` : null
+        ].filter(Boolean).join(' · ');
+      }
+    };
+    session.requestAnimationFrame(onFrame);
+  }
+
+  /** « Je suis au départ » : the PC fixes the start and the heading. */
+  calibrate() {
+    if (!this.lastPose) return;
+    const heading = this.compass.absolute && this.compass.heading != null ? this.compass.heading : null;
+    this.link.send({ t: 'calibrate', p: this.lastPose.p, q: this.lastPose.q, heading });
+    $('xr-note').textContent = 'Calage envoyé au PC…';
+  }
+
+  /** « Recaler » : the user faces the way the route goes. */
+  align() {
+    if (!this.lastPose) return;
+    this.link.send({ t: 'align', p: this.lastPose.p, q: this.lastPose.q });
+    $('xr-note').textContent = 'Recalé sur le trajet.';
+  }
+
+  onEnd() {
+    this.session = null;
+    this.calibrated = false;
+    document.body.classList.remove('is-xr');
+    $('xr-overlay').classList.remove('is-active');
+    $('xr-calibrate').hidden = false;
+    $('xr-guidance').hidden = true;
+    this.link.send({ t: 'ar-ended' });
+    this.say('Session AR terminée. Touchez le bouton pour recommencer.');
+  }
+
+  bind() {
+    // No await before requestSession(): it stays inside the tap
+    $('btn-phone-ar').addEventListener('click', () => { this.startAr(); });
+    $('xr-overlay').addEventListener('beforexrselect', (event) => event.preventDefault());
+    window.addEventListener('pagehide', () => this.link && this.link.close());
+  }
+}
+
+export function init() {
+  const companion = new PhoneCompanion();
+  companion.bind();
+  companion.prepare();
+  if (new URLSearchParams(location.search).has('debug')) window.__iwPhone = companion;
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+}

@@ -50,10 +50,14 @@ project-root/
 │   │   │   ├── building/         exterior, interior, furniture, doorways, doors, textures,
 │   │   │   │                     interior-textures, mesh-soup
 │   │   │   └── immersive/        immersive-view (visite 3D), player-controls, route-ribbon
-│   │   ├── xr/                   ar-session.mjs (WebXR Device API), camera-guide.mjs
-│   │   ├── guidance/             ar-guidance, route-path, route-follower, nav-format, voice
+│   │   ├── xr/                   ar-session.mjs (WebXR Device API), camera-guide.mjs,
+│   │   │                         feature-lab.mjs, xr-features.mjs, image-target.mjs,
+│   │   │                         phone-companion.mjs (téléphone relié)
+│   │   ├── link/                 mqtt-socket.mjs, phone-link.mjs (lien téléphone ↔ PC)
+│   │   ├── guidance/             ar-guidance, route-path, route-follower, nav-format, voice,
+│   │   │                         phone-pose (calage du téléphone sur le plan)
 │   │   ├── sensors/              geo.mjs (boussole, GPS), qr-scanner.mjs
-│   │   ├── ui/                   search-results, immersive-hud, access-panel
+│   │   ├── ui/                   search-results, immersive-hud, access-panel, phone-pairing
 │   │   ├── diagnostic/           diagnostic.mjs
 │   │   ├── tools/                import-plans.mjs, update-precache.mjs (Node, non chargés)
 │   │   └── tests/                *.test.mjs (node --test)
@@ -382,6 +386,72 @@ orientée vers le point de l'itinéraire situé 4 m plus loin
 `guideArrowMode` choisit la couleur : grise si confiance < 50 % (hors
 alignement manuel), orange hors trajet, verte à l'arrivée, bleue sinon. Elle
 est dessinée sans test de profondeur pour ne jamais être masquée par les murs.
+
+### 7.0 Jumeau numérique : le téléphone en AR pilote la vue 3D du PC (v4.4.0)
+
+But : le téléphone suit le trajet en réalité augmentée ; sur le PC, la visite
+3D à la première personne de SUP'COM avance et tourne en même temps que lui.
+
+**Appairage.** *Relier un téléphone (AR)* (carte d'itinéraire) ouvre
+`ui/phone-pairing.mjs` : code de salle aléatoire (8 caractères, ~40 bits) et QR
+code (`qrcode-generator`) de `phone.html?room=CODE`. L'appareil photo du
+téléphone ouvre la page dans Chrome.
+
+**Lien temps réel** (`link/`). Vercel ne sert que des fichiers statiques et
+ses fonctions ne partagent pas d'état : les messages passent donc par un
+broker MQTT public via WebSocket TLS (`wss://broker.emqx.io:8084/mqtt`, repli
+`wss://broker.hivemq.com:8884/mqtt`). `mqtt-socket.mjs` est un client MQTT
+3.1.1 minimal écrit pour le projet (CONNECT, SUBSCRIBE, PUBLISH QoS 0, PING ;
+découpage du flux en paquets testé en Node). Deux sujets par salle :
+`indoor-wayfinder/v1/<CODE>/phone` (écrit par le téléphone) et `…/pc`.
+
+| Message | Sens | Contenu |
+|---|---|---|
+| `hello` | téléphone → PC | navigateur |
+| `ready` | PC → téléphone | départ (nom, étage), destination |
+| `pose` | téléphone → PC, 15/s | position `p` (m) et orientation `q` du `XRViewerPose` |
+| `calibrate` | téléphone → PC | pose au départ + cap boussole (ou `null`) |
+| `calibrated` | PC → téléphone | source du calage |
+| `status` | PC → téléphone, 2/s | consigne, salle, étage, distance restante, arrivée |
+| `align` | téléphone → PC | « Recaler » : pose actuelle |
+| `ar-ended`, `bye` | téléphone → PC | fin de l'AR, déconnexion |
+
+**Session AR du téléphone** (`xr/phone-companion.mjs`). Le bouton *Démarrer
+la réalité augmentée* appelle `requestSession('immersive-ar')` en première
+étape du toucher : `requiredFeatures: ['webgpu']`, optionnelles `unbounded`,
+`local-floor`, `hit-test`, `anchors`, `plane-detection`, `depth-sensing`,
+`light-estimation`, `dom-overlay`. Rendu : couche de projection
+`XRGPUBinding` effacée en transparent (image caméra seule). Espace de
+référence `unbounded`, sinon `local-floor`, sinon `local`. Sur la caméra :
+sol trouvé (hit test), murs (plans verticaux), distance devant (profondeur),
+lumière, boussole.
+
+**Calage** (`guidance/phone-pose.mjs`). Plan : x est, y nord ; espace AR :
+x droite, y haut, −z devant au départ. Au toucher *Je suis au départ* :
+`δ = cap − capAR(q)`, où le cap est celui de la boussole (nord vrai,
+déclinaison de Tunis) ou, sans boussole, la direction des premiers mètres du
+trajet (l'utilisateur fait face au couloir). Ensuite, pour chaque pose :
+déplacement au sol `(X, Y) = (dx, −dz)` tourné de δ :
+`x = x₀ + X cos δ + Y sin δ`, `y = y₀ − X sin δ + Y cos δ` ; étage
+`= étage₀ + round(dy / hauteur d'étage)` ; cap du marcheur `capAR + δ`
+(lacet `−cap`), tangage tiré du quaternion. *Recaler* fixe δ pour que le cap
+actuel soit celui du trajet à cet endroit, sans déplacer le marcheur.
+
+**Visite suivie** (`render/immersive/immersive-view.mjs`, `#followRemote`).
+`start(route, { remote })` : clavier et souris désactivés ; à chaque image,
+position, cap et tangage tendent vers ceux du téléphone (lissage ~0,1 s) ;
+une position dans un mur est ramenée sur la case praticable la plus proche
+(≤ 2 m) ; changement d'étage affiché. Le suivi de l'itinéraire, le recalcul
+hors trajet, les portes et la fenêtre d'arrivée restent ceux de la visite.
+Si le téléphone quitte l'AR ou se déconnecte, le clavier reprend
+(`setRemote(null)`) ; un nouveau calage reprend à la position de la vue 3D.
+
+**Vérifié** : 6 tests Node (paquets MQTT, flux découpé, codes de salle,
+messages, calage avec et sans boussole, recalage) ; client contre les deux
+brokers réels (aller-retour 40–50 ms) ; téléphone simulé en Node contre la
+page PC : appairage, calage, marche suivie, consignes reçues en < 0,5 s,
+sortie d'AR, reprise sur place, déconnexion ; page téléphone ouverte dans
+Chrome (appairage réel avec le PC, message clair quand l'AR est indisponible).
 
 ### 7.1 Mode Caméra (sans ARCore)
 
