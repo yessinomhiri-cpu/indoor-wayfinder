@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
  * Modified     : 2026-12-10
- * Version      : 4.4.2 (phone link: start in the plan's doorway, damped pitch, start figure, phone FOV; climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
+ * Version      : 4.6.0 (phone link: the phone's AR guidance arrow, same place and aim; start in the plan's doorway, damped pitch, start figure, phone FOV; climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
  * Description  : First-person walk through the building, driven by the user
  *                like a game: the same WebGPU scene as the map (building,
  *                furnished rooms, doors with name plates, ceilings, sky)
@@ -28,6 +28,7 @@ import { RouteRibbon } from './route-ribbon.mjs';
 import { PlayerControls } from './player-controls.mjs';
 import { climbPath } from '../../core/stairwells.mjs';
 import { StartAvatar } from './start-avatar.mjs';
+import { GuideArrow } from './guide-arrow.mjs';
 import { FOLLOW_RATE } from '../../guidance/phone-pose.mjs';
 
 export const WALK_SPEED = 1.5;     // m/s
@@ -120,6 +121,9 @@ export class ImmersiveView {
     // « Stand like me » figure of the phone link (hidden in ordinary walks)
     this.avatar = new StartAvatar();
     this.group.add(this.avatar.object);
+    // The phone's AR guidance arrow, the same in this view (phone link)
+    this.guideArrow = new GuideArrow();
+    this.group.add(this.guideArrow.object);
     this.preview = false;
     this.transition = null;
     this.map.scene.add(this.group);
@@ -578,6 +582,14 @@ export class ImmersiveView {
     this.camera.rotation.set(this.pitch, this.yaw, 0);
     // Phone link: third person on the figure, then the glide into its eyes
     this.avatar.place(this.player.x, this.player.y, base, this.yaw);
+    this.guideArrow.update({
+      visible: Boolean(this.remote && this.remote.following) && !this.preview && !this.transition && !this.arrived,
+      player: this.player,
+      eyeHeight: base + EYE_HEIGHT,
+      yaw: this.yaw,
+      path: this.path,
+      s: this.s ?? 0
+    });
     if (this.preview) this.#thirdPerson(base);
     else if (this.transition) this.#enterEyes(delta);
     this.lamp.position.set(this.player.x - Math.sin(this.yaw) * 1.2, base + 2.2, -this.player.y - Math.cos(this.yaw) * 1.2);

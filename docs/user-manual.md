@@ -163,6 +163,12 @@ La vue 3D du PC peut suivre un téléphone qui marche dans le bâtiment.
 4. Marchez : la vue du PC avance et tourne avec vous ; le téléphone affiche
    la consigne, le local et les mètres restants. **Recaler** (face au
    couloir) corrige une direction qui dérive.
+5. Sur l'image de la caméra : une **flèche 3D** devant vous montre où
+   aller (orange : faites demi-tour), des **chevrons au sol** tracent le
+   chemin et une **épingle verte** tourne au-dessus de la destination. Le
+   PC montre la même flèche. Chaque **étape atteinte** (virage, escaliers)
+   s'affiche sur le téléphone, qui vibre, et sur le PC, puis « Vous êtes
+   arrivé ».
 
 Il faut Internet sur les deux appareils. Un essai complet prêt à l'emploi :
 [demo-session.md](demo-session.md).

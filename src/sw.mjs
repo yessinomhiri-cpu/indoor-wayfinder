@@ -15,7 +15,7 @@
  * ==========================================================================
  */
 
-const CACHE_NAME = 'indoor-wayfinder-v4.5.1';
+const CACHE_NAME = 'indoor-wayfinder-v4.6.0';
 const SCOPE_URL = self.registration.scope;
 
 /** Application files required to boot the shell offline. */
@@ -48,6 +48,7 @@ const APP_SHELL = [
   new URL('scripts/core/survey-store.mjs', SCOPE_URL).href,
   new URL('scripts/diagnostic/diagnostic.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/ar-guidance.mjs', SCOPE_URL).href,
+  new URL('scripts/guidance/ar-guide.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/nav-format.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/phone-pose.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/route-follower.mjs', SCOPE_URL).href,
@@ -66,6 +67,7 @@ const APP_SHELL = [
   new URL('scripts/render/building/mesh-soup.mjs', SCOPE_URL).href,
   new URL('scripts/render/building/stairs.mjs', SCOPE_URL).href,
   new URL('scripts/render/building/textures.mjs', SCOPE_URL).href,
+  new URL('scripts/render/immersive/guide-arrow.mjs', SCOPE_URL).href,
   new URL('scripts/render/immersive/immersive-view.mjs', SCOPE_URL).href,
   new URL('scripts/render/immersive/player-controls.mjs', SCOPE_URL).href,
   new URL('scripts/render/immersive/route-ribbon.mjs', SCOPE_URL).href,
@@ -83,6 +85,7 @@ const APP_SHELL = [
   new URL('scripts/xr/ar-session.mjs', SCOPE_URL).href,
   new URL('scripts/xr/camera-guide.mjs', SCOPE_URL).href,
   new URL('scripts/xr/feature-lab.mjs', SCOPE_URL).href,
+  new URL('scripts/xr/guide-renderer.mjs', SCOPE_URL).href,
   new URL('scripts/xr/image-target.mjs', SCOPE_URL).href,
   new URL('scripts/xr/phone-companion.mjs', SCOPE_URL).href,
   new URL('scripts/xr/xr-features.mjs', SCOPE_URL).href,

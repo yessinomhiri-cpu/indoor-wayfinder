@@ -43,7 +43,7 @@
     <ol class="howto">
       <li>Touchez <strong>Démarrer la réalité augmentée</strong> et autorisez la caméra.</li>
       <li>Sur le PC, un <strong>personnage</strong> montre où vous placer et la <strong>flèche au sol</strong> le sens à regarder : mettez-vous exactement comme lui, puis touchez <strong>Je suis au départ</strong>.</li>
-      <li>Marchez en tenant le téléphone devant vous : sur le PC, la vue 3D de SUP’COM avance et tourne avec vous.</li>
+      <li>Marchez en tenant le téléphone devant vous : une <strong>flèche 3D</strong> et des <strong>chevrons au sol</strong> montrent le chemin, chaque étape atteinte s’affiche (et vibre) ; sur le PC, la vue 3D de SUP’COM avance et tourne avec vous, avec la même flèche.</li>
       <li>Si la direction dérive, faites face au couloir et touchez <strong>Recaler</strong>.</li>
     </ol>
   </main>
@@ -59,11 +59,13 @@
       </div>
       <div id="xr-guidance" class="xr-card" hidden>
         <div id="xr-instruction" class="xr-instruction">—</div>
+        <div id="xr-next" class="xr-next"></div>
         <div id="xr-place" class="xr-place"></div>
       </div>
       <div id="xr-note" class="xr-note"></div>
       <div id="xr-sensors" class="xr-sensors"></div>
     </div>
+    <div id="xr-step" class="xr-step" role="status" aria-live="assertive" hidden></div>
     <div class="xr-actions">
       <button id="btn-xr-align" type="button">Recaler</button>
       <button id="btn-xr-end" type="button">Terminer</button>

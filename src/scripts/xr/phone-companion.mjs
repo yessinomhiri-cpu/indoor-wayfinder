@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
  * Modified     : 2026-12-10
- * Version      : 4.4.2 (10 poses/s, « Je suis au départ » once tracking is steady, link lost / back in the AR overlay)
+ * Version      : 4.6.0 (3D guidance arrow, floor chevrons and destination pin drawn in AR with WebGPU; steps reached; 10 poses/s)
  * Description  : Phone side of the phone ↔ PC link (phone.html, opened by
  *                scanning the QR code shown on the PC). It joins the PC's
  *                room, then one explicit button « Démarrer la réalité
@@ -21,17 +21,34 @@
  *                face (message `anchor`); the phone repeats it, with a
  *                compass hint, and sends its camera's field of view and the
  *                poses' timestamps (no lag on the PC).
+ *                v4.6.0: the PC also sends the next 12 m of the route in the
+ *                phone's AR coordinates; the phone draws a 3D arrow in
+ *                front of the user, chevrons on the floor (height from the
+ *                hit test) and a pin over the destination, with WebGPU, at
+ *                its own frame rate (xr/guide-renderer.mjs), and shows (and
+ *                vibrates) each step reached, as the PC does.
  * ==========================================================================
  */
 
 import { LinkChannel, isRoomCode, poseMessage } from '../link/phone-link.mjs';
 import { Compass } from '../sensors/geo.mjs';
+import { headingOfQuaternion } from '../guidance/phone-pose.mjs';
+import { guideInstances } from '../guidance/ar-guide.mjs';
+import { GuideRenderer } from './guide-renderer.mjs';
 
 // 10 poses per second: measured, the public broker drops ~22 % of messages
 // at 15 per second (bursts of 0.4 s without a pose), none at 10
 const SEND_EVERY_MS = 100;
 const STEADY_MS = 1000;            // tracking steady this long before « Je suis au départ »
 const SPACE_NAME = { unbounded: 'illimité (unbounded)', 'local-floor': 'au sol (local-floor)', local: 'local' };
+const EYE_TO_FLOOR = 1.35;         // floor guess under the phone until the hit test finds it
+const NEXT_STEP = {
+  left: (d) => `↰ Ensuite : à gauche dans ${d} m`,
+  right: (d) => `↱ Ensuite : à droite dans ${d} m`,
+  stairs: (d) => `⇅ Ensuite : escaliers dans ${d} m`,
+  lift: (d) => `⇅ Ensuite : ascenseur dans ${d} m`,
+  arrive: (d) => `◎ Destination dans ${d} m`
+};
 const $ = (id) => document.getElementById(id);
 
 class PhoneCompanion {
@@ -45,6 +62,8 @@ class PhoneCompanion {
     this.calibrated = false;
     this.lastPose = null;
     this.sensors = { floor: false, walls: 0, depth: null, light: null };
+    this.guide = null;      // route ahead in AR coordinates, steps (from the PC)
+    this.floorY = null;     // floor height (hit test)
   }
 
   async prepare() {
@@ -102,7 +121,9 @@ class PhoneCompanion {
       $('xr-note').textContent = `Calé (${message.source}). Marchez : la vue 3D du PC vous suit.`;
     } else if (message.t === 'status') {
       $('xr-instruction').textContent = message.arrived ? `Arrivé : ${message.destination || ''}` : (message.instruction || '');
-      $('xr-place').textContent = [message.room, message.levelName, message.remaining != null ? `${Math.round(message.remaining)} m restants` : null].filter(Boolean).join(' · ');
+      const step = message.guide && message.guide.step;
+      $('xr-place').textContent = [message.room, message.levelName, message.remaining != null ? `${Math.round(message.remaining)} m restants` : null, step ? `étape ${Math.min(step.done + 1, step.total)}/${step.total}` : null].filter(Boolean).join(' · ');
+      if (message.guide) this.onGuide(message.guide, message);
     } else if (message.t === 'link-lost') {
       // Shown in the AR overlay too (the page behind it is hidden)
       this.say('Lien perdu avec le relais — reconnexion…', 'fail');
@@ -115,6 +136,31 @@ class PhoneCompanion {
       this.say('Le PC a fermé le lien. Rescannez son QR code.', 'fail');
       $('xr-note').textContent = '⚠ Le PC a fermé le lien.';
     }
+  }
+
+  /** The route ahead and the steps: a step just reached is shown and felt. */
+  onGuide(guide, status) {
+    const before = this.guide && this.guide.step;
+    this.guide = guide;
+    const step = guide.step;
+    $('xr-next').textContent = guide.arrived || !step || !step.next ? '' : NEXT_STEP[step.next](step.toNext);
+    if (before && step && step.done > before.done) {
+      const text = guide.arrived
+        ? `✓ Vous êtes arrivé : ${status.destination || 'destination'}`
+        : `✓ Étape ${step.done}/${step.total} atteinte`;
+      this.flash(text, guide.arrived);
+    }
+  }
+
+  /** Banner over the camera for a moment, with a vibration. */
+  flash(text, arrived = false) {
+    const banner = $('xr-step');
+    banner.textContent = text;
+    banner.classList.toggle('is-arrived', arrived);
+    banner.hidden = false;
+    clearTimeout(this.flashTimer);
+    this.flashTimer = setTimeout(() => { banner.hidden = true; }, arrived ? 5000 : 2200);
+    if (navigator.vibrate) navigator.vibrate(arrived ? [120, 80, 120, 80, 260] : 90);
   }
 
   say(text, kind = '') {
@@ -176,8 +222,14 @@ class PhoneCompanion {
     $('btn-xr-align').onclick = () => this.align();
 
     const binding = new globalThis.XRGPUBinding(session, this.device);
-    const layer = binding.createProjectionLayer({ colorFormat: binding.getPreferredColorFormat() });
+    const colorFormat = binding.getPreferredColorFormat();
+    const layer = binding.createProjectionLayer({ colorFormat });
     session.updateRenderState({ layers: [layer] });
+    // The guidance drawn over the camera (WebGPU); without it, the camera alone
+    try { this.guideRenderer = new GuideRenderer(this.device, colorFormat); } catch (error) {
+      this.guideRenderer = null;
+      console.warn('[phone] guide renderer:', error);
+    }
     let space = null;
     for (const type of ['unbounded', 'local-floor', 'local']) {
       try { space = await session.requestReferenceSpace(type); this.spaceType = type; break; } catch { /* next */ }
@@ -210,7 +262,11 @@ class PhoneCompanion {
           this.link.send(this.lastPose);
         }
         // The sensors at work (shown to the user)
-        if (hitSource) this.sensors.floor = frame.getHitTestResults(hitSource).length > 0;
+        if (hitSource) {
+          const hits = frame.getHitTestResults(hitSource);
+          this.sensors.floor = hits.length > 0;
+          this.trackFloor(hits, space, pose.transform.position.y);
+        }
         if (frame.detectedPlanes) {
           let walls = 0;
           frame.detectedPlanes.forEach((plane) => { if (plane.orientation === 'vertical') walls++; });
@@ -224,13 +280,23 @@ class PhoneCompanion {
           const estimate = frame.getLightEstimate(probe);
           if (estimate) this.sensors.light = (estimate.primaryLightIntensity.x + estimate.primaryLightIntensity.y + estimate.primaryLightIntensity.z) / 3;
         }
-        // Camera image only: a transparent WebGPU layer over it
+        // The guidance (arrow, floor chevrons, destination pin) over the
+        // camera image, in the room's coordinates: it stays in place as the
+        // phone moves, at the camera's frame rate
+        const eye = pose.transform.position;
+        const items = this.calibrated && this.guide
+          ? guideInstances({ eye: [eye.x, eye.y, eye.z], heading: headingOfQuaternion(this.lastPose.q), floorY: this.floorAt(eye.y), guide: this.guide, time: time / 1000 })
+          : [];
+        this.drawn = items.length;
+        const ranges = this.guideRenderer ? this.guideRenderer.prepare(items) : [];
         const encoder = this.device.createCommandEncoder();
-        for (const view of pose.views) {
+        pose.views.forEach((view, index) => {
           const sub = binding.getViewSubImage(layer, view);
           const descriptor = typeof sub.getViewDescriptor === 'function' ? sub.getViewDescriptor() : { dimension: '2d', baseArrayLayer: sub.imageIndex || 0, arrayLayerCount: 1 };
-          encoder.beginRenderPass({ colorAttachments: [{ view: sub.colorTexture.createView(descriptor), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] }).end();
-        }
+          const colorView = sub.colorTexture.createView(descriptor);
+          if (this.guideRenderer) this.guideRenderer.draw(encoder, colorView, view, index, sub.colorTexture, sub.viewport, ranges);
+          else encoder.beginRenderPass({ colorAttachments: [{ view: colorView, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] }).end();
+        });
         this.device.queue.submit([encoder.finish()]);
       }
       if (time - lastPanel > 300) {
@@ -254,6 +320,21 @@ class PhoneCompanion {
       }
     };
     session.requestAnimationFrame(onFrame);
+  }
+
+  /** Floor height from the hit test (only hits well below the phone: not a table). */
+  trackFloor(hits, space, eyeY) {
+    const hit = hits[0] && hits[0].getPose(space);
+    if (!hit) return;
+    const y = hit.transform.position.y;
+    if (y > eyeY - 0.7) return;
+    // A new floor (stairs, lift): take it at once; otherwise smooth the noise
+    this.floorY = this.floorY == null || Math.abs(y - this.floorY) > 1 ? y : this.floorY + (y - this.floorY) * 0.1;
+  }
+
+  floorAt(eyeY) {
+    const guess = eyeY - EYE_TO_FLOOR;
+    return this.floorY != null && Math.abs(this.floorY - guess) < 0.9 ? this.floorY : guess;
   }
 
   /** Enables « Je suis au départ » (or says what it waits for). */
@@ -285,6 +366,8 @@ class PhoneCompanion {
     $('xr-overlay').classList.remove('is-active');
     $('xr-calibrate').hidden = false;
     $('xr-guidance').hidden = true;
+    $('xr-step').hidden = true;
+    this.guide = null;
     this.link.send({ t: 'ar-ended' });
     this.say('Session AR terminée. Touchez le bouton pour recommencer.');
   }

@@ -84,6 +84,23 @@ export class PhoneCalibration {
   }
 
   /**
+   * toArGround (v4.6.0)
+   * -------------------
+   * The inverse of toBuilding on the ground: a plan point → the phone's AR
+   * ground frame [x, −z] (so the phone draws the route where it is).
+   * @returns {number[]} [x, y] with y = −z of the AR space.
+   */
+  toArGround(x, y) {
+    const a = this.offset * DEG;
+    const px = x - this.start.x;
+    const py = y - this.start.y;
+    // toPlan rotated (dx, −dz) clockwise by the offset: rotate back
+    const X = px * Math.cos(a) - py * Math.sin(a);
+    const Y = px * Math.sin(a) + py * Math.cos(a);
+    return [this.origin[0] + X, -this.origin[2] + Y];
+  }
+
+  /**
    * @param {{p: number[], q: number[]}} pose
    * @returns {{x: number, y: number, level: number, bearing: number, yaw: number, pitch: number}}
    */
