@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
  * Modified     : 2026-12-10
- * Version      : 4.5.0 (« QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
+ * Version      : 4.6.0 (AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
  * Description  : Application controller and NavigationService facade: wires
  *                the QR scanner, the SUP'COM campus model and router, the
  *                WebGPU 3D view, immersive-ar guidance, compass, outdoor GPS,
@@ -28,6 +28,7 @@ import { ImmersiveHud } from '../ui/immersive-hud.mjs';
 import { SearchResults } from '../ui/search-results.mjs';
 import { PhonePairing } from '../ui/phone-pairing.mjs';
 import { PlaceQrSheet, readPlaceQr } from '../ui/place-qr.mjs';
+import { phoneGuide } from '../guidance/ar-guide.mjs';
 import { ARGuide, isUserActivationError } from '../xr/ar-session.mjs';
 import { CameraGuide } from '../xr/camera-guide.mjs';
 import { Voice, VoiceAnnouncer } from '../guidance/voice.mjs';
@@ -36,7 +37,7 @@ import { Compass, GpsTracker, shortCardinal } from '../sensors/geo.mjs';
 import { SurveyStore } from '../core/survey-store.mjs';
 import { hasWebGPU } from '../render/webgpu.mjs';
 
-const APP_VERSION = '4.5.1';
+const APP_VERSION = '4.6.0';
 const WALKING_SPEED = 1.2; // m/s
 
 // ---------------------------------------------------------------------------
@@ -288,6 +289,8 @@ function createPhonePairing() {
     },
     onJoined: (pairing) => {
       const destination = buildingMap.getPlace(currentDestinationId);
+      let guideDone = null;   // steps reached, for the « étape atteinte » notice
+      let guideFrom = null;   // where the phone started on the route
       // Already walking (phone re-linked): the figure appears where the walker is
       if (immersiveHud.view.active) { immersiveHud.setRemote(pairing); immersiveHud.setPreview(true); return; }
       immersiveHud.open(currentRoute, router, currentDestinationId, {
@@ -303,13 +306,25 @@ function createPhonePairing() {
             : pose && pose.stale
               ? '📱 Signal du téléphone perdu… (suivi AR en pause ?)'
               : '📱 La vue suit le téléphone en réalité augmentée';
+          // The route ahead in the phone's AR coordinates and the steps: the
+          // phone draws the arrow itself; a step reached shows on both
+          const walk = immersiveHud.view;
+          const following = !anchor && pairing.following;
+          if (!following) guideFrom = null;
+          else if (guideFrom === null) guideFrom = walk.s ?? 0;
+          const guide = following ? phoneGuide(pairing.calibration, walk.path, walk.s ?? 0, Boolean(state.arrived), guideFrom) : null;
+          if (guide && guideDone !== null && guide.step.done > guideDone) {
+            showStatusToast(guide.arrived ? `✓ Arrivé : ${destination ? destination.name : 'destination'}` : `✓ Étape ${guide.step.done}/${guide.step.total} atteinte`, 2500);
+          }
+          guideDone = guide ? guide.step.done : null;
           pairing.sendStatus({
             instruction: $('walk-instruction').textContent,
             remaining: state.remaining,
             levelName: buildingMap.levelName(state.level),
             room: room ? room.name : 'Couloir',
             arrived: Boolean(state.arrived),
-            destination: destination ? destination.name : ''
+            destination: destination ? destination.name : '',
+            guide
           });
         }
       });

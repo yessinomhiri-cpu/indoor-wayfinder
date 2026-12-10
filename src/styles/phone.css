@@ -59,3 +59,12 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .xr-actions { display: flex; gap: 10px; justify-content: center; }
 .xr-facing { margin: -4px 0 10px !important; color: #a5f3fc !important; font-weight: 600; }
 .xr-facing:empty { display: none; }
+
+/* v4.6.0: next step and « étape atteinte » banner over the camera */
+.xr-next { margin-top: 4px; color: #a5f3fc; font-size: 0.95rem; font-weight: 700; }
+.xr-next:empty { display: none; }
+.xr-step { align-self: center; padding: 14px 22px; border-radius: 999px; background: rgba(0, 150, 200, 0.92); color: #fff; font-size: 1.15rem; font-weight: 800; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35); animation: xr-step-in 0.25s ease-out; }
+.xr-step.is-arrived { background: rgba(22, 163, 74, 0.94); font-size: 1.3rem; }
+.xr-step[hidden] { display: none; }
+@keyframes xr-step-in { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .xr-step { animation: none; } }

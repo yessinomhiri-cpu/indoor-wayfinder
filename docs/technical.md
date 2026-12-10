@@ -504,6 +504,28 @@ page PC : appairage, calage, marche suivie, consignes reçues en < 0,5 s,
 sortie d'AR, reprise sur place, déconnexion ; page téléphone ouverte dans
 Chrome (appairage réel avec le PC, message clair quand l'AR est indisponible).
 
+### 7.0 ter Flèche de guidage en AR, synchronisée (v4.6.0)
+
+`guidance/ar-guide.mjs` (logique pure, 6 tests) : `guideSteps(path)` (virages
+de plus de 35°, escaliers / ascenseur, arrivée), `stepProgress` (étape
+atteinte 0,8 m avant), `routeAhead` (12 m de trajet, un point par mètre, sur
+l'étage), `lookAhead` (le point 2,5 m plus loin sur le trajet), `arrowPose`
+(flèche 1,4 m devant les yeux, 0,45 m plus bas, tournée vers ce point ;
+orange au-delà de 100°), `phoneGuide` et `guideInstances`.
+`PhoneCalibration.toArGround` est l'inverse du calage : un point du plan →
+le sol AR du téléphone. Le PC envoie avec chaque `status` (2 par seconde,
+tout de suite à chaque étape atteinte) `guide = { path, goal, step }` en
+coordonnées AR ; le téléphone dessine lui-même, à chaque image de la
+session WebXR, la flèche, les chevrons (hauteur du sol par le hit test) et
+l'épingle (`xr/guide-renderer.mjs` : WebGPU brut, un pipeline WGSL, deux
+maillages instanciés, tampon de profondeur, matrices de `XRView`), donc la
+flèche tourne avec le téléphone sans attendre le réseau. Le PC dessine la
+même flèche dans la marche 3D (`render/immersive/guide-arrow.mjs`) et
+affiche les mêmes étapes. **Vérifié** : téléphone simulé relié par le relais
+public, guidé uniquement par le trajet reçu, arrivé à A2-20 ; étapes
+annoncées en même temps des deux côtés ; rendu WebGPU du téléphone exécuté
+hors écran dans Chrome sans erreur de validation.
+
 ### 7.0 bis QR du départ (v4.5.0)
 
 `core/place-link.mjs` : `placeLink(id, base, destination)` donne

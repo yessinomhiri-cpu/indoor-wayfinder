@@ -63,9 +63,12 @@ bureau, destination choisie, prêt pour **Guidage**.
 5. Bouger doucement le téléphone une seconde, viser le sol : le bouton
    passe de « Bougez doucement le téléphone… » à **Je suis au départ**.
    Le toucher. Sur le PC, la caméra entre dans les yeux du personnage.
-6. **Marcher** normalement, téléphone devant soi. Le téléphone affiche la
-   consigne (« 12 m · Légèrement à gauche »), le local traversé et les
-   mètres restants ; le PC avance et tourne avec lui, à l'échelle 1.
+6. **Marcher** normalement, téléphone devant soi. Sur la caméra : la
+   **flèche 3D**, les **chevrons au sol** et l'**épingle verte** de la
+   destination (v4.6.0) ; la consigne (« 12 m · Légèrement à gauche »), le
+   local traversé et les mètres restants. Le PC avance et tourne avec lui,
+   à l'échelle 1, avec la même flèche ; à chaque virage, « ✓ Étape n/3
+   atteinte » sur les deux (le téléphone vibre).
 7. À l'arrivée devant la porte : « **Arrivé : Local A2-20** » sur le
    téléphone, « Vous êtes arrivé » sur le PC.
 8. Si la direction dérive en chemin : se tourner dans l'axe du couloir et

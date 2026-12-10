@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
  * Modified     : 2026-12-10
- * Version      : 4.4.2 (QR with the broker, ar-started, tracking loss, relay lost / back)
+ * Version      : 4.6.0 (status carries the AR guide, sent at once when a step is reached; QR with the broker, ar-started, tracking loss, relay lost / back)
  * Description  : PC side of the phone ↔ PC link (« Relier un téléphone »):
  *                a sheet with a QR code (room code) that the phone scans to
  *                open phone.html; the steps (phone joined, AR started,
@@ -269,8 +269,11 @@ export class PhonePairing {
   sendStatus(status) {
     if (!this.link || !this.calibration) return;
     const now = performance.now();
-    if (now - this.lastStatus < STATUS_EVERY_MS && !status.arrived) return;
+    // A step just reached goes at once (the phone shows it as the PC does)
+    const done = status.guide && status.guide.step ? status.guide.step.done : null;
+    if (now - this.lastStatus < STATUS_EVERY_MS && !status.arrived && done === this.lastStepDone) return;
     this.lastStatus = now;
+    this.lastStepDone = done;
     this.link.send({ t: 'status', ...status });
   }
 }

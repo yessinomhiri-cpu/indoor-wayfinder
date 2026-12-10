@@ -3,6 +3,47 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.6.0] - 2026-12-10
+
+**AR guidance on the phone, in sync with the PC: a 3D arrow, chevrons on the floor, a pin over the destination, and each step reached shown on both.**
+
+### Added
+
+- **The phone draws the guidance over the camera** (WebXR immersive-ar,
+  raw WebGPU, `src/scripts/xr/guide-renderer.mjs`): a 3D arrow 1.4 m in
+  front of the user (0.45 m below the eyes) aimed 2.5 m further along the
+  route, cyan, orange when the route is behind (« faites demi-tour »);
+  chevrons on the floor every metre for the next 12 m (floor height from
+  the WebXR hit test); a green pin turning over the destination. Drawn in
+  the room's coordinates (XRView projection and pose) at the camera's
+  frame rate: the arrow turns with the phone at once, without waiting for
+  the network.
+- **Steps reached** (`src/scripts/guidance/ar-guide.mjs`): the route's
+  turns, stairs or lift and the arrival; « ✓ Étape 2/3 atteinte » shows on
+  the phone (with a vibration) and on the PC at the same moment, then
+  « ✓ Arrivé ». The phone also shows the next step (« ↰ Ensuite : à gauche
+  dans 7 m ») and « étape n/N ». The turn out of the start doorway is not
+  counted.
+- **The PC draws the same arrow** in the 3D walk that follows the phone
+  (`src/scripts/render/immersive/guide-arrow.mjs`): same shape, place and
+  aim, computed with the same functions.
+- How: the PC sends, with each status (twice a second, at once when a step
+  is reached), the next 12 m of the route converted into the phone's AR
+  coordinates (`PhoneCalibration.toArGround`, the inverse of the
+  calibration) and the steps.
+- Tests: steps, aim, plan → AR conversion, one phone frame — 113 tests.
+
+### Checked
+
+- A simulated phone linked to the PC through the public relay walked
+  A2-05 → A2-20 by following only the route the PC sent it, and arrived;
+  « Étape 1/3 », « 2/3 », « Arrivé » on the PC and the phone at the same
+  moments; the arrow never pointed back while walking the route.
+- The phone's WebGPU drawing rendered off-screen in Chrome with the same
+  code: no validation error, arrow at the expected place, pin drawn.
+- Not checkable without the real phone: the drawing inside an actual
+  WebXR session.
+
 ## [4.5.1] - 2026-12-10
 
 ### Fixed
