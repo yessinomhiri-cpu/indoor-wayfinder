@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
  * Modified     : 2026-12-10
- * Version      : 4.4.0
+ * Version      : 4.4.2 (QR with the broker, ar-started, tracking loss, relay lost / back)
  * Description  : PC side of the phone ↔ PC link (« Relier un téléphone »):
  *                a sheet with a QR code (room code) that the phone scans to
  *                open phone.html; the steps (phone joined, AR started,
@@ -83,14 +83,10 @@ export class PhonePairing {
     this.sheet.setAttribute('aria-hidden', 'false');
 
     this.room = createRoomCode();
-    const url = phoneUrl(this.room, location.href);
     this.sheet.querySelector('#pair-code').textContent = this.room;
-    this.sheet.querySelector('#pair-url').textContent = url;
     this.sheet.querySelector('#pair-trip').textContent = `${trip.start.name} → ${trip.destination.name}`;
-    const qr = qrcode(0, 'M');
-    qr.addData(url);
-    qr.make();
-    this.sheet.querySelector('#pair-qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+    this.sheet.querySelector('#pair-qr').innerHTML = '';
+    this.sheet.querySelector('#pair-url').textContent = '';
     this.step('relay', 'pending', 'Connexion au relais…');
     this.step('phone', 'todo');
     this.step('ar', 'todo');
@@ -102,6 +98,13 @@ export class PhonePairing {
       const broker = await this.link.open();
       this.step('relay', 'done', `Relais prêt (${new URL(broker).hostname})`);
       this.step('phone', 'pending');
+      // The QR carries the room and this broker (the phone must join the same relay)
+      const url = phoneUrl(this.room, location.href, broker);
+      this.sheet.querySelector('#pair-url').textContent = url;
+      const qr = qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+      this.sheet.querySelector('#pair-qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
     } catch (error) {
       this.step('relay', 'fail', `Relais injoignable : ${error.message}`);
     }
@@ -176,12 +179,26 @@ export class PhonePairing {
         }
         this.sendAnchor();
         break;
-      case 'pose':
+      case 'ar-started':
+        this.step('ar', 'done', 'Réalité augmentée démarrée sur le téléphone');
+        this.onNotice(`Réalité augmentée démarrée sur le téléphone (suivi ${message.space || '?'})`);
+        this.sendAnchor();
+        break;
+      case 'pose': {
+        // Tracking lost on the phone (position only estimated): the walker
+        // holds where it is rather than drifting with a guessed position
+        const lost = message.tracking === false;
+        if (lost !== Boolean(this.trackingLost) && this.calibration) {
+          this.onNotice(lost ? 'Suivi perdu sur le téléphone — le marcheur attend' : 'Suivi du téléphone retrouvé');
+        }
+        this.trackingLost = lost;
+        if (lost) break;
         this.latest = message;
         this.latestAt = performance.now();
         if (this.calibration) this.motion.push(this.calibration.toBuilding(message), message.ts, this.latestAt);
         else this.step('ar', 'done', 'Réalité augmentée démarrée sur le téléphone');
         break;
+      }
       case 'calibrate': {
         this.step('ar', 'done', 'Réalité augmentée démarrée sur le téléphone');
         // Anchored on the figure: its place, and the way it faces. The user
@@ -214,8 +231,13 @@ export class PhonePairing {
         this.onLost('ar');
         this.sendAnchor();
         break;
+      case 'link-lost':
+        this.onNotice('Relais perdu — reconnexion automatique…');
+        break;
+      case 'link-back':
+        this.onNotice('Relais retrouvé');
+        break;
       case 'bye':
-      case 'link-closed':
         if (this.joined) this.onNotice('Le téléphone s’est déconnecté — clavier réactivé');
         this.calibration = null;
         this.joined = false;

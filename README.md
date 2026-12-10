@@ -5,7 +5,7 @@ Pick any room on any of the four floors; walk to it yourself in first person
 (keyboard, mouse or touch), or follow a 3D arrow on the camera image or in
 augmented reality. WebGPU only, works offline, nothing to install.
 
-[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.4.1` ·
+[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.4.2` ·
 [Changelog](CHANGELOG.md) · [Attribution](ATTRIBUTION.md)
 
 | | |
@@ -13,7 +13,7 @@ augmented reality. WebGPU only, works offline, nothing to install.
 | Course | SUP'COM — Département SIA · Project 2: *WebXR AR & Spatial Computing* |
 | Team | Yassine Mhiri · Oussema Harrabi · Amin Jarbaoui |
 | Supervisor | Mohamed-Becha Kaâniche |
-| Docs | [Technical](docs/technical.md) · [User manual](docs/user-manual.md) · [Design notebook](docs/design-notebook.md) · [Demo phone setup](docs/demo-phone-setup.md) |
+| Docs | [Technical](docs/technical.md) · [User manual](docs/user-manual.md) · [Design notebook](docs/design-notebook.md) · [Demo phone setup](docs/demo-phone-setup.md) · [Session trial A2-05 → A2-20](docs/demo-session.md) |
 
 ---
 
@@ -112,7 +112,7 @@ project-root/
 
 ```bash
 npm run serve          # http://localhost:8000 (serves src/)
-npm test               # 104 Node tests, no browser needed
+npm test               # 105 Node tests, no browser needed
 npm run import-plans   # re-import the plans into src/assets/buildings/supcom/map.json
 npm run precache       # refresh the Service Worker's file list
 ```
@@ -126,7 +126,7 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
 
 ## Verified
 
-- **104 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab, phone ↔ PC link and calibration,
+- **105 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab, phone ↔ PC link and calibration,
   walkability (routes never inside a wall, room entries by doorways),
   stairwells, AR guidance, camera mode, voice, diagnostic, QR decoding.
 - **Simulated player, 30 routes on all floors** (every frame of the walk, from
@@ -154,7 +154,12 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
   route continues.
 - Phone ↔ PC link: the AR tracking drifts slowly (about 1 m every 50 m);
   « Recaler » fixes the heading. The link needs Internet on both devices
-  (public relay; only the pose numbers and short texts travel).
+  (public relay, ports 8084 / 8884; only the pose numbers and short texts
+  travel). The phone does not find where it is by itself: the start comes
+  from the trip chosen on the PC and the user standing like the figure.
+- Room numbers come from the plan import (numbered clockwise around each
+  block), not all checked on site: check that the door named in the app is
+  the real one before a field test.
 
 ## QR codes
 

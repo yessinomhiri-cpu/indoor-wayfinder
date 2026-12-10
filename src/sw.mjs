@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Author       : Oussema Harrabi
  * Created      : 2026-11-05
- * Modified     : 2026-12-03
- * Version      : 4.3.0 (stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
+ * Modified     : 2026-12-10
+ * Version      : 4.4.2 (each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
  * Description  : Service Worker for the Indoor Wayfinder PWA. Precaches the
  *                app shell, the SUP'COM campus data and the pinned Three.js
  *                WebGPU build, serves navigations
@@ -15,7 +15,7 @@
  * ==========================================================================
  */
 
-const CACHE_NAME = 'indoor-wayfinder-v4.4.1';
+const CACHE_NAME = 'indoor-wayfinder-v4.4.2';
 const SCOPE_URL = self.registration.scope;
 
 /** Application files required to boot the shell offline. */
@@ -185,17 +185,27 @@ async function handleNavigation(request) {
   try {
     const response = await fetch(request);
     if (response.ok) {
+      // Each page under its own path (phone.html, xr-lab.html… must not
+      // replace the app shell)
       const cache = await caches.open(CACHE_NAME);
-      await cache.put(new URL('index.html', SCOPE_URL).href, response.clone());
+      await cache.put(pageKey(request), response.clone());
     }
     return response;
   } catch (error) {
     return (
+      (await caches.match(pageKey(request))) ||
       (await caches.match(new URL('index.html', SCOPE_URL).href)) ||
       (await caches.match(SCOPE_URL)) ||
       Response.error()
     );
   }
+}
+
+/** Cache key of a page: its path without the query (`/` → index.html). */
+function pageKey(request) {
+  const url = new URL(request.url);
+  const path = url.pathname.endsWith('/') ? `${url.pathname}index.html` : url.pathname;
+  return new URL(path, url.origin).href;
 }
 
 /**

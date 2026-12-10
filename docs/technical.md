@@ -431,7 +431,12 @@ lumière, boussole.
 s'ouvre en troisième personne (au-dessus de l'épaule) sur un personnage qui
 tient un téléphone, à l'endroit exact où la visite commence (premier point
 du trajet), tourné dans le sens du trajet sur 3 m ; anneau sous ses pieds et
-flèche au sol. Le PC envoie au téléphone `anchor` (nom du lieu, cap) ; le
+flèche au sol. **Départ dans un local (v4.4.2)** : le personnage se place
+0,5 m devant la porte du plan (`floor.doorways` : centre, angle) par
+laquelle l'itinéraire sort, dos au local, tourné perpendiculairement à la
+porte — une position et une direction que le corps trouve seul, au lieu du
+point où la ligne du trajet coupe le bord du local (1,2 m du centre de la
+porte d'A2-05) et de sa première diagonale (28° d'écart). Le PC envoie au téléphone `anchor` (nom du lieu, cap) ; le
 téléphone l'affiche avec une indication de boussole (approximative). Au
 calage, la caméra glisse dans les yeux du personnage (1,3 s) qui disparaît.
 Si l'AR s'arrête, le personnage revient à la position du marcheur, tourné
@@ -458,7 +463,9 @@ avançait exactement de la distance marchée (3,000 m → 3,000 m) mais restait
 lissage) — impression de lenteur. Chaque pose porte l'heure du téléphone
 (`ts`) ; `MotionPredictor` estime la vitesse et la vitesse de rotation à
 partir de ces heures et place le marcheur à « dernière pose + vitesse ×
-(âge de la pose + 80 ms) », sans prédire si les poses s'arrêtent (> 0,3 s) ;
+(âge de la pose + 80 ms) », jamais plus de 0,3 s en avant : pendant un
+trou dans les poses la prédiction attend à cette limite (v4.4.2 ; revenir à
+la dernière pose puis sauter à la suivante faisait trembler le marcheur) ;
 le ralentissement est pris immédiatement (pas de dépassement). Résultat :
 6–9 cm de retard à 1 m/s, 3 m + virage de 90° + 2 m à moins de 2 cm et
 0,4° près. Champ de vision : en mode suivi la caméra du PC prend l'angle
@@ -467,6 +474,19 @@ WebXR, ex. 64°), pour qu'un mètre paraisse de la même taille sur les deux
 écrans. Échelle du plan vérifiée : marches des escaliers à 0,309 m
 (médiane de 614, normes 0,28–0,32 m), volées de 1,49 m ; la scène est à
 l'échelle 1 (1 m du plan = 1 unité, yeux à 1,62 m).
+
+**Débit et relais (v4.4.2).** Mesuré sur le broker public EMQX : à
+15 messages/s, 22 % sont perdus (trous de 0,4 s chaque seconde) ; à
+10 messages/s, aucun. Le téléphone envoie donc 10 poses/s. Sur le trajet
+réel A2-05 → A2-20 (téléphone simulé, broker réel) : 21,7 m marchés
+dessinés en 33,4 m d'allers-retours en v4.4.1, 22,16 m → 22,12 m en v4.4.2.
+Le QR contient l'indice du broker du PC (`&b=0`) : le téléphone s'y connecte
+d'abord. Si la connexion tombe, `LinkChannel` émet `link-lost`, réessaie le
+même broker toutes les 2 s et émet `link-back` (2,5 s mesurées) ; le
+téléphone l'affiche dans la couche AR. *Je suis au départ* n'est actif
+qu'après 1 s de suivi réel (`!emulatedPosition`) et le sol trouvé. Les
+poses `tracking: false` ne déplacent plus le marcheur ; `ar-started`
+prévient le PC. Le tangage suivi est amorti (×0,6) et limité à ±20°.
 
 **Visite suivie** (`render/immersive/immersive-view.mjs`, `#followRemote`).
 `start(route, { remote, preview })` : clavier et souris désactivés ; à chaque image,
