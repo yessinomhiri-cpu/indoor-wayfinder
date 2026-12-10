@@ -15,11 +15,15 @@
  *                pose, its compass heading, and the guidance shown back.
  *
  *                Messages (JSON, field `t`):
- *                  phone → PC : hello, pose {p, q, tracking}, calibrate
- *                               {p, q, heading}, align {p, q}, bye
- *                  PC → phone : ready {start, destination}, status
- *                               {instruction, remaining, room, level,
- *                               arrived}, calibrated
+ *                  phone → PC : hello, pose {p, q, ts, tracking},
+ *                               calibrate {p, q, ts, heading, fovY},
+ *                               align {p, q, ts}, ar-ended, bye
+ *                  PC → phone : ready {start, destination}, anchor {name,
+ *                               levelName, bearing, resume}, status
+ *                               {instruction, remaining, room, levelName,
+ *                               arrived}, calibrated {source}
+ *                (`ts`: time of the pose on the phone, ms — never `t`, the
+ *                message type)
  * ==========================================================================
  */
 
@@ -55,8 +59,11 @@ export function phoneUrl(room, base) {
   return new URL(`phone.html?room=${room}`, base).toString();
 }
 
-/** Compact pose message (millimetres / 4 decimals keep it small). */
-export function poseMessage(transform, tracking = true) {
+/**
+ * Compact pose message (millimetres / 4 decimals keep it small).
+ * @param {number} [time] – XR frame time (ms) on the phone, for the PC's prediction.
+ */
+export function poseMessage(transform, tracking = true, time = undefined) {
   const p = transform.position;
   const q = transform.orientation;
   const r = (v, k) => Math.round(v * k) / k;
@@ -64,6 +71,7 @@ export function poseMessage(transform, tracking = true) {
     t: 'pose',
     p: [r(p.x, 1000), r(p.y, 1000), r(p.z, 1000)],
     q: [r(q.x, 10000), r(q.y, 10000), r(q.z, 10000), r(q.w, 10000)],
+    ...(Number.isFinite(time) ? { ts: Math.round(time) } : {}),
     tracking
   };
 }

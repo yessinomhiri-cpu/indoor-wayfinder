@@ -13,10 +13,14 @@
  *                augmentée » opens a WebXR immersive-ar session rendered with
  *                WebGPU (unbounded tracking, hit test, anchors, planes,
  *                depth, light, dom-overlay). At the start place the user taps
- *                « Je suis au départ » (calibration with the compass); from
+ *                « Je suis au départ » (calibration on the figure's pose); from
  *                then on the phone's 6-DoF pose is sent 15 times a second and
  *                the PC's 3D view walks with it. The PC sends back the
  *                instruction, the room and the floor, shown over the camera.
+ *                v4.4.1: the PC shows a figure where to stand and the way to
+ *                face (message `anchor`); the phone repeats it, with a
+ *                compass hint, and sends its camera's field of view and the
+ *                poses' timestamps (no lag on the PC).
  * ==========================================================================
  */
 
@@ -82,9 +86,11 @@ class PhoneCompanion {
       if (this.problem) this.say(`PC relié ✓ — mais ${this.problem}`, 'fail');
       else this.say('PC relié ✓ — touchez « Démarrer la réalité augmentée ».', 'ok');
       this.updateButton();
+    } else if (message.t === 'anchor') {
+      this.anchor = message;
+      this.showAnchor();
     } else if (message.t === 'calibrated') {
       this.calibrated = true;
-      this.wasCalibrated = true;
       $('xr-calibrate').hidden = true;
       $('xr-guidance').hidden = false;
       $('xr-note').textContent = `Calé (${message.source}). Marchez : la vue 3D du PC vous suit.`;
@@ -100,6 +106,26 @@ class PhoneCompanion {
     const status = $('phone-status');
     status.textContent = text;
     status.className = `status ${kind ? `is-${kind}` : ''}`;
+  }
+
+  /** Where to stand and which way to face, as the figure on the PC. */
+  showAnchor() {
+    const anchor = this.anchor;
+    if (!anchor) return;
+    $('xr-calibrate-title').textContent = anchor.resume
+      ? `Reprenez ici : ${anchor.name}`
+      : `Placez-vous au départ : ${anchor.name} (${anchor.levelName})`;
+    $('xr-calibrate-text').textContent = 'Mettez-vous exactement à la place du personnage affiché sur le PC et regardez dans le sens de sa flèche, téléphone tenu droit devant vous.';
+    $('btn-xr-calibrate').textContent = anchor.resume ? 'Je suis en place' : 'Je suis au départ';
+  }
+
+  /** Compass hint toward the figure's direction (indoors a compass is only approximate). */
+  facingHint() {
+    const anchor = this.anchor;
+    if (!anchor || !this.compass.absolute || this.compass.heading == null) return '';
+    const diff = ((anchor.bearing - this.compass.heading + 540) % 360) - 180;
+    if (Math.abs(diff) < 12) return '✓ Bonne direction (boussole, approximative)';
+    return `Boussole : tournez d’environ ${Math.round(Math.abs(diff))}° vers la ${diff > 0 ? 'droite' : 'gauche'} (approximatif)`;
   }
 
   updateButton() {
@@ -126,9 +152,8 @@ class PhoneCompanion {
     this.session = session;
     document.body.classList.add('is-xr');
     $('xr-overlay').classList.add('is-active');
-    // After a first calibration the PC's walk is open: resume where it is
-    $('xr-calibrate-title').textContent = this.wasCalibrated ? 'Reprendre le suivi ici' : `Placez-vous au départ : ${this.start ? this.start.name : 'le point de départ'}`;
-    $('btn-xr-calibrate').textContent = this.wasCalibrated ? 'Reprendre ici' : 'Je suis au départ';
+    if (this.anchor) this.showAnchor();
+    else $('xr-calibrate-title').textContent = `Placez-vous au départ : ${this.start ? this.start.name : 'le point de départ'}`;
     session.addEventListener('end', () => this.onEnd());
     $('btn-xr-end').onclick = () => session.end().catch(() => {});
     $('btn-xr-calibrate').onclick = () => this.calibrate();
@@ -154,7 +179,10 @@ class PhoneCompanion {
       session.requestAnimationFrame(onFrame);
       const pose = frame.getViewerPose(space);
       if (pose) {
-        this.lastPose = poseMessage(pose.transform, !pose.emulatedPosition);
+        this.lastPose = poseMessage(pose.transform, !pose.emulatedPosition, time);
+        // Vertical field of view of the camera image (the PC uses the same)
+        const projection = pose.views[0] && pose.views[0].projectionMatrix;
+        if (projection && projection[5] > 0) this.fovY = (2 * Math.atan(1 / projection[5]) * 180) / Math.PI;
         if (this.calibrated && time - lastSent > SEND_EVERY_MS) {
           lastSent = time;
           this.link.send(this.lastPose);
@@ -185,6 +213,7 @@ class PhoneCompanion {
       }
       if (time - lastPanel > 300) {
         lastPanel = time;
+        if (!this.calibrated) $('xr-facing').textContent = this.facingHint();
         const s = this.sensors;
         $('xr-sensors').textContent = [
           s.floor ? 'sol détecté ✓' : 'cherche le sol…',
@@ -202,14 +231,14 @@ class PhoneCompanion {
   calibrate() {
     if (!this.lastPose) return;
     const heading = this.compass.absolute && this.compass.heading != null ? this.compass.heading : null;
-    this.link.send({ t: 'calibrate', p: this.lastPose.p, q: this.lastPose.q, heading });
+    this.link.send({ t: 'calibrate', p: this.lastPose.p, q: this.lastPose.q, ts: this.lastPose.ts, heading, fovY: this.fovY ? Math.round(this.fovY * 10) / 10 : null });
     $('xr-note').textContent = 'Calage envoyé au PC…';
   }
 
   /** « Recaler » : the user faces the way the route goes. */
   align() {
     if (!this.lastPose) return;
-    this.link.send({ t: 'align', p: this.lastPose.p, q: this.lastPose.q });
+    this.link.send({ t: 'align', p: this.lastPose.p, q: this.lastPose.q, ts: this.lastPose.ts });
     $('xr-note').textContent = 'Recalé sur le trajet.';
   }
 

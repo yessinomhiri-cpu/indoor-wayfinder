@@ -435,3 +435,4 @@ body.is-immersive .map-canvas-wrap {
 .walk-hud.is-following .walk-follow { position: absolute; left: 50%; bottom: calc(var(--bottom-safe, 12px) + 16px); display: block; padding: 8px 14px; border-radius: 999px; background: rgba(8, 13, 28, 0.82); color: #a5f3fc; font-size: 0.9rem; font-weight: 600; transform: translateX(-50%); white-space: nowrap; }
 .walk-hud.is-following .walk-help,
 .walk-hud.is-following .walk-joystick { display: none; }
+.walk-hud.is-following.is-preview .walk-follow { bottom: auto; top: calc(var(--top-safe, 12px) + 96px); max-width: min(680px, 92vw); padding: 12px 18px; border: 1px solid rgba(34, 211, 238, 0.55); border-radius: 16px; color: #e0f7ff; font-size: 0.98rem; line-height: 1.45; text-align: center; white-space: normal; }

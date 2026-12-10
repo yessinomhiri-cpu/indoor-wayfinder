@@ -101,3 +101,77 @@ export class PhoneCalibration {
     };
   }
 }
+
+/**
+ * MotionPredictor
+ * ---------------
+ * The phone's poses reach the PC ~15 times a second, each already some tens
+ * of milliseconds old. Drawing the last one as is leaves the 3D walker about
+ * 0.3 m behind a walking user (measured). The predictor estimates the
+ * phone's speed and turn rate from the poses' own timestamps (phone clock)
+ * and draws the walker where the phone is now: last pose + speed × (time
+ * since it arrived + network delay). When the poses stop it stops predicting.
+ */
+export class MotionPredictor {
+  /**
+   * @param {Object} [options]
+   * @param {number} [options.networkLead] – Seconds the poses are assumed old on arrival.
+   * @param {number} [options.maxLead] – Seconds of prediction at most.
+   * @param {number} [options.smoothing] – Weight of a new speed sample (0–1).
+   */
+  constructor({ networkLead = 0.08, maxLead = 0.3, smoothing = 0.6 } = {}) {
+    this.networkLead = networkLead;
+    this.maxLead = maxLead;
+    this.smoothing = smoothing;
+    this.reset();
+  }
+
+  reset() {
+    this.last = null;
+    this.vx = 0;
+    this.vy = 0;
+    this.vyaw = 0;
+  }
+
+  /**
+   * @param {{x: number, y: number, level: number, yaw: number}} sample – Pose on the plan.
+   * @param {number|undefined} phoneMs – Timestamp of the pose on the phone (ms), if sent.
+   * @param {number} nowMs – Arrival time on the PC (ms).
+   */
+  push(sample, phoneMs, nowMs) {
+    const previous = this.last;
+    const stamp = Number.isFinite(phoneMs) ? phoneMs : nowMs;
+    if (previous && sample.level === previous.sample.level) {
+      const dt = (stamp - previous.stamp) / 1000;
+      if (dt > 0.015 && dt < 0.5) {
+        const clamp = (v, max) => Math.max(-max, Math.min(max, v));
+        const vx = clamp((sample.x - previous.sample.x) / dt, 3);
+        const vy = clamp((sample.y - previous.sample.y) / dt, 3);
+        // Slowing down is taken at once (no overshoot when the user stops), speeding up smoothly
+        const k = Math.hypot(vx, vy) < Math.hypot(this.vx, this.vy) ? 0.9 : this.smoothing;
+        this.vx += (vx - this.vx) * k;
+        this.vy += (vy - this.vy) * k;
+        const turn = Math.atan2(Math.sin(sample.yaw - previous.sample.yaw), Math.cos(sample.yaw - previous.sample.yaw));
+        this.vyaw += (clamp(turn / dt, 6) - this.vyaw) * (Math.abs(turn / dt) < Math.abs(this.vyaw) ? 0.9 : this.smoothing);
+      }
+    } else {
+      this.vx = 0;
+      this.vy = 0;
+      this.vyaw = 0;
+    }
+    this.last = { sample, stamp, arrived: nowMs };
+  }
+
+  /** @returns {Object|null} The pose expected now (same fields as the samples). */
+  predict(nowMs) {
+    if (!this.last) return null;
+    const since = (nowMs - this.last.arrived) / 1000;
+    // No fresh pose for a while (phone paused, tracking lost): no guessing
+    const lead = since > this.maxLead ? 0 : Math.min(this.maxLead, since + this.networkLead);
+    const s = this.last.sample;
+    return { ...s, x: s.x + this.vx * lead, y: s.y + this.vy * lead, yaw: s.yaw + this.vyaw * lead };
+  }
+}
+
+/** Rate (1/s) at which the walker eases toward the predicted pose (smooths the 15 Hz steps). */
+export const FOLLOW_RATE = 20;

@@ -20,7 +20,7 @@ import {
   encodeLength, connectPacket, subscribePacket, publishPacket, readPackets, parsePublish, PACKET
 } from '../link/mqtt-socket.mjs';
 import { createRoomCode, isRoomCode, topicsOf, phoneUrl, poseMessage, parseMessage } from '../link/phone-link.mjs';
-import { PhoneCalibration, headingOfQuaternion } from '../guidance/phone-pose.mjs';
+import { PhoneCalibration, MotionPredictor, FOLLOW_RATE, headingOfQuaternion } from '../guidance/phone-pose.mjs';
 
 test('MQTT remaining length (1 to 3 bytes)', () => {
   assert.deepEqual(encodeLength(0), [0]);
@@ -106,4 +106,55 @@ test('calibration without compass uses the route direction; « recaler » keeps 
   assert.ok(Math.abs(after.x - before.x) < 1e-9 && Math.abs(after.y - before.y) < 1e-9);
   assert.equal(Math.round(after.bearing), 180);
   assert.ok(Math.abs(after.yaw + Math.PI) < 1e-9);
+});
+
+/**
+ * Walk replay: poses every 66 ms (±10 ms) arriving 50 ms late, a 60 fps
+ * render easing toward the prediction, as in the PC's walk.
+ */
+function replayWalk({ predict, distance = 3.6, speed = 1.2 }) {
+  const predictor = new MotionPredictor();
+  const walkEnd = (distance / speed) * 1000;
+  const truth = (t) => Math.min(distance, Math.max(0, (t / 1000) * speed));
+  const arrivals = [];
+  let seed = 7;
+  const jitter = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647 - 0.5) * 20; };
+  for (let t = -500; t < walkEnd + 2500; t += 66 + jitter()) arrivals.push({ phoneMs: t, at: t + 50 });
+  let walker = 0;
+  let next = 0;
+  const behind = [];
+  let overshoot = 0;
+  for (let now = -400; now < walkEnd + 2500; now += 1000 / 60) {
+    while (next < arrivals.length && arrivals[next].at <= now) {
+      const a = arrivals[next++];
+      predictor.push({ x: 0, y: truth(a.phoneMs), level: 0, yaw: 0 }, a.phoneMs, a.at);
+    }
+    const target = predict ? predictor.predict(now) : predictor.last && predictor.last.sample;
+    if (target) walker += (target.y - walker) * Math.min(1, (1 / 60) * FOLLOW_RATE);
+    if (now > 1000 && now < walkEnd) behind.push(truth(now) - walker);
+    if (now > walkEnd) overshoot = Math.max(overshoot, walker - distance);
+  }
+  const mean = behind.reduce((a, b) => a + b, 0) / behind.length;
+  return { mean, worst: Math.max(...behind.map(Math.abs)), overshoot, final: walker };
+}
+
+test('walk replay: the walker keeps up with a walking phone and stops where it stops', () => {
+  const plain = replayWalk({ predict: false });
+  const predicted = replayWalk({ predict: true });
+  // Without prediction the walker trails ~0.2 m (0.3 m measured in the real page with the old easing)
+  assert.ok(plain.mean > 0.1, JSON.stringify(plain));
+  console.log('without prediction', JSON.stringify(plain), '| with prediction', JSON.stringify(predicted));
+  assert.ok(Math.abs(predicted.mean) < 0.05, JSON.stringify(predicted));
+  assert.ok(predicted.worst < 0.12, JSON.stringify(predicted));
+  assert.ok(predicted.overshoot < 0.12, JSON.stringify(predicted)); // worst case: a phone stopping dead (people slow down)
+  assert.ok(Math.abs(predicted.final - 3.6) < 0.005, JSON.stringify(predicted)); // proportional: 3.6 m walked → 3.6 m in 3D
+});
+
+test('prediction stops when the poses stop (no runaway walker)', () => {
+  const predictor = new MotionPredictor();
+  for (let t = 0; t <= 1000; t += 66) predictor.push({ x: t / 1000, y: 0, level: 0, yaw: 0 }, t, t + 50);
+  const soon = predictor.predict(1100);
+  const later = predictor.predict(3000);
+  assert.ok(soon.x > 0.99 && soon.x < 1.25, JSON.stringify(soon));
+  assert.ok(Math.abs(later.x - predictor.last.sample.x) < 1e-9);
 });

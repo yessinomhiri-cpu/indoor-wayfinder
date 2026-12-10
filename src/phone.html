@@ -42,7 +42,7 @@
 
     <ol class="howto">
       <li>Touchez <strong>Démarrer la réalité augmentée</strong> et autorisez la caméra.</li>
-      <li>Placez-vous <strong>au point de départ</strong>, tournez-vous dans le sens du couloir, puis touchez <strong>Je suis au départ</strong>.</li>
+      <li>Sur le PC, un <strong>personnage</strong> montre où vous placer et la <strong>flèche au sol</strong> le sens à regarder : mettez-vous exactement comme lui, puis touchez <strong>Je suis au départ</strong>.</li>
       <li>Marchez en tenant le téléphone devant vous : sur le PC, la vue 3D de SUP’COM avance et tourne avec vous.</li>
       <li>Si la direction dérive, faites face au couloir et touchez <strong>Recaler</strong>.</li>
     </ol>
@@ -53,7 +53,8 @@
     <div class="xr-top">
       <div id="xr-calibrate" class="xr-card">
         <strong id="xr-calibrate-title">Placez-vous au départ</strong>
-        <p>Tournez-vous dans le sens du couloir, téléphone devant vous, puis touchez le bouton.</p>
+        <p id="xr-calibrate-text">Mettez-vous à la place du personnage affiché sur le PC et regardez dans le sens de sa flèche, téléphone devant vous.</p>
+        <p id="xr-facing" class="xr-facing"></p>
         <button id="btn-xr-calibrate" class="primary" type="button">Je suis au départ</button>
       </div>
       <div id="xr-guidance" class="xr-card" hidden>

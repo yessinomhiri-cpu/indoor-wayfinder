@@ -27,6 +27,8 @@ import { RouteFollower } from '../../guidance/route-follower.mjs';
 import { RouteRibbon } from './route-ribbon.mjs';
 import { PlayerControls } from './player-controls.mjs';
 import { climbPath } from '../../core/stairwells.mjs';
+import { StartAvatar } from './start-avatar.mjs';
+import { FOLLOW_RATE } from '../../guidance/phone-pose.mjs';
 
 export const WALK_SPEED = 1.5;     // m/s
 const RUN_SPEED = 3.2;
@@ -81,7 +83,7 @@ export class ImmersiveView {
    * @param {Function} [options.onReroute] – (route) new route after leaving it.
    * @returns {boolean}
    */
-  start(route, { router, destinationId, onUpdate = () => {}, onEnd = () => {}, onReroute = () => {}, remote = null }) {
+  start(route, { router, destinationId, onUpdate = () => {}, onEnd = () => {}, onReroute = () => {}, remote = null, preview = false }) {
     // remote: a phone whose real movements drive the walker ({ current() → pose on the plan })
     this.remote = remote;
     if (this.active) this.stop();
@@ -115,6 +117,11 @@ export class ImmersiveView {
     // Ceiling light over the walker: local shading on walls and furniture
     this.lamp = new THREE.PointLight(0xfff1dc, 3, 10, 1.4);
     this.group.add(this.lamp);
+    // « Stand like me » figure of the phone link (hidden in ordinary walks)
+    this.avatar = new StartAvatar();
+    this.group.add(this.avatar.object);
+    this.preview = false;
+    this.transition = null;
     this.map.scene.add(this.group);
     this.map.enterImmersive();
 
@@ -131,6 +138,7 @@ export class ImmersiveView {
     loop.setView(this);
     if (!this.remote) this.controls.enable(); // following a phone: no keyboard / mouse walking
     this.active = true;
+    if (preview) this.setPreview(true);
     this.#emit(true);
     return true;
   }
@@ -146,6 +154,8 @@ export class ImmersiveView {
     this.map.scene.remove(this.group);
     this.ribbon?.dispose();
     this.ribbon = null;
+    this.avatar?.dispose();
+    this.avatar = null;
     // Every piece of furniture back for the map views
     for (const level of this.clearedLevels || []) {
       this.map.interior.clearFurnitureAlong(level, new Set());
@@ -194,8 +204,47 @@ export class ImmersiveView {
   setRemote(remote) {
     this.remote = remote;
     if (!this.active) return;
-    if (remote) this.controls.disable();
-    else this.controls.enable();
+    if (remote) {
+      this.controls.disable();
+    } else {
+      this.preview = false;
+      this.transition = null;
+      this.avatar.object.visible = false;
+      this.controls.enable();
+    }
+  }
+
+  /**
+   * setPreview
+   * ----------
+   * true: the phone is linked but not calibrated yet — third-person view of
+   * the figure standing where the user must stand, facing the way the route
+   * goes from there. false: the phone is calibrated on that pose — the
+   * camera glides into the figure's eyes and the phone drives the walk.
+   */
+  setPreview(on) {
+    if (!this.active) return;
+    if (on) {
+      this.previewBearing = ((this.path.bearingAt(this.s ?? 0, 3) % 360) + 360) % 360;
+      this.yaw = -THREE.MathUtils.degToRad(this.previewBearing);
+      this.pitch = -0.05;
+      this.velocity = { x: 0, y: 0 };
+      this.preview = true;
+      this.transition = null;
+      this.avatar.object.visible = true;
+      this.controls.disable();
+    } else if (this.preview) {
+      this.preview = false;
+      this.transition = { t: 0, duration: 1.3, from: this.camera.position.clone(), fromQuat: this.camera.quaternion.clone() };
+    }
+    this.#emit(true);
+  }
+
+  /** Where and which way the user must stand for the calibration (plan, degrees). */
+  get anchor() {
+    if (!this.active) return null;
+    const facing = this.preview ? this.previewBearing : -THREE.MathUtils.radToDeg(this.yaw);
+    return { x: this.player.x, y: this.player.y, level: this.player.level, bearing: ((facing % 360) + 360) % 360 };
   }
 
   /**
@@ -217,7 +266,7 @@ export class ImmersiveView {
       const snapped = map.snap(this.player.level, x, y, 2);
       if (snapped >= 0) [x, y] = map.cellCentre(snapped);
     }
-    const k = Math.min(1, delta * 8);
+    const k = Math.min(1, delta * FOLLOW_RATE); // the pose is already predicted: only smooth the 15 Hz steps
     const before = [this.player.x, this.player.y];
     this.player.x += (x - this.player.x) * k;
     this.player.y += (y - this.player.y) * k;
@@ -225,8 +274,35 @@ export class ImmersiveView {
     this.walked = (this.walked || 0) + moved;
     this.bob += (moved / Math.max(delta, 1e-3)) * delta * 5.2;
     const turn = Math.atan2(Math.sin(remote.yaw - this.yaw), Math.cos(remote.yaw - this.yaw));
-    this.yaw += turn * Math.min(1, delta * 10);
-    this.pitch += (THREE.MathUtils.clamp(remote.pitch, -1.2, 1.1) - this.pitch) * Math.min(1, delta * 10);
+    this.yaw += turn * Math.min(1, delta * FOLLOW_RATE * 0.75);
+    this.pitch += (THREE.MathUtils.clamp(remote.pitch, -1.2, 1.1) - this.pitch) * Math.min(1, delta * FOLLOW_RATE * 0.75);
+  }
+
+  /** Camera behind and above the figure, looking where it must face (kept out of the walls). */
+  #thirdPerson(base) {
+    const fx = -Math.sin(this.yaw);
+    const fy = Math.cos(this.yaw);
+    let back = 0.6;
+    while (back < 3.6 && !this.#blocked(this.player.x - fx * (back + 0.3), this.player.y - fy * (back + 0.3))) back += 0.25;
+    const height = Math.min(2.55, 1.25 + back * 0.4);
+    // Over the right shoulder, so the arrow on the floor in front stays in sight
+    const side = this.#blocked(this.player.x + fy * 0.9, this.player.y - fx * 0.9) ? 0 : 0.7;
+    this.camera.position.set(this.player.x - fx * back + fy * side, base + height, -(this.player.y - fy * back - fx * side));
+    this.camera.lookAt(this.player.x + fx * 1.8, base + 0.6, -(this.player.y + fy * 1.8));
+  }
+
+  /** After the calibration: from the third-person view into the walker's eyes. */
+  #enterEyes(delta) {
+    const transition = this.transition;
+    transition.t += delta;
+    const k = Math.min(1, transition.t / transition.duration);
+    const eased = k * k * (3 - 2 * k);
+    const eyes = this.camera.position.clone();
+    const look = this.camera.quaternion.clone();
+    this.camera.position.lerpVectors(transition.from, eyes, eased);
+    this.camera.quaternion.slerpQuaternions(transition.fromQuat, look, eased);
+    this.avatar.object.visible = k < 0.8;
+    if (k >= 1) this.transition = null;
   }
 
   /** Face the way on: the route a few metres ahead on the walker's floor. */
@@ -395,7 +471,7 @@ export class ImmersiveView {
     }
 
     // Following a phone: its real position and heading drive the walker
-    const remote = this.remote ? this.remote.current() : null;
+    const remote = this.remote && !this.preview ? this.remote.current() : null;
     if (remote) this.#followRemote(remote, delta);
 
     // Move (relative to where the walker looks), eased, with collisions
@@ -447,13 +523,24 @@ export class ImmersiveView {
     const bob = Math.sin(this.bob) * 0.025 * Math.min(1, moving / WALK_SPEED);
     this.camera.position.set(this.player.x, base + EYE_HEIGHT + bob, -this.player.y);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
+    // Phone link: third person on the figure, then the glide into its eyes
+    this.avatar.place(this.player.x, this.player.y, base, this.yaw);
+    if (this.preview) this.#thirdPerson(base);
+    else if (this.transition) this.#enterEyes(delta);
     this.lamp.position.set(this.player.x - Math.sin(this.yaw) * 1.2, base + 2.2, -this.player.y - Math.cos(this.yaw) * 1.2);
     const canvas = this.map.renderer.domElement;
     const aspect = (canvas.clientWidth || 1) / (canvas.clientHeight || 1);
-    if (Math.abs(this.camera.aspect - aspect) > 1e-3) {
+    // Portrait screens: a wider vertical angle so the corridor fits across.
+    // Following a phone: the phone camera's own vertical angle, so a metre
+    // walked looks the same size on the PC as through the phone.
+    const fov = this.remote && this.remote.fov && !this.preview
+      ? THREE.MathUtils.clamp(this.remote.fov, 40, 85)
+      : (aspect < 1 ? 84 : 72);
+    if (Math.abs(this.camera.aspect - aspect) > 1e-3 || Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.aspect = aspect;
-      // Portrait phones: a wider vertical angle so the corridor fits across
-      this.camera.fov = aspect < 1 ? 84 : 72;
+      // Eased only when entering the phone's view; ordinary walks take it at once
+      this.camera.fov = this.remote ? this.camera.fov + (fov - this.camera.fov) * Math.min(1, delta * 3) : fov;
+      if (Math.abs(this.camera.fov - fov) < 0.1) this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
     this.#emit(false);
@@ -1054,6 +1141,7 @@ export class ImmersiveView {
       waypoint: THREE.MathUtils.radToDeg(bearing - facing),
       offRoute: !this.climb && this.distanceToRoute > OFF_ROUTE * 0.6,
       arrived: this.arrived,
+      preview: Boolean(this.preview),
       connector: this.nearConnector ? { ...this.nearConnector.connector, levels: this.nearConnector.levels, suggested: this.nearConnector.suggested } : null,
       notice: this.notice && now < (this.noticeUntil || 0) ? this.notice : null,
       locked: this.controls.locked,

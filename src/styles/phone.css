@@ -57,3 +57,5 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .xr-note, .xr-sensors { align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: rgba(7, 9, 19, 0.7); font-size: 0.78rem; color: #e2e8f0; }
 .xr-note:empty, .xr-sensors:empty { display: none; }
 .xr-actions { display: flex; gap: 10px; justify-content: center; }
+.xr-facing { margin: -4px 0 10px !important; color: #a5f3fc !important; font-weight: 600; }
+.xr-facing:empty { display: none; }
