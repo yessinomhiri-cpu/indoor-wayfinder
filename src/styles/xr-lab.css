@@ -1,0 +1,88 @@
+/**
+ * ==========================================================================
+ * File         : styles/xr-lab.css
+ * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Description  : WebXR feature lab (xr-lab.html): launch button,
+ *                prerequisites, image repère, results, and the live panel
+ *                shown over the camera during the AR session.
+ * ==========================================================================
+ */
+
+:root {
+  --bg: #070913;
+  --surface: #0f1424;
+  --card: rgba(20, 27, 48, 0.85);
+  --border: rgba(255, 255, 255, 0.1);
+  --accent: #00d2ff;
+  --accent-gradient: linear-gradient(135deg, #00d2ff 0%, #0077ff 100%);
+  --ok: #10b981;
+  --warn: #f59e0b;
+  --fail: #ef4444;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --inverse: #050e1f;
+  --radius: 14px;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
+body { padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+body.is-xr { background: transparent; }
+body.is-xr main { visibility: hidden; }
+main { max-width: 680px; margin: 0 auto; }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+header h1 { flex: 1; margin: 0; font-size: 1.25rem; }
+header a, .link { color: var(--accent); font-size: 0.9rem; text-decoration: none; }
+.intro { margin: 0 0 16px; color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 0.85em; }
+
+/* Launch */
+.launch { padding: 18px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); text-align: center; }
+button { min-height: 44px; padding: 0.65rem 1rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.92rem; font-weight: 600; cursor: pointer; }
+button.primary { border: none; background: var(--accent-gradient); color: var(--inverse); }
+button.big { width: 100%; min-height: 60px; font-size: 1.1rem; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+.ready { margin: 10px 0 0; color: var(--muted); font-size: 0.88rem; line-height: 1.45; overflow-wrap: anywhere; }
+
+/* Rows */
+.group { margin: 20px 0 8px; color: var(--muted); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.lab-row { display: flex; gap: 12px; margin-bottom: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.lab-icon { display: grid; flex: 0 0 26px; height: 26px; place-items: center; border-radius: 50%; background: var(--surface); color: var(--muted); font-size: 0.85rem; font-weight: 700; }
+.is-ok .lab-icon { background: var(--ok); color: var(--inverse); }
+.is-warn .lab-icon { background: var(--warn); color: var(--inverse); }
+.is-fail .lab-icon { background: var(--fail); color: #fff; }
+.lab-body { flex: 1; min-width: 0; }
+.lab-label { font-size: 0.92rem; font-weight: 600; }
+.lab-detail { margin-top: 2px; color: var(--muted); font-size: 0.84rem; overflow-wrap: anywhere; }
+.lab-use { margin-top: 4px; color: #cbd5e1; font-size: 0.8rem; }
+.lab-fix { margin-top: 3px; color: var(--warn); font-size: 0.82rem; overflow-wrap: anywhere; }
+.lab-fix:empty { display: none; }
+
+/* Image repère */
+.target { display: flex; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.target img { flex: none; width: 150px; height: 150px; border-radius: 12px; background: #fff; }
+.target p { margin: 0; color: var(--muted); font-size: 0.85rem; line-height: 1.45; }
+
+/* Results */
+.results { margin-top: 20px; }
+.results-title { margin: 0 0 10px; font-size: 1rem; line-height: 1.4; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; }
+footer { margin-top: 18px; color: var(--muted); font-size: 0.78rem; line-height: 1.5; }
+
+/* Live panel over the camera (dom-overlay) */
+.xr-overlay { display: none; }
+.xr-overlay.is-active { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: max(16px, env(safe-area-inset-top)) 12px max(20px, env(safe-area-inset-bottom)); pointer-events: none; }
+.xr-panel { max-height: 70vh; overflow: hidden; padding: 10px 12px; border-radius: var(--radius); background: rgba(7, 9, 19, 0.78); }
+.xr-pose { margin-bottom: 6px; font-family: var(--mono); font-size: 0.8rem; color: var(--accent); }
+.xr-line { padding: 2px 0; font-size: 0.8rem; line-height: 1.35; overflow-wrap: anywhere; }
+.xr-line.is-ok { color: #6ee7b7; }
+.xr-line.is-fail { color: #fca5a5; }
+.xr-line.is-warn { color: #e2e8f0; }
+.xr-overlay button { align-self: center; pointer-events: auto; }
+
+@media (max-width: 420px) {
+  .target { flex-direction: column; text-align: center; }
+}

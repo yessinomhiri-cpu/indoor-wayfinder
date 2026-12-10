@@ -3,6 +3,35 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.3.2] - 2026-12-10
+
+**WebXR feature lab (step 0 of the phone ↔ PC AR plan).**
+
+### Added
+
+- **`xr-lab.html`** (menu ☰ → *Laboratoire WebXR*): an explicit
+  « Démarrer la réalité augmentée » button opens an `immersive-ar` session
+  rendered with WebGPU (`webgpu` required, `XRGPUBinding`) that asks for every
+  WebXR Device API feature — `hit-test`, `anchors`, `depth-sensing`,
+  `plane-detection`, `mesh-detection`, `image-tracking`, `light-estimation`,
+  `camera-access`, `local-floor` / `unbounded` reference spaces, `dom-overlay`.
+  Each one is shown live over the camera (floor distance, anchor tracked,
+  depth at the centre, floors / walls found, the project logo recognised,
+  light intensity, camera image, 6-DoF pose); the camera image is tinted
+  with WebGPU (green floor, blue image, orange obstacle). At the end, a
+  verdict per feature with the fix (Chrome flags) and a report to copy.
+  If the complete request is refused, the next tap tries a smaller one.
+- `src/scripts/xr/xr-features.mjs` (feature catalogue, session requests,
+  verdicts, report) and `src/scripts/xr/feature-lab.mjs`; link from the
+  diagnostic page; phone procedure in `docs/demo-phone-setup.md`.
+- Tests: `xr-features.test.mjs` — 95 tests.
+
+### Changed
+
+- Includes Yassine's PRs #22 and #23 (7 Dec): the *Guidage* button stays
+  visible in the bottom bar, and a route now needs a start (scan the QR code
+  of the place where you are, or pick a start).
+
 ## [4.3.1] - 2026-12-03
 
 **No more glass across the way, a full ceiling in the halls.**
