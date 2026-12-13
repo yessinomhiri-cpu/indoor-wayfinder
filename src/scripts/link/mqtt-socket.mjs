@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-10
- * Version      : 4.4.0
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (watchdog: a connection the broker no longer answers is closed, so the link reconnects; a socket closed before CONNACK fails at once; a failing handler keeps the other packets of the frame)
  * Description  : Minimal MQTT 3.1.1 client over a WebSocket (QoS 0 only),
  *                written for the phone ↔ PC link: CONNECT, SUBSCRIBE,
  *                PUBLISH, PING. A public broker relays the messages, so the
@@ -14,8 +14,18 @@
  *                different networks (4G / Wi-Fi). Packet encoding and
  *                decoding are pure functions (tested in Node); MqttSocket
  *                wraps the browser WebSocket.
+ *                A connection can die without any close event (Wi-Fi handed
+ *                over to 4G, a router that forgets it): the PINGREQ sent
+ *                every 20 s then gets no PINGRESP. After 50 s without a
+ *                single byte from the broker the socket is closed here and
+ *                `onclose` runs once, as for any drop.
  * ==========================================================================
  */
+
+/** Keep-alive ping to the broker (ms); the CONNECT announces 30 s. */
+export const KEEP_ALIVE_PING_MS = 20000;
+/** Nothing at all from the broker for this long: the connection is dead (ms). */
+export const DEAD_AFTER_MS = 50000;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -115,10 +125,21 @@ export class MqttSocket {
     this.buffer = new Uint8Array(0);
     this.packetId = 1;
     this.connected = false;
+    /** Time (Date.now) of the last bytes from the broker. */
+    this.lastHeardAt = 0;
+  }
+
+  /** True once `onclose` has run for this connection. */
+  #ended = false;
+
+  /** @returns {number} Milliseconds since the broker last sent anything. */
+  get silentFor() {
+    return Date.now() - this.lastHeardAt;
   }
 
   /** @returns {Promise<void>} Resolves on CONNACK, rejects after `timeout` ms. */
   connect(timeout = 6000) {
+    this.#ended = false;
     return new Promise((resolve, reject) => {
       const socket = new WebSocket(this.url, ['mqtt']);
       socket.binaryType = 'arraybuffer';
@@ -127,11 +148,13 @@ export class MqttSocket {
       socket.onopen = () => socket.send(connectPacket(this.clientId));
       socket.onerror = () => { clearTimeout(timer); reject(new Error('connexion refusée')); };
       socket.onclose = () => {
-        this.connected = false;
-        clearInterval(this.pinger);
-        if (this.onclose) this.onclose();
+        // Closed before the CONNACK: fail now, not after the time-out (no effect once connected)
+        clearTimeout(timer);
+        reject(new Error('connexion fermée par le relais'));
+        this.#end();
       };
       socket.onmessage = (event) => {
+        this.lastHeardAt = Date.now();
         const incoming = new Uint8Array(event.data);
         const joined = new Uint8Array(this.buffer.length + incoming.length);
         joined.set(this.buffer);
@@ -148,7 +171,7 @@ export class MqttSocket {
               return;
             }
             this.connected = true;
-            this.pinger = setInterval(() => this.#send(pingPacket()), 20000);
+            this.pinger = setInterval(() => this.#keepAlive(), KEEP_ALIVE_PING_MS);
             resolve();
           } else if (p.type === PACKET.PUBLISH) {
             const { topic, payload } = parsePublish(p.body);
@@ -179,6 +202,26 @@ export class MqttSocket {
   close() {
     this.#send(disconnectPacket());
     try { this.socket.close(); } catch { /* closed */ }
+  }
+
+  /** Every 20 s: a ping, or the end of a connection the broker stopped answering. */
+  #keepAlive() {
+    if (this.silentFor > DEAD_AFTER_MS) {
+      console.warn(`[mqtt] relais muet depuis ${Math.round(this.silentFor / 1000)} s : connexion fermée`);
+      try { this.socket.close(); } catch { /* closed */ }
+      this.#end(); // a dead connection may never deliver its close event
+      return;
+    }
+    this.#send(pingPacket());
+  }
+
+  /** The connection is over: once, whatever ended it. */
+  #end() {
+    if (this.#ended) return;
+    this.#ended = true;
+    this.connected = false;
+    clearInterval(this.pinger);
+    if (this.onclose) this.onclose();
   }
 
   #send(bytes) {

@@ -18,7 +18,7 @@
 const APP_VERSION = '4.7.1';
 /** Hash of the app-shell files, written by `npm run precache`: any changed
  *  file names a new cache, so an update never mixes two deployments. */
-const SHELL_VERSION = 'fa100f00c0';
+const SHELL_VERSION = 'c48e0b94ce';
 const CACHE_NAME = `indoor-wayfinder-v${APP_VERSION}-${SHELL_VERSION}`;
 const SCOPE_URL = self.registration.scope;
 
@@ -45,7 +45,9 @@ const APP_SHELL = [
   new URL('scripts/core/auto-locate.mjs', SCOPE_URL).href,
   new URL('scripts/core/building-loader.mjs', SCOPE_URL).href,
   new URL('scripts/core/building.mjs', SCOPE_URL).href,
+  new URL('scripts/core/checkpoints.mjs', SCOPE_URL).href,
   new URL('scripts/core/commands.mjs', SCOPE_URL).href,
+  new URL('scripts/core/evacuation.mjs', SCOPE_URL).href,
   new URL('scripts/core/geometry.mjs', SCOPE_URL).href,
   new URL('scripts/core/observable.mjs', SCOPE_URL).href,
   new URL('scripts/core/place-link.mjs', SCOPE_URL).href,
@@ -63,8 +65,10 @@ const APP_SHELL = [
   new URL('scripts/guidance/route-follower.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/route-path.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/voice.mjs', SCOPE_URL).href,
+  new URL('scripts/link/link-quality.mjs', SCOPE_URL).href,
   new URL('scripts/link/mqtt-socket.mjs', SCOPE_URL).href,
   new URL('scripts/link/phone-link.mjs', SCOPE_URL).href,
+  new URL('scripts/link/phone-requests.mjs', SCOPE_URL).href,
   new URL('scripts/main.mjs', SCOPE_URL).href,
   new URL('scripts/render/animation-loop.mjs', SCOPE_URL).href,
   new URL('scripts/render/building/doors.mjs', SCOPE_URL).href,

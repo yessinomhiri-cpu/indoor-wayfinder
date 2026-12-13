@@ -23,9 +23,9 @@
  * ==========================================================================
  */
 
-/** Reasons used by the app (any string works; these keep the call sites consistent). */
 import { Observable } from '../core/observable.mjs';
 
+/** Reasons used by the app (any string works; these keep the call sites consistent). */
 export const WAKE_REASON = Object.freeze({
   AR: 'ar',
   CAMERA: 'camera',

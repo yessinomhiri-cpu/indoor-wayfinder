@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
  * Modified     : 2026-12-13
- * Version      : 5.0.0 (Dijkstra by default and A* optional, as in the design notebook; results name the algorithm and the cells explored; shortcuts keep 20 cm free on each side; access states: doors, lifts, stairs, places)
+ * Version      : 5.0.0 (Dijkstra by default and A* optional, as in the design notebook; results name the algorithm and the cells explored; shortcuts keep 20 cm free on each side; access states: doors, lifts, stairs, places; findNearest: the nearest of several places, e.g. the way out)
  * Description  : Route finding on any building: Dijkstra on the graph whose
  *                nodes are the walkable cells of all floors (8-neighbour edges)
  *                and whose vertical edges are stairs and lifts. Route
@@ -452,6 +452,55 @@ export class Router {
       if (Number.isFinite(value)) result.set(place.id, value);
     }
     return result;
+  }
+
+  /**
+   * findNearest
+   * -----------
+   * Route to the nearest of several places by walking cost (not as the crow
+   * flies: a door on the other side of a wall is far), e.g. the way out in an
+   * emergency. One Dijkstra from the start to every place picks the target,
+   * then findRoute() draws the route to it.
+   *
+   * @param {Object|string} from – Place id or {level, x, y}.
+   * @param {string[]} candidates – Place ids (unknown or closed ones skipped).
+   * @param {Object} [options]
+   * @param {import('./strategies.mjs').RouteStrategy} [options.strategy] – For
+   *        this search only (the router's own strategy comes back after).
+   * @returns {Object} findRoute() result plus `target` (the place chosen), or
+   *          { found: false, reason }.
+   */
+  findNearest(from, candidates, { strategy = this.strategy } = {}) {
+    const places = [];
+    for (const id of candidates || []) {
+      const place = this.buildingMap.getPlace(id);
+      if (!place || places.includes(place)) continue;
+      if (this.access && this.access.isPlaceClosed(place.id)) continue;
+      places.push(place);
+    }
+    if (!places.length) return { found: false, reason: 'Aucun lieu accessible parmi ceux demandés', strategy: strategy.label };
+    const previous = this.strategy;
+    this.strategy = strategy;
+    try {
+      let target = places[0];
+      if (places.length > 1) {
+        const distances = this.distancesFrom(from);
+        let best = Infinity;
+        target = null;
+        for (const place of places) {
+          const distance = distances.get(place.id);
+          if (Number.isFinite(distance) && distance < best) {
+            best = distance;
+            target = place;
+          }
+        }
+        if (!target) return { found: false, reason: 'Aucun de ces lieux n’est joignable d’ici', strategy: strategy.label };
+      }
+      const route = this.findRoute(from, target.id);
+      return { ...route, target };
+    } finally {
+      this.strategy = previous;
+    }
   }
 
   // ----- private ------------------------------------------------------------

@@ -15,13 +15,17 @@
  *                relay messages are dropped, and MqttSocket (with a fake
  *                WebSocket) keeps the other packets of a frame when a
  *                handler fails and frees the socket when the broker refuses.
+ *                Sprint 10: the watchdog closes a connection the broker no
+ *                longer answers (once), and the new messages (ping / pong,
+ *                QR checkpoint, emergency route, request ids) are checked.
  * ==========================================================================
  */
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  encodeLength, connectPacket, subscribePacket, publishPacket, readPackets, parsePublish, PACKET, MqttSocket
+  encodeLength, connectPacket, subscribePacket, publishPacket, readPackets, parsePublish, PACKET, MqttSocket,
+  KEEP_ALIVE_PING_MS, DEAD_AFTER_MS
 } from '../link/mqtt-socket.mjs';
 import {
   BROKERS, createRoomCode, isRoomCode, topicsOf, phoneUrl, poseMessage, parseMessage,
@@ -318,5 +322,86 @@ test('MqttSocket: no answer → rejected after the time-out', async () => {
     const mqtt = new MqttSocket('wss://relay.test/mqtt', 'iw-test');
     await assert.rejects(mqtt.connect(30), /délai dépassé/);
     assert.equal(FakeWebSocket.last.readyState, 3);
+  });
+});
+
+test('messages of Sprint 10: ping / pong, QR checkpoint, emergency route, request ids', () => {
+  assert.equal(parseMessage(JSON.stringify({ v: 1, t: 'ping', n: 3, ts: 1200 })).t, 'ping');
+  assert.equal(parseMessage(JSON.stringify({ t: 'pong', n: 3, ts: 1200 })).t, 'pong');
+  assert.equal(parseMessage(JSON.stringify({ t: 'ping', n: 'x', ts: 1200 })), null);
+  assert.equal(parseMessage(JSON.stringify({ t: 'pong', n: 3 })), null);
+
+  const checkpoint = { t: 'checkpoint', code: 'ESCALIER_B2', id: 4 };
+  assert.ok(isWellFormed(checkpoint));
+  assert.equal(isWellFormed({ ...checkpoint, code: '' }), false);
+  assert.equal(isWellFormed({ ...checkpoint, code: '   ' }), false);
+  assert.equal(isWellFormed({ ...checkpoint, code: 42 }), false);
+  assert.equal(isWellFormed({ ...checkpoint, code: 'X'.repeat(65) }), false, 'a code of 65 characters');
+  assert.equal(isWellFormed({ ...checkpoint, id: 1.5 }), false, 'request ids are integers');
+  assert.equal(isWellFormed({ ...checkpoint, id: '4' }), false);
+  assert.ok(isWellFormed({ ...checkpoint, p: [0, 1.4, 0], q: [0, 0, 0, 1] }), 'a pose may come with it');
+  assert.equal(isWellFormed({ ...checkpoint, p: [0, 1.4], q: [0, 0, 0, 1] }), false, 'but a whole one');
+
+  assert.ok(isWellFormed({ t: 'emergency', id: 1 }));
+  const route = { t: 'emergency-route', id: 1, exit: 'Entrée principale', levelName: 'Rez-de-chaussée', distance: 142, floors: 2 };
+  assert.ok(isWellFormed(route));
+  assert.equal(isWellFormed({ ...route, distance: null }), false);
+  assert.equal(isWellFormed({ ...route, exit: undefined }), false);
+  assert.ok(isWellFormed({ t: 'emergency-none', id: 1, reason: 'position inconnue' }));
+});
+
+test('MqttSocket watchdog: a PINGREQ every 20 s while the broker answers; 50 s of silence ends the connection once', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: 1000000 });
+  try {
+    await withFakeWebSocket(async () => {
+      const mqtt = new MqttSocket('wss://relay.test/mqtt', 'iw-test');
+      let ends = 0;
+      mqtt.onclose = () => { ends++; };
+      const connected = mqtt.connect(5000);
+      await new Promise((resolve) => queueMicrotask(resolve));
+      const socket = FakeWebSocket.last;
+      socket.receive(CONNACK_OK);
+      await connected;
+      assert.equal(mqtt.silentFor, 0);
+
+      t.mock.timers.tick(KEEP_ALIVE_PING_MS);
+      assert.equal(socket.sent.at(-1)[0], 0xC0, 'PINGREQ');
+      socket.receive(new Uint8Array([0xD0, 0])); // PINGRESP
+      assert.equal(mqtt.silentFor, 0, 'heard again');
+
+      // Then the broker says nothing more: pings at 40 s and 60 s, closed at 80 s
+      const warn = t.mock.method(console, 'warn', () => {});
+      t.mock.timers.tick(KEEP_ALIVE_PING_MS);
+      t.mock.timers.tick(KEEP_ALIVE_PING_MS);
+      assert.equal(mqtt.connected, true, `${mqtt.silentFor} ms of silence: still alive`);
+      assert.equal(socket.sent.filter((bytes) => bytes[0] === 0xC0).length, 3);
+      t.mock.timers.tick(KEEP_ALIVE_PING_MS);
+      assert.ok(mqtt.silentFor > DEAD_AFTER_MS);
+      assert.equal(mqtt.connected, false);
+      assert.equal(socket.readyState, 3, 'the socket is closed');
+      assert.equal(ends, 1, 'onclose once, though the socket close event came too');
+      assert.equal(warn.mock.callCount(), 1);
+
+      const sent = socket.sent.length;
+      t.mock.timers.tick(KEEP_ALIVE_PING_MS * 3);
+      assert.equal(socket.sent.length, sent, 'the pinger stopped');
+      assert.equal(ends, 1);
+    });
+  } finally {
+    t.mock.timers.reset();
+  }
+});
+
+test('MqttSocket: a socket closed by the relay before the CONNACK fails at once, not after the time-out', async () => {
+  await withFakeWebSocket(async () => {
+    const mqtt = new MqttSocket('wss://relay.test/mqtt', 'iw-test');
+    let ends = 0;
+    mqtt.onclose = () => { ends++; };
+    const connected = mqtt.connect(60000);
+    await new Promise((resolve) => queueMicrotask(resolve));
+    FakeWebSocket.last.close();
+    await assert.rejects(connected, /connexion fermée par le relais/);
+    assert.equal(mqtt.connected, false);
+    assert.equal(ends, 1);
   });
 });

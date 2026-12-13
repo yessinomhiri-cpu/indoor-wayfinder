@@ -4,7 +4,8 @@
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Description  : Phone side of the phone ↔ PC link (phone.html): pairing
  *                status, trip, start button, and the cards shown over the
- *                camera during the AR session.
+ *                camera during the AR session. v5.0.0: link quality, QR
+ *                card scanner, emergency button and banner.
  * ==========================================================================
  */
 
@@ -68,3 +69,31 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .xr-step[hidden] { display: none; }
 @keyframes xr-step-in { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .xr-step { animation: none; } }
+
+/* v5.0.0: link quality, QR cards of the route, emergency */
+.quality { margin: -8px 0 12px; color: var(--muted); font-size: 0.8rem; }
+.quality:empty { display: none; }
+.quality[data-level='good'] { color: #6ee7b7; }
+.quality[data-level='fair'] { color: #fcd34d; }
+.quality[data-level='poor'], .quality[data-level='silent'] { color: #fca5a5; }
+.alert, .xr-alert { padding: 12px 14px; border: 2px solid var(--fail); border-radius: var(--radius); background: rgba(127, 29, 29, 0.92); color: #fff; font-weight: 700; line-height: 1.45; }
+.alert { margin: 0 0 14px; }
+.alert[hidden], .xr-alert[hidden] { display: none; }
+.checkpoint { margin: 18px 0 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.checkpoint h2 { margin: 0 0 6px; font-size: 1rem; }
+.next-qr { margin: 0 0 10px; color: #a5f3fc; font-size: 0.88rem; line-height: 1.45; }
+.scanner { position: relative; margin: 10px 0 0; }
+.scanner[hidden] { display: none; }
+.scanner video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: #000; }
+.scanner button { position: absolute; right: 8px; bottom: 8px; }
+.scan-result { margin: 8px 0 0; font-size: 0.88rem; line-height: 1.45; }
+.scan-result:empty { display: none; }
+.scan-result.is-ok { color: #6ee7b7; }
+.scan-result.is-fail { color: #fca5a5; }
+button.emergency { width: 100%; margin: 18px 0 0; border: 2px solid var(--fail); background: rgba(127, 29, 29, 0.55); color: #fff; }
+button.emergency.is-armed { background: var(--fail); animation: emergency-pulse 0.8s ease-in-out infinite alternate; }
+.xr-actions button.emergency { width: auto; margin: 0; }
+.xr-next-qr { margin-top: 4px; color: #fcd34d; font-size: 0.85rem; }
+.xr-next-qr:empty { display: none; }
+@keyframes emergency-pulse { from { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); } to { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } }
+@media (prefers-reduced-motion: reduce) { button.emergency.is-armed { animation: none; } }

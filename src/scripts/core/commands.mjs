@@ -6,12 +6,13 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
  * Modified     : 2026-12-13
- * Version      : 5.0.0
+ * Version      : 5.0.0 (EvacuateCommand: the way out, one step to undo)
  * Description  : Command pattern of the specification. Every choice of the
  *                user that changes the trip is an object with execute() and
  *                undo(): choosing a destination, setting the start (QR code,
- *                door plaque, list, tap on the plan), switching to the
- *                route without stairs, clearing the route. A CommandHistory
+ *                door plaque, list, tap on the plan, QR checkpoint scanned on
+ *                the linked phone), switching to the route without stairs,
+ *                clearing the route, the evacuation. A CommandHistory
  *                (the invoker) keeps them, so « ↶ Annuler » / « ↷ Rétablir »
  *                (and Ctrl+Z / Ctrl+Y) walk back and forth through the
  *                choices. Navigation commands undo by restoring the
@@ -209,6 +210,45 @@ export class CancelRouteCommand extends NavigationCommand {
 
   apply() {
     return this.navigation.clearDestination();
+  }
+}
+
+/**
+ * EvacuateCommand
+ * ---------------
+ * « Sortie de secours » on the linked phone: the nearest exit becomes the
+ * destination with the evacuation strategy (stairs only), from where the
+ * user is now. Start, destination and strategy change together (one route
+ * computed, one step of the history): « Annuler » gives back the trip of
+ * before once the alert is over.
+ */
+export class EvacuateCommand extends NavigationCommand {
+  /**
+   * @param {import('../app/navigation-service.mjs').NavigationService} navigation
+   * @param {Object} options
+   * @param {{id:string, name:string}} options.exit – Chosen by Router.findNearest.
+   * @param {string} options.strategyId – The evacuation strategy id.
+   * @param {Object|null} [options.from] – Where the user is now ({level, x, y,
+   *        name, placeId}), or null to keep the start.
+   * @param {string} [options.source='ar'] – How that position is known.
+   */
+  constructor(navigation, { exit, strategyId, from = null, source = 'ar' }) {
+    super(navigation, `Évacuation : ${exit.name}`, from ? ['position', 'destinationId', 'strategyId'] : ['destinationId', 'strategyId']);
+    this.exit = exit;
+    this.strategyId = strategyId;
+    this.from = from;
+    this.source = source;
+  }
+
+  apply() {
+    const navigation = this.navigation;
+    const now = navigation.snapshot();
+    navigation.restore({
+      position: this.from ? { ...this.from, source: this.source } : now.position,
+      destinationId: this.exit.id,
+      strategyId: this.strategyId
+    }, { fields: this.fields });
+    return navigation.destinationId === this.exit.id;
   }
 }
 

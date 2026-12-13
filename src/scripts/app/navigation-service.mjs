@@ -6,12 +6,12 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
  * Modified     : 2026-12-13
- * Version      : 5.0.0
+ * Version      : 5.0.0 (evacuation strategy: stairs only)
  * Description  : NavigationService, the Facade of the specification. One
  *                object stands between the screens and the navigation core:
  *                - the building (BuildingMap: places, floors),
  *                - the router (Dijkstra / optional A*) and its Strategy
- *                  (shortest path / no stairs),
+ *                  (shortest path / no stairs / evacuation: no lift),
  *                - the live building state (AccessControl).
  *                It owns where the user is, where they go, the route and
  *                the distances of the destination list, and tells its
@@ -24,7 +24,7 @@
  */
 
 import { Observable } from '../core/observable.mjs';
-import { ShortestPathStrategy, AvoidStairsStrategy } from '../core/strategies.mjs';
+import { ShortestPathStrategy, AvoidStairsStrategy, EvacuationStrategy } from '../core/strategies.mjs';
 
 /** Walking speed used for the times shown (m/s). */
 export const WALKING_SPEED = 1.2;
@@ -32,12 +32,16 @@ export const WALKING_SPEED = 1.2;
 /** Extra time of a floor change (s): climbing the stairs, waiting for the lift. */
 export const CONNECTOR_SECONDS = Object.freeze({ stairs: 20, lift: 45 });
 
-/** Route strategies the user can choose. */
-export const STRATEGY = Object.freeze({ SHORTEST: 'shortest', AVOID_STAIRS: 'avoid-stairs' });
+/**
+ * Route strategies: the two the user chooses on the route card, and the
+ * evacuation (stairs only), set by « Sortie de secours » on the linked phone.
+ */
+export const STRATEGY = Object.freeze({ SHORTEST: 'shortest', AVOID_STAIRS: 'avoid-stairs', EVACUATION: 'evacuation' });
 
 const STRATEGY_FACTORIES = Object.freeze({
   [STRATEGY.SHORTEST]: () => new ShortestPathStrategy(),
-  [STRATEGY.AVOID_STAIRS]: () => new AvoidStairsStrategy()
+  [STRATEGY.AVOID_STAIRS]: () => new AvoidStairsStrategy(),
+  [STRATEGY.EVACUATION]: () => new EvacuationStrategy()
 });
 
 /**
@@ -56,7 +60,7 @@ export function strategyLabel(strategyId) {
 export const NAV_CHANGE = Object.freeze({
   POSITION: 'position',       // the start / current position changed
   DESTINATION: 'destination', // a destination was chosen or cleared
-  STRATEGY: 'strategy',       // shortest path ↔ no stairs
+  STRATEGY: 'strategy',       // shortest path ↔ no stairs ↔ evacuation
   ROUTE: 'route',             // route recomputed (building state, reroute)
   RESTORE: 'restore',         // a snapshot came back (undo / redo)
   ARRIVED: 'arrived'          // the new position is the destination
@@ -299,7 +303,7 @@ export class NavigationService extends Observable {
   /** @returns {Object|null} The route from the position to the destination. */
   get route() { return this.#route; }
 
-  /** @returns {string} STRATEGY.SHORTEST or STRATEGY.AVOID_STAIRS. */
+  /** @returns {string} A STRATEGY value. */
   get strategyId() { return this.#strategyId; }
 
   /** @returns {string} Name of the strategy (« Plus court chemin »…). */

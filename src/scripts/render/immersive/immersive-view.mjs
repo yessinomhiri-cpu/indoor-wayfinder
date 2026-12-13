@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-10
- * Version      : 4.6.0 (phone link: the phone's AR guidance arrow, same place and aim; start in the plan's doorway, damped pitch, start figure, phone FOV; climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (relocate() at a QR card and changeDestination() for the emergency exit, the walk goes on; phone link: the phone's AR guidance arrow, same place and aim; start in the plan's doorway, damped pitch, start figure, phone FOV; climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
  * Description  : First-person walk through the building, driven by the user
  *                like a game: the same WebGPU scene as the map (building,
  *                furnished rooms, doors with name plates, ceilings, sky)
@@ -101,6 +101,7 @@ export class ImmersiveView {
     this.arrived = false;
     this.unlinked = null;
     this.walked = 0;
+    this.walkedMark = 0;
     this.clock = 0;
     this.escapeUntil = 0;   // timers and caches of the previous walk
     this.watch = null;
@@ -229,8 +230,8 @@ export class ImmersiveView {
   setPreview(on) {
     if (!this.active) return;
     if (on) {
-      // Starting in a room: stand in its doorway (a place one can find), facing out along the route
-      const door = (this.walked || 0) < 0.5 ? this.#toRoomDoor() : null;
+      // Starting in a room (or at a QR card in one): stand in its doorway (a place one can find), facing out along the route
+      const door = this.walkedHere < 0.5 ? this.#toRoomDoor() : null;
       this.previewBearing = door ? door.bearing : ((this.path.bearingAt(this.s ?? 0, 3) % 360) + 360) % 360;
       this.yaw = -THREE.MathUtils.degToRad(this.previewBearing);
       this.pitch = -0.05;
@@ -299,6 +300,84 @@ export class ImmersiveView {
     if (!this.active) return null;
     const facing = this.preview ? this.previewBearing : -THREE.MathUtils.radToDeg(this.yaw);
     return { x: this.player.x, y: this.player.y, level: this.player.level, bearing: ((facing % 360) + 360) % 360 };
+  }
+
+  /**
+   * Metres walked since the start or since the last QR card (relocate()):
+   * under 1 m the figure still stands at that start. `walked` keeps the
+   * whole walk for the arrival summary.
+   * @returns {number}
+   */
+  get walkedHere() {
+    return Math.max(0, (this.walked || 0) - (this.walkedMark || 0));
+  }
+
+  /**
+   * relocate
+   * --------
+   * A QR card read on the way (phone link, core/checkpoints.mjs): the
+   * walker is put where the card is posted and the route goes on from there
+   * to the same destination. The walk is not stopped: the HUD, the phone
+   * link and the walk's statistics stay.
+   *
+   * @param {{x:number, y:number, level:number}} point – Where the card is.
+   * @param {string} [notice] – Shown on the walk for 3 s.
+   * @returns {boolean} True when the walk goes on from there.
+   */
+  relocate(point, notice = 'Position recalée sur la carte QR') {
+    if (!this.active || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+    if (!this.map.buildingMap.levels.includes(point.level)) return false;
+    const route = this.router.findRoute({ level: point.level, x: point.x, y: point.y, maxSnap: 4 }, this.destinationId);
+    if (!route || !route.found || !route.legs.length) return false;
+    this.player = { x: point.x, y: point.y, level: point.level };
+    this.walkedMark = this.walked || 0; // the figure's new « start »
+    this.#goOn(route, notice);
+    return true;
+  }
+
+  /**
+   * changeDestination
+   * -----------------
+   * Another destination during the walk (the emergency exit asked from the
+   * phone): a new route from where the walker stands, the walk goes on.
+   *
+   * @param {string} destinationId
+   * @param {Object} [options]
+   * @param {Object} [options.route] – Route already computed from the walker
+   *        (e.g. by Router.findNearest), else computed here.
+   * @param {string} [options.notice]
+   * @returns {boolean} True when the walk now leads there.
+   */
+  changeDestination(destinationId, { route = null, notice = 'Nouvelle destination' } = {}) {
+    if (!this.active) return false;
+    const destination = this.map.buildingMap.getPlace(destinationId);
+    if (!destination) return false;
+    const found = route || this.router.findRoute({ level: this.player.level, x: this.player.x, y: this.player.y, maxSnap: 4 }, destination.id);
+    if (!found || !found.found || !found.legs || !found.legs.length) return false;
+    this.destination = destination;
+    this.destinationId = destination.id;
+    this.#goOn(found, notice);
+    return true;
+  }
+
+  /** The walk goes on along a new route (relocation, new destination). */
+  #goOn(route, notice) {
+    this.velocity = { x: 0, y: 0 };
+    this.climb = null;
+    this.lookAt = null;
+    this.watch = null;
+    this.wayCache = null;
+    this.offRouteSince = null;
+    this.arrived = false;
+    this.unlinked = null;
+    this.#setRoute(this.#toDoor(route));
+    this.#showLevel(this.player.level);
+    this.#unstick();
+    this.#faceRouteAhead();
+    this.notice = notice;
+    this.noticeUntil = performance.now() + 3000;
+    this.onReroute(route);
+    this.#emit(true, { restarted: true });
   }
 
   /**

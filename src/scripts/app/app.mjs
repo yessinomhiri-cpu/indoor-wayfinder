@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
  * Modified     : 2026-12-13
- * Version      : 5.0.0 (NavigationService facade, Command pattern with « Annuler » / « Rétablir », Observer base class, screens split into ui/ modules; screen kept on again after the page was hidden; Dijkstra by default, ?astar for A*; start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
+ * Version      : 5.0.0 (phone link: QR checkpoints and emergency exit from the phone, link quality, screen kept on while linked; NavigationService facade, Command pattern with « Annuler » / « Rétablir », Observer base class, screens split into ui/ modules; screen kept on again after the page was hidden; Dijkstra by default, ?astar for A*; start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
  * Description  : Application controller. It wires the parts together and
  *                keeps no navigation state of its own:
  *                - NavigationService (app/navigation-service.mjs), the
@@ -48,8 +48,12 @@ import { ScreenWakeLock, WAKE_REASON } from '../sensors/wake-lock.mjs';
 import { vibrate, HAPTIC } from '../sensors/haptics.mjs';
 import { NavigationService, NAV_CHANGE, STRATEGY, POSITION_SOURCE, strategyLabel, journeyStep } from './navigation-service.mjs';
 import {
-  CommandHistory, ActionCommand, SelectDestinationCommand, SetStartCommand, ChangeStrategyCommand, CancelRouteCommand
+  CommandHistory, ActionCommand, SelectDestinationCommand, SetStartCommand, ChangeStrategyCommand, CancelRouteCommand,
+  EvacuateCommand
 } from '../core/commands.mjs';
+import { evacuationRoute, evacuationFacts, evacuationText } from '../core/evacuation.mjs';
+import { checkpointPlaces, nextCheckpoint, checkpointFacts } from '../core/checkpoints.mjs';
+import { qualityText } from '../link/link-quality.mjs';
 import { AppUpdates, watchNetworkStatus } from './pwa.mjs';
 import { StatusToast, showRenderFallback } from '../ui/toast.mjs';
 import { trapFocus } from '../ui/focus-trap.mjs';
@@ -902,11 +906,12 @@ function createPhonePairing() {
           const room = buildingMap.getPlace(buildingMap.roomAt(state.level, cell));
           const pose = pairing.current();
           const anchor = state.preview ? pairingAnchor() : null;
-          $('walk-follow').textContent = anchor
+          const quality = pairing.quality ? ` · ${qualityText(pairing.quality)}` : '';
+          $('walk-follow').textContent = (anchor
             ? `📱 Placez-vous comme le personnage : ${anchor.name}, regardez dans le sens de la flèche. Puis sur le téléphone : « Démarrer la réalité augmentée » et « ${pairing.followed ? 'Je suis en place' : 'Je suis au départ'} ».`
             : pose && pose.stale
               ? '📱 Signal du téléphone perdu… (suivi AR en pause ?)'
-              : '📱 La vue suit le téléphone en réalité augmentée';
+              : '📱 La vue suit le téléphone en réalité augmentée') + quality;
           // The route ahead in the phone's AR coordinates and the steps: the
           // phone draws the arrow itself; a step reached shows on both
           const walk = immersiveHud.view;
@@ -942,8 +947,91 @@ function createPhonePairing() {
       if (!immersiveHud || !immersiveHud.view.active) return;
       if (kind === 'ar') immersiveHud.setPreview(true);
       else immersiveHud.setRemote(null);
-    }
+    },
+    onCheckpoint: checkpointReached,
+    onEmergency: evacuateFromWalk,
+    // The PC's screen stays on while a phone is linked (the walk follows it)
+    onLinked: (linked) => {
+      if (linked) screenWakeLock.acquire(WAKE_REASON.LINK);
+      else screenWakeLock.release(WAKE_REASON.LINK);
+    },
+    getNextQr: nextQrFacts
   });
+}
+
+/**
+ * checkpointReached
+ * -----------------
+ * A QR card of the route scanned on the linked phone (between two AR
+ * sessions): the user is at that place — the same command as a QR scanned
+ * on the PC, so « Annuler » works — the walk goes on from there, and the
+ * figure shows where to start the AR again.
+ *
+ * @param {Object} place – The card's place.
+ * @returns {boolean} True when the walk goes on from that place.
+ */
+function checkpointReached(place) {
+  history.execute(new SetStartCommand(navigation, place.id, POSITION_SOURCE.QR));
+  vibrate(HAPTIC.CHECKPOINT);
+  showStatusToast(`📍 Carte QR scannée sur le téléphone : ${place.name} (${navigation.levelShort(place.level)})`, 5000);
+  if (!immersiveHud || !immersiveHud.view.active) return false;
+  const moved = immersiveHud.relocate(place, `Recalé sur la carte QR : ${place.name}`);
+  if (moved) immersiveHud.setPreview(true);
+  return moved;
+}
+
+/**
+ * evacuateFromWalk
+ * ----------------
+ * « Sortie de secours » asked from the linked phone: the nearest exit by
+ * walking cost, stairs only, never the lift (core/evacuation.mjs), from
+ * where the walker stands, else from the known position. The new
+ * destination is a command (« Annuler » comes back to the trip).
+ *
+ * @returns {Object} evacuationFacts(): what the phone is told.
+ */
+function evacuateFromWalk() {
+  const walk = immersiveHud && immersiveHud.view;
+  const walking = Boolean(walk && walk.active && walk.player);
+  const from = walking
+    ? { level: walk.player.level, x: walk.player.x, y: walk.player.y, maxSnap: 4 }
+    : navigation.endpoint();
+  const result = router && buildingMap ? evacuationRoute(router, from) : { found: false, reason: 'plan non chargé' };
+  const facts = evacuationFacts(result, (level) => buildingMap.levelName(level));
+  vibrate(HAPTIC.WARNING);
+  showStatusToast(evacuationText(facts), 8000);
+  if (!result.found) return facts;
+  // Walked away from the start: the walker's point becomes the position
+  const here = walking && walk.walkedHere >= 1
+    ? { level: walk.player.level, x: walk.player.x, y: walk.player.y, name: placeNameAt(walk.player), placeId: null }
+    : null;
+  history.execute(new EvacuateCommand(navigation, { exit: result.target, strategyId: STRATEGY.EVACUATION, from: here, source: POSITION_SOURCE.AR }));
+  if (walking) immersiveHud.changeDestination(result.target.id, { route: result, notice: `🚨 Évacuation : ${result.target.name}` });
+  return facts;
+}
+
+/** Name of the room at a point of the plan, or « Couloir » (position chip). */
+function placeNameAt(point) {
+  const room = buildingMap.getPlace(buildingMap.roomAt(point.level, buildingMap.cellIndex(point.x, point.y)));
+  return room ? room.name : `Couloir (${navigation.levelShort(point.level)})`;
+}
+
+/** QR cards of the building (core/checkpoints.mjs), listed once. */
+let qrCards = null;
+
+/**
+ * nextQrFacts
+ * -----------
+ * @returns {{name:string, ahead:number}|null} The next QR card along the
+ *          walk's route, for the phone (« Prochain QR : … »).
+ */
+function nextQrFacts() {
+  const walk = immersiveHud && immersiveHud.view;
+  if (!walk || !walk.active || !walk.path || !buildingMap) return null;
+  if (!qrCards || qrCards.buildingMap !== buildingMap) qrCards = { buildingMap, places: checkpointPlaces(buildingMap) };
+  // Not the card the user stands at (the start, or the card just scanned)
+  const here = navigation.position && navigation.position.placeId;
+  return checkpointFacts(nextCheckpoint(walk.path, walk.s ?? 0, qrCards.places, { exclude: here ? [here] : [] }));
 }
 
 /**
@@ -957,7 +1045,7 @@ function pairingAnchor() {
   const anchor = walk && walk.anchor;
   if (!anchor) return null;
   const position = navigation.position;
-  const atStart = (walk.walked || 0) < 1 && position;
+  const atStart = walk.walkedHere < 1 && position;
   const room = buildingMap.getPlace(buildingMap.roomAt(anchor.level, buildingMap.cellIndex(anchor.x, anchor.y)));
   const name = atStart
     ? (walk.doorOf ? `dans l’encadrement de la porte (${walk.doorOf}), dos à la salle, face au couloir` : position.name)
