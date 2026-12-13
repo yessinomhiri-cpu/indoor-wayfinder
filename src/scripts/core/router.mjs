@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-12-02
- * Version      : 4.2.0 (shortcuts keep 20 cm free on each side; access states: doors, lifts, stairs, places)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (Dijkstra by default and A* optional, as in the design notebook; results name the algorithm and the cells explored; shortcuts keep 20 cm free on each side; access states: doors, lifts, stairs, places)
  * Description  : Route finding on any building: Dijkstra on the graph whose
  *                nodes are the walkable cells of all floors (8-neighbour edges)
  *                and whose vertical edges are stairs and lifts. Route
@@ -101,8 +101,20 @@ export class Router {
     this.buildingMap = buildingMap;
     this.strategy = strategy;
     this.access = access;
-    this.useHeuristic = true;
+    /**
+     * false (default): Dijkstra, as chosen in the design notebook.
+     * true: A* with the straight-line distance on the floor plan, an
+     * admissible and consistent heuristic (every step costs at least its
+     * length), so A* returns a route of the same cost (« heuristique A*
+     * optionnelle »). Switched on with ?astar in the app.
+     */
+    this.useHeuristic = false;
     this.#prepareConnectors();
+  }
+
+  /** @returns {'Dijkstra'|'A*'} Search in use (see useHeuristic). */
+  get algorithm() {
+    return this.useHeuristic ? 'A*' : 'Dijkstra';
   }
 
   /** @param {import('./strategies.mjs').RouteStrategy} strategy */
@@ -205,10 +217,12 @@ export class Router {
     ];
 
     let found = false;
+    let explored = 0;
     while (heap.size) {
       const node = heap.pop();
       if (closed[node]) continue;
       closed[node] = 1;
+      explored++;
       if (node === goalNode) { found = true; break; }
 
       const floorIndex = Math.floor(node / n);
@@ -356,7 +370,9 @@ export class Router {
       doors: doors.map((door) => door.door.id),
       from: start,
       to: goal,
-      strategy: this.strategy.label
+      strategy: this.strategy.label,
+      algorithm: this.algorithm,
+      explored
     };
   }
 

@@ -8,11 +8,17 @@
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "portrait",
   "background_color": "#070913",
   "theme_color": "#070913",
-  "categories": ["navigation", "utilities"],
+  "categories": [
+    "navigation",
+    "utilities"
+  ],
   "icons": [
     {
       "src": "assets/icons/icon-192.png",
@@ -41,18 +47,18 @@
   ],
   "screenshots": [
     {
-      "src": "docs/screenshots/01-home.png",
-      "sizes": "488x1055",
+      "src": "assets/screenshots/home.png",
+      "sizes": "412x915",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Écran d'accueil avec la scène 3D"
+      "label": "Accueil : plan 3D WebGPU du campus SUP'COM et parcours en trois étapes"
     },
     {
-      "src": "docs/screenshots/05-route.png",
-      "sizes": "488x1055",
+      "src": "assets/screenshots/camera-guide.png",
+      "sizes": "412x915",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Itinéraire calculé par Dijkstra"
+      "label": "Mode caméra : flèche 3D, distance restante et mini-carte vers la destination"
     }
   ]
 }

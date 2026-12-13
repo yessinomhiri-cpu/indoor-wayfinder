@@ -24,7 +24,7 @@
  */
 
 import qrcode from 'qrcode-generator';
-import { LinkChannel, createRoomCode, phoneUrl } from '../link/phone-link.mjs';
+import { LinkChannel, createRoomCode, phoneUrl, deviceLabel } from '../link/phone-link.mjs';
 import { PhoneCalibration, MotionPredictor } from '../guidance/phone-pose.mjs';
 
 const STATUS_EVERY_MS = 500;
@@ -169,7 +169,7 @@ export class PhonePairing {
           start: { name: trip.start.name, level: trip.start.level, levelName: this.buildingMap.levelName(trip.start.level) },
           destination: { name: trip.destination.name }
         });
-        this.step('phone', 'done', `Téléphone relié (${/Android/.test(message.ua || '') ? 'Android' : 'navigateur mobile'})`);
+        this.step('phone', 'done', `Téléphone relié (${deviceLabel(message)})`);
         this.step('ar', 'pending');
         if (!this.joined) {
           // The sheet gives way to the walk: the figure shows where to stand

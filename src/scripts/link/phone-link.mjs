@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-10
- * Version      : 4.4.2 (the PC's broker in the QR, automatic reconnection)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (hello carries the device family only, malformed messages from the public relay are dropped; the PC's broker in the QR, automatic reconnection)
  * Description  : Real-time link between the PC (3D digital twin) and the
  *                phone (WebXR AR), paired by a room code shown as a QR code.
  *                Messages go through a public MQTT broker (link/mqtt-socket)
@@ -15,7 +15,7 @@
  *                pose, its compass heading, and the guidance shown back.
  *
  *                Messages (JSON, field `t`):
- *                  phone → PC : hello, pose {p, q, ts, tracking},
+ *                  phone → PC : hello {device}, pose {p, q, ts, tracking},
  *                               calibrate {p, q, ts, heading, fovY},
  *                               align {p, q, ts}, ar-ended, bye
  *                  PC → phone : ready {start, destination}, anchor {name,
@@ -24,6 +24,10 @@
  *                               arrived}, calibrated {source}
  *                (`ts`: time of the pose on the phone, ms — never `t`, the
  *                message type)
+ *                The relay is public: the hello says « android / ios /
+ *                other », never the phone's full user agent, and a message
+ *                whose pose is not made of finite numbers is dropped before
+ *                it reaches the calibration.
  * ==========================================================================
  */
 
@@ -78,11 +82,68 @@ export function poseMessage(transform, tracking = true, time = undefined) {
   };
 }
 
+/**
+ * Device family from a user agent: the only thing about the phone that
+ * travels on the public relay.
+ * @param {string} [userAgent]
+ * @returns {'android'|'ios'|'other'}
+ */
+export function deviceFamily(userAgent = '') {
+  const text = String(userAgent || '');
+  if (/Android/i.test(text)) return 'android';
+  if (/iPhone|iPad|iPod/i.test(text)) return 'ios';
+  return 'other';
+}
+
+/**
+ * First message of the phone (repeated until the PC answers `ready`).
+ * @param {string} [userAgent] – navigator.userAgent, read on the phone only.
+ * @returns {{t:'hello', device:string}}
+ */
+export function helloMessage(userAgent) {
+  return { t: 'hello', device: deviceFamily(userAgent) };
+}
+
+/**
+ * How the PC names the phone of a hello (phones of v4.x sent `ua`).
+ * @param {Object} message
+ * @returns {string}
+ */
+export function deviceLabel(message) {
+  const family = message && message.device ? message.device : deviceFamily(message && message.ua);
+  if (family === 'android') return 'Android';
+  if (family === 'ios') return 'iPhone / iPad';
+  return 'navigateur mobile';
+}
+
+/** Messages that carry a pose: p = [x, y, z] metres, q = [x, y, z, w]. */
+const POSE_MESSAGES = new Set(['pose', 'calibrate', 'align', 'checkpoint']);
+
+/** @returns {boolean} True for an array of `length` finite numbers. */
+const isNumbers = (value, length) => Array.isArray(value) && value.length === length && value.every(Number.isFinite);
+
+/**
+ * Checks the fields the receiver computes with: a pose made of finite
+ * numbers, a finite time stamp, a short text type.
+ * @param {Object} message
+ * @returns {boolean}
+ */
+export function isWellFormed(message) {
+  if (!message || typeof message !== 'object' || typeof message.t !== 'string' || message.t.length > 32) return false;
+  if (message.ts !== undefined && !Number.isFinite(message.ts)) return false;
+  if (POSE_MESSAGES.has(message.t) && message.p !== undefined) {
+    if (!isNumbers(message.p, 3) || !isNumbers(message.q, 4)) return false;
+  } else if (message.t === 'pose' || message.t === 'calibrate' || message.t === 'align') {
+    return false; // these always carry a pose
+  }
+  return true;
+}
+
 /** @returns {Object|null} A parsed message, or null when it is not one of ours. */
 export function parseMessage(text) {
   try {
     const message = JSON.parse(text);
-    return message && typeof message.t === 'string' ? message : null;
+    return isWellFormed(message) ? message : null;
   } catch {
     return null;
   }

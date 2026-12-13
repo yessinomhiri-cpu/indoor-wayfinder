@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-12-10
- * Version      : 4.7.0 (start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (screen kept on again after the page was hidden; Dijkstra by default, ?astar for A*; start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
  * Description  : Application controller and NavigationService facade: wires
  *                the QR scanner, the SUP'COM campus model and router, the
  *                WebGPU 3D view, immersive-ar guidance, compass, outdoor GPS,
@@ -38,6 +38,8 @@ import { formatInstruction, formatRemaining, TURN_ICONS } from '../guidance/nav-
 import { Compass, GpsTracker, shortCardinal } from '../sensors/geo.mjs';
 import { SurveyStore } from '../core/survey-store.mjs';
 import { hasWebGPU } from '../render/webgpu.mjs';
+import { ScreenWakeLock, WAKE_REASON } from '../sensors/wake-lock.mjs';
+import { vibrate, HAPTIC } from '../sensors/haptics.mjs';
 
 const APP_VERSION = '4.7.1';
 const WALKING_SPEED = 1.2; // m/s
@@ -159,7 +161,8 @@ let distanceCacheKey = '';
 let surveyMode = false;
 let surveySelection = null;
 let passageStart = null;
-let wakeLock = null;
+/** Screen kept on while guiding (taken again after the page was hidden). */
+const screenWakeLock = new ScreenWakeLock();
 let toastTimer = null;
 
 // ===========================================================================
@@ -245,9 +248,7 @@ function setCurrentPosition(position) {
   updateRoute();
 
   if (currentDestinationId && position.placeId === currentDestinationId) {
-    if ('vibrate' in navigator) {
-      try { navigator.vibrate([200, 100, 200]); } catch (error) { /* not supported */ }
-    }
+    vibrate(HAPTIC.HERE);
     showStatusToast('🎉 Vous êtes arrivé à destination', 6000);
   }
 }
@@ -592,8 +593,6 @@ function filterDestinations(query) {
   if (searchResults) searchResults.setQuery(query || '');
 }
 
-const normalize = (text) => (text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-
 function openDestinationSheet() {
   if (!destinationSheetElement || !buildingMap) return;
   uiOverlayElement.inert = true;
@@ -651,9 +650,7 @@ function handleQrDetection(rawQrCode) {
   if (setCurrentPlace(value, 'qr')) {
     if (destinationId && !currentDestinationId && buildingMap.getPlace(destinationId)) selectDestination(destinationId);
     resumeCameraAfterScan = false;
-    if ('vibrate' in navigator) {
-      try { navigator.vibrate([100, 50, 100]); } catch (error) { /* not supported */ }
-    }
+    vibrate(HAPTIC.SCAN);
     const place = buildingMap.getPlace(value);
     showStatusToast(`📍 Vous êtes ici : ${place.name} (${levelShort(place.level)})`, 6000);
     closeScanOverlay();
@@ -725,9 +722,7 @@ function placeFromPlaque(match) {
   if (!place || !setCurrentPlace(place.id, 'plaque')) return;
   stopPlaqueReading();
   resumeCameraAfterScan = false;
-  if ('vibrate' in navigator) {
-    try { navigator.vibrate([100, 50, 100]); } catch (error) { /* not supported */ }
-  }
+  vibrate(HAPTIC.SCAN);
   showStatusToast(`📍 Plaque « ${match.read} » lue — vous êtes ici : ${place.name} (${levelShort(place.level)})`, 6000);
   closeScanOverlay();
   if (view) view.focusPlace(place);
@@ -1041,13 +1036,13 @@ function updateARControls(isActive) {
   arHudElement.hidden = !isActive;
   setARView(isActive);
   if (isActive) {
-    requestWakeLock();
+    screenWakeLock.acquire(WAKE_REASON.AR);
     voiceAnnouncer.reset();
     arLandmarkRefresh = 0;
     lastArState = null;
     renderNavCard(arCard, { card: { distance: '', text: 'Initialisation du suivi…', icon: 'straight' }, sub: 'Visez le sol et marchez lentement', remaining: NaN });
   } else {
-    releaseWakeLock();
+    screenWakeLock.release(WAKE_REASON.AR);
     voice.silence();
     // Back on the map: show where the AR tracking left the user
     if (lastArState && lastArState.position && buildingMap) {
@@ -1208,9 +1203,7 @@ function rerouteFrom(position) {
 }
 
 function handleArArrival() {
-  if ('vibrate' in navigator) {
-    try { navigator.vibrate([200, 100, 200, 100, 300]); } catch (error) { /* not supported */ }
-  }
+  vibrate(HAPTIC.ARRIVED);
   showStatusToast('🎉 Vous êtes arrivé à destination', 6000);
 }
 
@@ -1370,9 +1363,7 @@ function announce(state) {
   const said = voiceAnnouncer.next(state, performance.now());
   if (!said) return;
   voice.speak(said.text);
-  if (said.vibrate && !state.arrived && 'vibrate' in navigator) {
-    try { navigator.vibrate(150); } catch (error) { /* not supported */ }
-  }
+  if (said.vibrate && !state.arrived) vibrate(HAPTIC.TURN);
 }
 
 /** Syncs every 🔊/🔇 button with the voice setting. */
@@ -1424,7 +1415,7 @@ async function startCameraGuide() {
     voiceAnnouncer.reset();
     await cameraGuide.start(currentRoute);
     document.body.classList.add('is-camera-guide');
-    requestWakeLock();
+    screenWakeLock.acquire(WAKE_REASON.CAMERA);
   } catch (error) {
     if (view) view.setActive(true);
     console.warn('[main] Camera guide failed:', error);
@@ -1448,7 +1439,7 @@ function stopCameraGuide() {
   cameraGuide.stop();
   voice.silence();
   document.body.classList.remove('is-camera-guide');
-  releaseWakeLock();
+  screenWakeLock.release(WAKE_REASON.CAMERA);
   if (view) view.setActive(true);
   if (state && state.position && buildingMap && state.steps > 0) {
     const p = state.position;
@@ -1484,19 +1475,6 @@ function updateCameraHud(state) {
   else if (!state.motionSensor) hint = 'Capteur de pas indisponible';
   cameraGuideHint.textContent = hint;
   cameraGuideHint.hidden = !hint;
-}
-
-async function requestWakeLock() {
-  try {
-    if ('wakeLock' in navigator && !wakeLock) wakeLock = await navigator.wakeLock.request('screen');
-  } catch (error) {
-    wakeLock = null;
-  }
-}
-
-function releaseWakeLock() {
-  if (wakeLock) wakeLock.release().catch(() => {});
-  wakeLock = null;
 }
 
 // ===========================================================================
@@ -1734,9 +1712,6 @@ function initUIEventListeners() {
   window.addEventListener('online', updateNetworkStatus);
   window.addEventListener('offline', updateNetworkStatus);
   updateNetworkStatus();
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && arGuide && arGuide.isActive) requestWakeLock();
-  });
 }
 
 function updateNetworkStatus() {
@@ -1821,6 +1796,8 @@ async function init() {
   applySurveyNames();
   access = new AccessControl(buildingMap);
   router = new Router(buildingMap, undefined, access);
+  // Dijkstra by default (design notebook); ?astar switches the optional A* heuristic on
+  router.useHeuristic = new URLSearchParams(window.location.search).has('astar');
   new AccessPanel({
     access,
     sheet: $('access-sheet'),
@@ -1901,7 +1878,7 @@ async function init() {
   if (params.get('depart')) setCurrentPlace(params.get('depart'), 'qr');
   if (params.get('destination')) selectDestination(params.get('destination'));
   // Field tests: ?debug exposes the live AR tracking state in the console
-  if (params.has('debug')) window.__iwDebug = { get arState() { return lastArState; }, buildingMap, router, view, access, get walk() { return immersiveHud && immersiveHud.view; }, get pairing() { return phonePairing; } };
+  if (params.has('debug')) window.__iwDebug = { get arState() { return lastArState; }, buildingMap, router, view, access, get walk() { return immersiveHud && immersiveHud.view; }, get pairing() { return phonePairing; }, get wakeLock() { return screenWakeLock.state; } };
 
   console.log(`[Indoor Wayfinder] v${APP_VERSION} – ${buildingMap.name}, ${buildingMap.getPlaces().length} places, renderer WebGPU: ${Boolean(view)}`);
 }

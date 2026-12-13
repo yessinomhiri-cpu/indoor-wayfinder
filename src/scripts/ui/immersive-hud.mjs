@@ -19,6 +19,7 @@
 
 import { formatInstruction, formatRemaining, TURN_ICONS } from '../guidance/nav-format.mjs';
 import { WALK_SPEED } from '../render/immersive/immersive-view.mjs';
+import { vibrate, HAPTIC } from '../sensors/haptics.mjs';
 
 const MINIMAP_RANGE = 22;          // metres from the centre to the edge
 
@@ -226,7 +227,7 @@ export class ImmersiveHud {
     ].filter(Boolean).join(' · ');
     this.arrival.hidden = false;
     if (document.pointerLockElement) document.exitPointerLock(); // free the mouse for the buttons
-    if ('vibrate' in navigator) { try { navigator.vibrate([120, 60, 120]); } catch { /* not supported */ } }
+    vibrate(HAPTIC.WALK_END);
     this.arrival.querySelector('.walk-arrival-close').focus({ preventScroll: true });
   }
 

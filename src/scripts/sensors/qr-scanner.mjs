@@ -1,12 +1,12 @@
 /**
  * ==========================================================================
- * Module       : scanner.js
+ * Module       : sensors/qr-scanner.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-11-18
- * Version      : 3.5.1 (QR camera reader, camera retries, explained errors)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (a photo missed by the native detector is tried with jsQR; QR camera reader, camera retries, explained errors)
  * Description  : Reads QR codes from the device camera. Uses the native
  *                BarcodeDetector API when available (Chrome Android 83+),
  *                and falls back to the jsQR library loaded from jsDelivr.
@@ -287,8 +287,19 @@ export class QrScanner {
     if (typeof bitmap.close === 'function') bitmap.close();
 
     if (!this.#useJsQrFallback && this.#nativeDetector) {
-      const barcodes = await this.#nativeDetector.detect(canvas);
-      return barcodes.length > 0 ? barcodes[0].rawValue : null;
+      try {
+        const barcodes = await this.#nativeDetector.detect(canvas);
+        if (barcodes.length > 0) return barcodes[0].rawValue;
+      } catch (error) {
+        console.warn('[scanner] Native detection failed on the photo:', error);
+      }
+      // A small, tilted or pale code missed by the native detector: jsQR
+      // tries too (one photo, so the extra time does not matter)
+      try {
+        await loadJsQR();
+      } catch {
+        return null; // offline and never loaded: the native answer stands
+      }
     }
 
     if (!jsQRFunction) return null;

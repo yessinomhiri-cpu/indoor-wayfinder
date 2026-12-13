@@ -37,7 +37,8 @@
  * ==========================================================================
  */
 
-import { LinkChannel, isRoomCode, poseMessage } from '../link/phone-link.mjs';
+import { LinkChannel, isRoomCode, poseMessage, helloMessage } from '../link/phone-link.mjs';
+import { vibrate, HAPTIC } from '../sensors/haptics.mjs';
 import { Compass } from '../sensors/geo.mjs';
 import { headingOfQuaternion } from '../guidance/phone-pose.mjs';
 import { guideInstances } from '../guidance/ar-guide.mjs';
@@ -91,9 +92,9 @@ class PhoneCompanion {
     this.link.subscribe((message) => this.onMessage(message));
     try {
       await this.link.open(this.broker);
-      this.link.send({ t: 'hello', ua: navigator.userAgent });
+      this.link.send(helloMessage(navigator.userAgent));
       this.say('Relié au relais. En attente du PC…');
-      this.helloTimer = setInterval(() => { if (!this.ready) this.link.send({ t: 'hello', ua: navigator.userAgent }); }, 2000);
+      this.helloTimer = setInterval(() => { if (!this.ready) this.link.send(helloMessage(navigator.userAgent)); }, 2000);
     } catch (error) {
       this.say(`Relais injoignable : ${error.message}. Vérifiez la connexion Internet.`, 'fail');
       return;
@@ -147,7 +148,7 @@ class PhoneCompanion {
     } else if (message.t === 'link-back') {
       this.say(this.ready ? 'PC relié ✓ (lien rétabli)' : 'Relié au relais. En attente du PC…', 'ok');
       $('xr-note').textContent = 'Lien avec le PC rétabli ✓';
-      if (!this.ready) this.link.send({ t: 'hello', ua: navigator.userAgent });
+      if (!this.ready) this.link.send(helloMessage(navigator.userAgent));
     } else if (message.t === 'bye') {
       this.say('Le PC a fermé le lien. Rescannez son QR code.', 'fail');
       $('xr-note').textContent = '⚠ Le PC a fermé le lien.';
@@ -176,7 +177,7 @@ class PhoneCompanion {
     banner.hidden = false;
     clearTimeout(this.flashTimer);
     this.flashTimer = setTimeout(() => { banner.hidden = true; }, arrived ? 5000 : 2200);
-    if (navigator.vibrate) navigator.vibrate(arrived ? [120, 80, 120, 80, 260] : 90);
+    vibrate(arrived ? HAPTIC.ARRIVED_SHORT : HAPTIC.STEP);
   }
 
   say(text, kind = '') {

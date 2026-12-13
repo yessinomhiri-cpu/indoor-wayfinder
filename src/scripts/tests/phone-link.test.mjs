@@ -5,21 +5,28 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-10
- * Version      : 4.4.2
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0
  * Description  : Node tests of the phone ↔ PC link: MQTT packet encoding and
  *                stream splitting (link/mqtt-socket), room codes, topics and
  *                messages (link/phone-link), and the calibration from the
  *                phone's AR pose to the plan (guidance/phone-pose).
+ *                v5.0: the hello carries the device family only, malformed
+ *                relay messages are dropped, and MqttSocket (with a fake
+ *                WebSocket) keeps the other packets of a frame when a
+ *                handler fails and frees the socket when the broker refuses.
  * ==========================================================================
  */
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  encodeLength, connectPacket, subscribePacket, publishPacket, readPackets, parsePublish, PACKET
+  encodeLength, connectPacket, subscribePacket, publishPacket, readPackets, parsePublish, PACKET, MqttSocket
 } from '../link/mqtt-socket.mjs';
-import { BROKERS, createRoomCode, isRoomCode, topicsOf, phoneUrl, poseMessage, parseMessage } from '../link/phone-link.mjs';
+import {
+  BROKERS, createRoomCode, isRoomCode, topicsOf, phoneUrl, poseMessage, parseMessage,
+  deviceFamily, helloMessage, deviceLabel, isWellFormed
+} from '../link/phone-link.mjs';
 import { PhoneCalibration, MotionPredictor, FOLLOW_RATE, headingOfQuaternion } from '../guidance/phone-pose.mjs';
 
 test('MQTT remaining length (1 to 3 bytes)', () => {
@@ -190,4 +197,126 @@ test('pose bursts lost by the broker: the walker does not judder', () => {
   const walked = predictor.last.sample.x;
   assert.ok(drawn < walked * 1.12, `drawn ${drawn.toFixed(2)} m for ${walked.toFixed(2)} m walked`);
   assert.ok(back < 0.5, `went back ${back.toFixed(2)} m`);
+});
+
+// ---------------------------------------------------------------------------
+// v5.0 — privacy, validation, robustness
+// ---------------------------------------------------------------------------
+
+test('hello: only the device family travels on the public relay', () => {
+  const ua = 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+  const hello = helloMessage(ua);
+  assert.deepEqual(hello, { t: 'hello', device: 'android' });
+  assert.ok(!JSON.stringify(hello).includes('Pixel'), 'no phone model on the relay');
+  assert.equal(deviceFamily('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)'), 'ios');
+  assert.equal(deviceFamily(undefined), 'other');
+  assert.equal(deviceLabel({ t: 'hello', device: 'android' }), 'Android');
+  assert.equal(deviceLabel({ t: 'hello', device: 'ios' }), 'iPhone / iPad');
+  // A phone still on v4.x sends its user agent: still named
+  assert.equal(deviceLabel({ t: 'hello', ua }), 'Android');
+  assert.equal(deviceLabel({ t: 'hello' }), 'navigateur mobile');
+});
+
+test('messages: a pose that is not made of finite numbers is dropped before the calibration', () => {
+  const good = { t: 'pose', p: [0, 1.4, -2], q: [0, 0, 0, 1], ts: 1234, tracking: true };
+  assert.ok(isWellFormed(good));
+  assert.equal(parseMessage(JSON.stringify(good)).t, 'pose');
+  assert.equal(parseMessage(JSON.stringify({ ...good, p: [0, 1] })), null);
+  assert.equal(parseMessage(JSON.stringify({ ...good, p: ['0', 1, 2] })), null);
+  assert.equal(parseMessage(JSON.stringify({ ...good, p: [NaN, 1, 2] })), null, 'NaN becomes null in JSON');
+  assert.equal(parseMessage(JSON.stringify({ ...good, q: null })), null);
+  assert.equal(parseMessage(JSON.stringify({ t: 'pose' })), null, 'a pose without pose');
+  assert.equal(parseMessage(JSON.stringify({ t: 'align', p: [0, 0, 0], q: [0, 0, 0, 1], ts: 'soon' })), null);
+  assert.equal(parseMessage(JSON.stringify({ t: 'calibrate', p: [0, 0, 0], q: [0, 0, 0, 1], heading: 12, fovY: 60 })).t, 'calibrate');
+  assert.equal(parseMessage('{"t":"status","instruction":"Tout droit"}').t, 'status');
+  assert.equal(parseMessage(JSON.stringify({ t: 'x'.repeat(40) })), null);
+  assert.equal(parseMessage('[1, 2]'), null);
+  assert.equal(parseMessage('null'), null);
+});
+
+/** Browser WebSocket stand-in: opens at once, records what is sent. */
+class FakeWebSocket {
+  static last = null;
+  constructor(url, protocols) {
+    this.url = url;
+    this.protocols = protocols;
+    this.readyState = 0;
+    this.sent = [];
+    FakeWebSocket.last = this;
+    queueMicrotask(() => { this.readyState = 1; if (this.onopen) this.onopen(); });
+  }
+  send(bytes) { this.sent.push(bytes); }
+  close() {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    if (this.onclose) this.onclose();
+  }
+  /** Delivers bytes from the broker. */
+  receive(...packets) {
+    const bytes = new Uint8Array(packets.flatMap((p) => [...p]));
+    this.onmessage({ data: bytes.buffer });
+  }
+}
+
+/** Runs `body` with FakeWebSocket as the global WebSocket. */
+async function withFakeWebSocket(body) {
+  const original = globalThis.WebSocket;
+  globalThis.WebSocket = FakeWebSocket;
+  try {
+    await body();
+  } finally {
+    globalThis.WebSocket = original;
+  }
+}
+
+const CONNACK_OK = new Uint8Array([0x20, 2, 0, 0]);
+
+test('MqttSocket: CONNECT on open, CONNACK resolves, a failing handler keeps the other packets', async () => {
+  await withFakeWebSocket(async () => {
+    const mqtt = new MqttSocket('wss://relay.test/mqtt', 'iw-test');
+    const connected = mqtt.connect(1000);
+    await new Promise((resolve) => queueMicrotask(resolve));
+    const socket = FakeWebSocket.last;
+    assert.deepEqual(socket.protocols, ['mqtt']);
+    assert.equal(socket.sent[0][0], 0x10, 'CONNECT first');
+    socket.receive(CONNACK_OK);
+    await connected;
+    assert.equal(mqtt.connected, true);
+
+    const received = [];
+    mqtt.subscribe('a', () => { throw new Error('broken listener'); });
+    mqtt.subscribe('b', (text) => received.push(text));
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      // One WebSocket frame, three packets: the failure on 'a' must not drop 'b'
+      socket.receive(publishPacket('a', 'one'), publishPacket('b', 'two'), publishPacket('b', 'three'));
+    } finally {
+      console.warn = warn;
+    }
+    assert.deepEqual(received, ['two', 'three']);
+    mqtt.close();
+    assert.equal(socket.readyState, 3);
+    assert.equal(mqtt.connected, false);
+  });
+});
+
+test('MqttSocket: a refused connection rejects and frees the socket', async () => {
+  await withFakeWebSocket(async () => {
+    const mqtt = new MqttSocket('wss://relay.test/mqtt', 'iw-test');
+    const connected = mqtt.connect(1000);
+    await new Promise((resolve) => queueMicrotask(resolve));
+    const socket = FakeWebSocket.last;
+    socket.receive(new Uint8Array([0x20, 2, 0, 5])); // 5 = not authorised
+    await assert.rejects(connected, /refus du broker \(5\)/);
+    assert.equal(socket.readyState, 3, 'socket closed');
+  });
+});
+
+test('MqttSocket: no answer → rejected after the time-out', async () => {
+  await withFakeWebSocket(async () => {
+    const mqtt = new MqttSocket('wss://relay.test/mqtt', 'iw-test');
+    await assert.rejects(mqtt.connect(30), /délai dépassé/);
+    assert.equal(FakeWebSocket.last.readyState, 3);
+  });
 });

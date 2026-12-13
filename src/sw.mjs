@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Author       : Oussema Harrabi
  * Created      : 2026-11-05
- * Modified     : 2026-12-10
- * Version      : 4.5.0 (place QR modules; each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (cache named after a hash of the files, fresh files on install; place QR modules; each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
  * Description  : Service Worker for the Indoor Wayfinder PWA. Precaches the
  *                app shell, the SUP'COM campus data and the pinned Three.js
  *                WebGPU build, serves navigations
@@ -15,7 +15,11 @@
  * ==========================================================================
  */
 
-const CACHE_NAME = 'indoor-wayfinder-v4.7.1';
+const APP_VERSION = '4.7.1';
+/** Hash of the app-shell files, written by `npm run precache`: any changed
+ *  file names a new cache, so an update never mixes two deployments. */
+const SHELL_VERSION = '1b58a8cc59';
+const CACHE_NAME = `indoor-wayfinder-v${APP_VERSION}-${SHELL_VERSION}`;
 const SCOPE_URL = self.registration.scope;
 
 /** Application files required to boot the shell offline. */
@@ -77,8 +81,10 @@ const APP_SHELL = [
   new URL('scripts/render/map-view.mjs', SCOPE_URL).href,
   new URL('scripts/render/webgpu.mjs', SCOPE_URL).href,
   new URL('scripts/sensors/geo.mjs', SCOPE_URL).href,
+  new URL('scripts/sensors/haptics.mjs', SCOPE_URL).href,
   new URL('scripts/sensors/plaque-reader.mjs', SCOPE_URL).href,
   new URL('scripts/sensors/qr-scanner.mjs', SCOPE_URL).href,
+  new URL('scripts/sensors/wake-lock.mjs', SCOPE_URL).href,
   new URL('scripts/ui/access-panel.mjs', SCOPE_URL).href,
   new URL('scripts/ui/immersive-hud.mjs', SCOPE_URL).href,
   new URL('scripts/ui/phone-pairing.mjs', SCOPE_URL).href,
@@ -129,7 +135,9 @@ const CDN_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      // 'reload': fresh files, never the HTTP cache (GitHub Pages keeps
+      // files 10 min), or the new cache could hold the old modules
+      .then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' }))))
       .then(() => Promise.all(
         CDN_ASSETS.map((url) => cacheAsset(url))
       ))

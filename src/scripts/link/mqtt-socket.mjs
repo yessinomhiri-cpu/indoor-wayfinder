@@ -141,14 +141,26 @@ export class MqttSocket {
         for (const p of packets) {
           if (p.type === PACKET.CONNACK) {
             clearTimeout(timer);
-            if (p.body[1] !== 0) { reject(new Error(`refus du broker (${p.body[1]})`)); return; }
+            if (p.body[1] !== 0) {
+              // Refused (bad protocol, client id…): free the socket too
+              reject(new Error(`refus du broker (${p.body[1]})`));
+              try { socket.close(); } catch { /* closed */ }
+              return;
+            }
             this.connected = true;
             this.pinger = setInterval(() => this.#send(pingPacket()), 20000);
             resolve();
           } else if (p.type === PACKET.PUBLISH) {
             const { topic, payload } = parsePublish(p.body);
             const handler = this.handlers.get(topic);
-            if (handler) handler(payload);
+            // A failing handler must not drop the other packets of this frame
+            if (handler) {
+              try {
+                handler(payload);
+              } catch (error) {
+                console.warn('[mqtt] message handler failed:', error);
+              }
+            }
           }
         }
       };
