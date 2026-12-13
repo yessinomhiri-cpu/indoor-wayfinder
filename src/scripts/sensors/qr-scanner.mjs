@@ -6,13 +6,18 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
  * Modified     : 2026-12-13
- * Version      : 5.0.0 (a photo missed by the native detector is tried with jsQR; QR camera reader, camera retries, explained errors)
+ * Version      : 5.0.0 (Observer base class, several observers, repeat filter tested in Node; a photo missed by the native detector is tried with jsQR; QR camera reader, camera retries, explained errors)
  * Description  : Reads QR codes from the device camera. Uses the native
  *                BarcodeDetector API when available (Chrome Android 83+),
  *                and falls back to the jsQR library loaded from jsDelivr.
- *                Emits detected QR data via a callback (Observer-style).
+ *                Observer pattern (core/observable.mjs): subscribe(fn) for
+ *                every code read; onDetect(fn) keeps its v4 meaning (one
+ *                callback, replaced by the next call). The same code seen
+ *                again within 2 s is reported once (DetectionFilter).
  * ==========================================================================
  */
+
+import { Observable } from '../core/observable.mjs';
 
 // ---------------------------------------------------------------------------
 // jsQR fallback – loaded from the import map in index.html
@@ -129,6 +134,51 @@ export function describeCameraError(name) {
 }
 
 // ===========================================================================
+// Repeat filter: the camera sees the same code on many frames in a row
+// ===========================================================================
+
+/**
+ * DetectionFilter
+ * ---------------
+ * Lets a code through once, then ignores it while it stays in view: the
+ * same value seen again within `cooldownMs` of its last report is dropped.
+ * A different code always goes through.
+ */
+export class DetectionFilter {
+  /**
+   * @param {Object} [options]
+   * @param {number} [options.cooldownMs=2000] – Minimum ms between two reports of the same value.
+   * @param {Function} [options.now=Date.now] – Clock (ms), injected by the tests.
+   */
+  constructor({ cooldownMs = 2000, now = Date.now } = {}) {
+    this.cooldownMs = cooldownMs;
+    this.now = now;
+    this.reset();
+  }
+
+  /** Forgets the last value (a new scan session starts). */
+  reset() {
+    this.lastValue = null;
+    this.lastTime = -Infinity;
+  }
+
+  /**
+   * accept
+   * ------
+   * @param {string} value – Raw content of the code read.
+   * @returns {boolean} True when the value must be reported.
+   */
+  accept(value) {
+    if (typeof value !== 'string' || value === '') return false;
+    const time = this.now();
+    if (value === this.lastValue && time - this.lastTime < this.cooldownMs) return false;
+    this.lastValue = value;
+    this.lastTime = time;
+    return true;
+  }
+}
+
+// ===========================================================================
 // QrScanner class
 // ===========================================================================
 
@@ -139,14 +189,14 @@ export function describeCameraError(name) {
  *
  * Usage:
  *   const scanner = new QrScanner();
- *   scanner.onDetect((qrData) => console.log('Scanned:', qrData));
- *   await scanner.start();   // opens camera, begins scanning
- *   scanner.stop();           // releases camera
+ *   scanner.subscribe((qrData) => console.log('Scanned:', qrData));
+ *   await scanner.start(video, canvas);   // opens camera, begins scanning
+ *   scanner.stop();                       // releases camera
  *
  * The scanner avoids reporting the same QR code twice in a row by
- * keeping a short cooldown per code value.
+ * keeping a short cooldown per code value (DetectionFilter).
  */
-export class QrScanner {
+export class QrScanner extends Observable {
   // --- DOM elements ---
   /** @type {HTMLVideoElement} Live camera feed (created internally) */
   #videoElement = null;
@@ -174,17 +224,11 @@ export class QrScanner {
   /** @type {MediaStream|null} Active camera MediaStream */
   #mediaStream = null;
 
-  /** @type {Function|null} Callback invoked when a QR code is read */
-  #onDetectCallback = null;
+  /** @type {Function|null} Unsubscribes the callback given to onDetect() */
+  #onDetectUnsubscribe = null;
 
-  /** @type {string|null} Last detected QR value (de-duplication) */
-  #lastDetectedValue = null;
-
-  /** @type {number} Timestamp of the last detection (ms) */
-  #lastDetectedTime = 0;
-
-  /** @type {number} Minimum ms between two identical detections */
-  #cooldownMs = 2000;
+  /** @type {DetectionFilter} Same code within 2 s → reported once */
+  #filter = new DetectionFilter({ cooldownMs: 2000 });
 
   /** @type {Promise<void>|null} Backend probe, awaited before start */
   #backendReady = null;
@@ -209,6 +253,7 @@ export class QrScanner {
    * appropriate scanning back-end.
    */
   constructor() {
+    super('qr-scanner');
     this.#backendReady = this.#detectBackend();
   }
 
@@ -224,11 +269,13 @@ export class QrScanner {
    * does not support the 'qr_code' format.
    */
   async #detectBackend() {
-    if ('BarcodeDetector' in window) {
+    // globalThis, not window: no ReferenceError where there is no window
+    const Detector = globalThis.BarcodeDetector;
+    if (typeof Detector === 'function') {
       try {
-        const formats = await BarcodeDetector.getSupportedFormats();
+        const formats = await Detector.getSupportedFormats();
         if (formats.includes('qr_code')) {
-          this.#nativeDetector = new BarcodeDetector({
+          this.#nativeDetector = new Detector({
             formats: ['qr_code']
           });
           console.log('[scanner] Using native BarcodeDetector');
@@ -250,12 +297,17 @@ export class QrScanner {
   /**
    * onDetect
    * --------
-   * Registers a callback that fires every time a QR code is read.
+   * Registers THE callback that fires every time a QR code is read: a new
+   * call replaces the previous callback (v4 behaviour). Use subscribe() to
+   * add observers next to it.
    *
-   * @param {Function} callback – fn(qrDataString)
+   * @param {Function|null} callback – fn(qrDataString); null removes it.
+   * @returns {Function} unsubscribe
    */
   onDetect(callback) {
-    this.#onDetectCallback = callback;
+    if (this.#onDetectUnsubscribe) this.#onDetectUnsubscribe();
+    this.#onDetectUnsubscribe = typeof callback === 'function' ? this.subscribe(callback) : null;
+    return this.#onDetectUnsubscribe || (() => false);
   }
 
   /**
@@ -400,7 +452,7 @@ export class QrScanner {
 
     // Start scan loop
     this.#isScanning = true;
-    this.#lastDetectedValue = null;
+    this.#filter.reset();
     this.#lastDetectionAt = 0;
     console.log('[scanner] Scanning started');
     this.#scanLoop();
@@ -549,30 +601,15 @@ export class QrScanner {
   /**
    * #handleDetection  (private)
    * ----------------------------
-   * Handles a newly detected QR value. Applies a cooldown to avoid
-   * firing the callback dozens of times for the same code.
+   * Handles a newly detected QR value. The repeat filter avoids notifying
+   * the observers dozens of times for the same code.
    *
    * @param {string} value – The raw QR code content.
    */
   #handleDetection(value) {
-    const now = Date.now();
-
-    // De-duplicate: ignore if same value was detected recently
-    if (
-      value === this.#lastDetectedValue &&
-      now - this.#lastDetectedTime < this.#cooldownMs
-    ) {
-      return;
-    }
-
-    this.#lastDetectedValue = value;
-    this.#lastDetectedTime = now;
-
+    if (!this.#filter.accept(value)) return;
     console.log('[scanner] QR detected:', value);
-
-    if (this.#onDetectCallback) {
-      this.#onDetectCallback(value);
-    }
+    this.notify(value);
   }
 }
 

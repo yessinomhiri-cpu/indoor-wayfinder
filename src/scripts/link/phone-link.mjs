@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
  * Modified     : 2026-12-13
- * Version      : 5.0.0 (hello carries the device family only, malformed messages from the public relay are dropped; the PC's broker in the QR, automatic reconnection)
+ * Version      : 5.0.0 (LinkChannel extends core/observable: a failing listener no longer drops the message for the others; hello carries the device family only, malformed messages from the public relay are dropped; the PC's broker in the QR, automatic reconnection)
  * Description  : Real-time link between the PC (3D digital twin) and the
  *                phone (WebXR AR), paired by a room code shown as a QR code.
  *                Messages go through a public MQTT broker (link/mqtt-socket)
@@ -32,6 +32,7 @@
  */
 
 import { MqttSocket } from './mqtt-socket.mjs';
+import { Observable } from '../core/observable.mjs';
 
 /** Public MQTT brokers (WebSocket over TLS), tried in order. */
 export const BROKERS = Object.freeze([
@@ -149,20 +150,22 @@ export function parseMessage(text) {
   }
 }
 
+const RETRY_MS = 2000;
+
 /**
  * LinkChannel
  * -----------
  * One side of the link. `role` is 'pc' or 'phone': each side listens to the
- * other's topic and writes its own.
+ * other's topic and writes its own. Observer subject: subscribe((message)
+ * => …) for every message of the other side, plus the local `link-lost` /
+ * `link-back` notices.
  */
-const RETRY_MS = 2000;
-
-export class LinkChannel {
+export class LinkChannel extends Observable {
   constructor(room, role) {
+    super(`link-${role}`);
     this.room = room;
     this.role = role;
     this.topics = topicsOf(room);
-    this.listeners = new Set();
     this.connected = false;
     this.broker = null;
   }
@@ -227,12 +230,6 @@ export class LinkChannel {
     return true;
   }
 
-  /** @param {Function} listener – (message) for every message of the other side. */
-  subscribe(listener) {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
   close() {
     this.closing = true;
     clearTimeout(this.retryTimer);
@@ -244,6 +241,6 @@ export class LinkChannel {
   }
 
   #emit(message) {
-    for (const listener of this.listeners) listener(message);
+    this.notify(message);
   }
 }

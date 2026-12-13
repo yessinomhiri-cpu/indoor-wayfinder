@@ -18,7 +18,7 @@
 const APP_VERSION = '4.7.1';
 /** Hash of the app-shell files, written by `npm run precache`: any changed
  *  file names a new cache, so an update never mixes two deployments. */
-const SHELL_VERSION = '1b58a8cc59';
+const SHELL_VERSION = 'fa100f00c0';
 const CACHE_NAME = `indoor-wayfinder-v${APP_VERSION}-${SHELL_VERSION}`;
 const SCOPE_URL = self.registration.scope;
 
@@ -39,11 +39,15 @@ const APP_SHELL = [
   new URL('phone.html', SCOPE_URL).href,
   new URL('scripts/app/app.mjs', SCOPE_URL).href,
   new URL('scripts/app/boot-guard.mjs', SCOPE_URL).href,
+  new URL('scripts/app/navigation-service.mjs', SCOPE_URL).href,
+  new URL('scripts/app/pwa.mjs', SCOPE_URL).href,
   new URL('scripts/core/access.mjs', SCOPE_URL).href,
   new URL('scripts/core/auto-locate.mjs', SCOPE_URL).href,
   new URL('scripts/core/building-loader.mjs', SCOPE_URL).href,
   new URL('scripts/core/building.mjs', SCOPE_URL).href,
+  new URL('scripts/core/commands.mjs', SCOPE_URL).href,
   new URL('scripts/core/geometry.mjs', SCOPE_URL).href,
+  new URL('scripts/core/observable.mjs', SCOPE_URL).href,
   new URL('scripts/core/place-link.mjs', SCOPE_URL).href,
   new URL('scripts/core/room-types.mjs', SCOPE_URL).href,
   new URL('scripts/core/route-steps.mjs', SCOPE_URL).href,
@@ -86,10 +90,22 @@ const APP_SHELL = [
   new URL('scripts/sensors/qr-scanner.mjs', SCOPE_URL).href,
   new URL('scripts/sensors/wake-lock.mjs', SCOPE_URL).href,
   new URL('scripts/ui/access-panel.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/ar-hud.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/camera-hud.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/destination-sheet.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/focus-trap.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/history-controls.mjs', SCOPE_URL).href,
   new URL('scripts/ui/immersive-hud.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/menu.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/minimap.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/nav-card.mjs', SCOPE_URL).href,
   new URL('scripts/ui/phone-pairing.mjs', SCOPE_URL).href,
   new URL('scripts/ui/place-qr.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/route-panel.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/scan-overlay.mjs', SCOPE_URL).href,
   new URL('scripts/ui/search-results.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/survey-panel.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/toast.mjs', SCOPE_URL).href,
   new URL('scripts/xr/ar-session.mjs', SCOPE_URL).href,
   new URL('scripts/xr/camera-guide.mjs', SCOPE_URL).href,
   new URL('scripts/xr/feature-lab.mjs', SCOPE_URL).href,

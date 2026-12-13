@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
  * Modified     : 2026-12-13
- * Version      : 5.0.0
+ * Version      : 5.0.0 (Observer base class)
  * Description  : Screen Wake Lock (Device API of the specification): keeps
  *                the screen on while the user is being guided — AR session,
  *                camera mode, phone page, PC linked to a phone.
@@ -24,6 +24,8 @@
  */
 
 /** Reasons used by the app (any string works; these keep the call sites consistent). */
+import { Observable } from '../core/observable.mjs';
+
 export const WAKE_REASON = Object.freeze({
   AR: 'ar',
   CAMERA: 'camera',
@@ -31,7 +33,13 @@ export const WAKE_REASON = Object.freeze({
   LINK: 'link'
 });
 
-export class ScreenWakeLock {
+/**
+ * ScreenWakeLock
+ * --------------
+ * Observer subject: subscribe((state) => …) whenever the lock is taken,
+ * lost or refused.
+ */
+export class ScreenWakeLock extends Observable {
   /**
    * @param {Object} [environment]
    * @param {Navigator} [environment.navigator] – Gives `navigator.wakeLock`.
@@ -39,6 +47,7 @@ export class ScreenWakeLock {
    *        the `visibilitychange` event.
    */
   constructor({ navigator: nav = globalThis.navigator, document: doc = globalThis.document } = {}) {
+    super('wake-lock');
     this.#navigator = nav;
     this.#document = doc;
     this.#onVisibility = () => this.#visibilityChanged();
@@ -54,8 +63,6 @@ export class ScreenWakeLock {
   #pending = null;
   /** @type {Set<string>} why the screen must stay on */
   #reasons = new Set();
-  /** @type {Set<Function>} */
-  #listeners = new Set();
 
   /** Number of times the lock was obtained (diagnostic page). */
   acquisitions = 0;
@@ -136,16 +143,6 @@ export class ScreenWakeLock {
     await this.releaseAll();
   }
 
-  /**
-   * Observer: listener(state) whenever the lock is taken, lost or refused.
-   * @param {Function} listener
-   * @returns {Function} unsubscribe
-   */
-  subscribe(listener) {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  }
-
   // ---------------------------------------------------------------- private
 
   /** @returns {boolean} True when the page is visible (or visibility is unknown). */
@@ -208,14 +205,7 @@ export class ScreenWakeLock {
   }
 
   #notify() {
-    const state = this.state;
-    for (const listener of this.#listeners) {
-      try {
-        listener(state);
-      } catch (error) {
-        console.warn('[wake-lock] listener failed:', error);
-      }
-    }
+    this.notify(this.state);
   }
 }
 

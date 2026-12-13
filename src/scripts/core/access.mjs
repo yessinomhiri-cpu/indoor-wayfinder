@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-11-28
- * Version      : 4.0.0
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (Observer base class: a failing listener no longer stops the route update)
  * Description  : Live state of the building that changes the routes:
  *                - entrances (outside doors): auto (opening hours of the
  *                  building profile), open or closed;
@@ -19,6 +19,8 @@
  * ==========================================================================
  */
 
+import { Observable } from './observable.mjs';
+
 export const DOOR_MODE = Object.freeze({ AUTO: 'auto', OPEN: 'open', CLOSED: 'closed' });
 
 /** @returns {number} Minutes since midnight of "HH:MM". */
@@ -27,18 +29,23 @@ const minutes = (text) => {
   return h * 60 + (m || 0);
 };
 
-export class AccessControl {
+/**
+ * AccessControl
+ * -------------
+ * Observer subject: subscribe((access) => …) after every change.
+ */
+export class AccessControl extends Observable {
   /**
    * @param {import('./building.mjs').BuildingMap} buildingMap
    * @param {Object} [options]
    * @param {Function} [options.now] – Clock (tests and the "simulated time").
    */
   constructor(buildingMap, { now = () => new Date() } = {}) {
+    super('access');
     this.buildingMap = buildingMap;
     this.rules = (buildingMap.profile && buildingMap.profile.access) || {};
     this.now = now;
     this.version = 0;
-    this.listeners = new Set();
     /** @type {Map<string, string>} door id → DOOR_MODE */
     this.doorModes = new Map();
     /** @type {Set<string>} connector ids out of service */
@@ -200,12 +207,6 @@ export class AccessControl {
     }, intervalMs);
   }
 
-  /** Observer: listener(access) after every change. @returns {Function} unsubscribe */
-  subscribe(listener) {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
   // ------------------------------------------------------------ persistence
 
   toJSON() {
@@ -233,6 +234,6 @@ export class AccessControl {
 
   #changed() {
     this.version++;
-    for (const listener of this.listeners) listener(this);
+    this.notify(this);
   }
 }

@@ -131,6 +131,15 @@
         <span class="search-pill-text">Où allez-vous ? <small>salle, amphi, bureau…</small></span>
         <svg class="search-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       </button>
+      <!-- « Annuler » / « Rétablir » the last choices (ui/history-controls.mjs) -->
+      <div id="history-controls" class="history-controls" role="group" aria-label="Annuler ou rétablir un choix" hidden>
+        <button id="btn-undo" class="round-btn history-btn" type="button" aria-label="Annuler" title="Annuler (Ctrl+Z)" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+        </button>
+        <button id="btn-redo" class="round-btn history-btn" type="button" aria-label="Rétablir" title="Rétablir (Ctrl+Y)" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+        </button>
+      </div>
       <div class="menu-wrap">
         <button id="btn-menu" class="round-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="app-menu" aria-label="Menu">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>

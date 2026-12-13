@@ -147,6 +147,25 @@
   height: 50px;
 }
 
+/* « Annuler » / « Rétablir »: shown only when they can act
+   (.round-btn sets a display, so [hidden] needs its own rule) */
+.history-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.history-controls[hidden],
+.history-btn[hidden] {
+  display: none;
+}
+
+/* Narrow phones: the search pill keeps its main words when the history shows */
+@media (max-width: 420px) {
+  .topbar:has(.history-controls:not([hidden])) .search-pill-text small {
+    display: none;
+  }
+}
+
 .menu-wrap {
   position: relative;
 }
