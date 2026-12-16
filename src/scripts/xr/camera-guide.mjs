@@ -1,12 +1,12 @@
 /**
  * ==========================================================================
- * Module       : camera-guide.js
+ * Module       : xr/camera-guide.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-18
- * Modified     : 2026-11-18
- * Version      : 3.4.0 (camera mode: compass + step counter)
+ * Modified     : 2026-12-15
+ * Version      : 5.0.0 (the arrow takes the shape of assets/models/arrow.gltf; the state names the route followed, for the next QR card; setRoute: a new route while guiding, e.g. the way out in an emergency; camera mode: compass + step counter)
  * Description  : "Caméra" guidance mode, for phones without ARCore or the
  *                WebXR/WebGPU flag. The rear camera fills the screen (like
  *                the photo app) and a transparent WebGPU canvas draws the
@@ -26,6 +26,7 @@
 import * as THREE from 'three';
 import { createWebGPURenderer } from '../render/webgpu.mjs';
 import { createGuideArrow } from './ar-session.mjs';
+import { arrowShapes } from './arrow-model.mjs';
 import { GUIDE_MODE, smoothAngle } from '../guidance/ar-guidance.mjs';
 import { StepDetector, RouteFollower } from '../guidance/route-follower.mjs';
 
@@ -42,7 +43,8 @@ export class CameraGuide {
    * @param {HTMLVideoElement} options.video – Camera preview.
    * @param {HTMLElement} options.canvasHost – Receives the WebGPU canvas.
    * @param {import('../sensors/geo.mjs').Compass} options.compass – Heading source.
-   * @param {Function} [options.onState] – (state) ≈ 5 times per second.
+   * @param {Function} [options.onState] – (state) ≈ 5 times per second; its
+   *        `route` is the route followed (the next QR card is looked up on it).
    * @param {Function} [options.onArrive] – () once at the destination.
    */
   constructor({ root, video, canvasHost, compass, onState, onArrive }) {
@@ -136,6 +138,22 @@ export class CameraGuide {
     this.root.hidden = true;
   }
 
+  /**
+   * setRoute
+   * --------
+   * A new route while guiding (« Sortie de secours », a QR card scanned on
+   * the way): the arrow follows it from its start, where the user stands.
+   *
+   * @param {Object} route – Router result.
+   * @returns {boolean} False when the route is not a found one (kept as is).
+   */
+  setRoute(route) {
+    if (!this.follower || !route || !route.found || !route.legs || !route.legs.length) return false;
+    this.follower.setRoute(route);
+    this.arrivedNotified = false;
+    return true;
+  }
+
   /** Stairs / lift done: continue on the next floor. */
   nextLeg() {
     return this.follower ? this.follower.nextLeg() : false;
@@ -156,9 +174,12 @@ export class CameraGuide {
     this.scene.add(light);
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.05, 50);
     this.camera.rotation.order = 'YXZ';
-    this.arrow = createGuideArrow();
+    const arrow = createGuideArrow();
+    this.arrow = arrow;
     this.arrow.position.copy(ARROW_POSITION);
     this.scene.add(this.arrow);
+    // The shape of assets/models/arrow.gltf once loaded (else the built-in one)
+    arrowShapes.applyTo(arrow, () => this.arrow === arrow);
   }
 
   #resize() {
@@ -242,6 +263,7 @@ export class CameraGuide {
       this.lastEmit = time;
       this.onState({
         ...state,
+        route: this.follower.route,
         mode,
         hasCompass: Boolean(this.compass && this.compass.heading !== null),
         compassReliable: Boolean(this.compass && this.compass.isReliable),

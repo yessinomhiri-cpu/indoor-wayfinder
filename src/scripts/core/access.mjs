@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
  * Modified     : 2026-12-13
- * Version      : 5.0.0 (Observer base class: a failing listener no longer stops the route update)
+ * Version      : 5.0.0 (emergency: the doors on the opening hours open from inside at any time, only a door set closed stays shut; Observer base class: a failing listener no longer stops the route update)
  * Description  : Live state of the building that changes the routes:
  *                - entrances (outside doors): auto (opening hours of the
  *                  building profile), open or closed;
@@ -53,11 +53,11 @@ export class AccessControl extends Observable {
     /** @type {Set<string>} closed place ids */
     this.closedPlaces = new Set();
     this.simulatedTime = null; // "HH:MM" or null = real clock
-    this.#blockedCache = { key: null, floors: [] };
     this.reset({ silent: true });
   }
 
-  #blockedCache;
+  /** @type {Map<string, {key:string, floors:Array<Uint8Array|null>}>} 'normal' / 'emergency' → blocked cells */
+  #blockedCache = new Map();
 
   // ---------------------------------------------------------------- queries
 
@@ -90,12 +90,21 @@ export class AccessControl extends Observable {
     return this.doorModes.get(id) || DOOR_MODE.AUTO;
   }
 
-  /** @returns {boolean} True when the door is open now. */
-  isDoorOpen(id) {
+  /**
+   * isDoorOpen
+   * ----------
+   * @param {string} id – Door id.
+   * @param {Object} [options]
+   * @param {boolean} [options.emergency=false] – Evacuation: a door on the
+   *        opening hours (auto) opens from inside at any time (panic bar);
+   *        only a door set closed (works, blocked) stays shut.
+   * @returns {boolean} True when the door may be crossed now.
+   */
+  isDoorOpen(id, { emergency = false } = {}) {
     const mode = this.doorMode(id);
     if (mode === DOOR_MODE.OPEN) return true;
     if (mode === DOOR_MODE.CLOSED) return false;
-    return this.isBuildingOpen();
+    return emergency || this.isBuildingOpen();
   }
 
   /** @returns {boolean} True when the stairs / lift may be used. */
@@ -117,31 +126,40 @@ export class AccessControl extends Observable {
    * blockedCells
    * ------------
    * @param {number} floorIndex – Index in buildingMap.levels.
+   * @param {Object} [options]
+   * @param {boolean} [options.emergency=false] – See isDoorOpen().
    * @returns {Uint8Array|null} 1 for the cells of closed doors on that floor.
    */
-  blockedCells(floorIndex) {
+  blockedCells(floorIndex, { emergency = false } = {}) {
+    const mode = emergency ? 'emergency' : 'normal';
     const key = this.stateKey;
-    if (this.#blockedCache.key !== key) {
+    let cached = this.#blockedCache.get(mode);
+    if (!cached || cached.key !== key) {
       const map = this.buildingMap;
       const floors = map.levels.map(() => null);
       for (const door of map.doors) {
-        if (this.isDoorOpen(door.id)) continue;
+        if (this.isDoorOpen(door.id, { emergency })) continue;
         const f = map.levels.indexOf(door.level);
         if (f < 0) continue;
         if (!floors[f]) floors[f] = new Uint8Array(map.cellsPerFloor);
         for (const cell of door.cells || []) floors[f][cell] = 1;
       }
-      this.#blockedCache = { key, floors };
+      cached = { key, floors };
+      this.#blockedCache.set(mode, cached);
     }
-    return this.#blockedCache.floors[floorIndex] || null;
+    return cached.floors[floorIndex] || null;
   }
 
-  /** @returns {{closedDoors: Object[], outOfService: Object[], closedPlaces: string[], open: boolean}} */
-  summary() {
+  /**
+   * @param {Object} [options]
+   * @param {boolean} [options.emergency=false] – See isDoorOpen().
+   * @returns {{closedDoors: Object[], outOfService: Object[], closedPlaces: string[], open: boolean}}
+   */
+  summary({ emergency = false } = {}) {
     const map = this.buildingMap;
     return {
       open: this.isBuildingOpen(),
-      closedDoors: map.doors.filter((door) => !this.isDoorOpen(door.id)),
+      closedDoors: map.doors.filter((door) => !this.isDoorOpen(door.id, { emergency })),
       outOfService: map.connectors.filter((c) => !this.isConnectorAvailable(c.id)),
       closedPlaces: [...this.closedPlaces]
     };

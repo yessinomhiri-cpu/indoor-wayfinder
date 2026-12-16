@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-02
- * Version      : 4.2.0 (projection with a hint: no jump between the arms of a hairpin)
+ * Modified     : 2026-12-15
+ * Version      : 5.0.0 (walking metres, as the route's distance counts them; projection with a hint: no jump between the arms of a hairpin)
  * Description  : A route as ONE continuous path in 3D: the walking legs of
  *                every floor joined by the stair / lift segments between
  *                floors. A distance s along it gives the plan position,
@@ -41,6 +41,8 @@ export class RoutePath {
       if (this.points[i].leg !== this.points[i + 1].leg) this.points[i].connector = this.legs[this.points[i].leg].exit || { kind: 'stairs' };
     }
     this.cumulative = [0];
+    /** Walking metres on the floors only, as the router's distance counts them. */
+    this.walking = [0];
     for (let i = 1; i < this.points.length; i++) {
       const a = this.points[i - 1];
       const b = this.points[i];
@@ -49,12 +51,31 @@ export class RoutePath {
       const rise = Math.abs(b.h - a.h);
       const length = a.connector ? Math.max(flat, a.connector.kind === 'lift' ? 4 : rise * 2) : flat;
       this.cumulative.push(this.cumulative[i - 1] + length);
+      this.walking.push(this.walking[i - 1] + (a.connector ? 0 : flat));
     }
   }
 
   /** @returns {number} Total length (m). */
   get length() {
     return this.cumulative[this.cumulative.length - 1] || 0;
+  }
+
+  /**
+   * walked
+   * ------
+   * The distances shown to the user (route card, « m restants ») are the
+   * router's: the floor legs only, the stairs and lifts not counted. Along
+   * this path they count, so the walk paces its climb.
+   *
+   * @param {number} s – Distance along the path (m).
+   * @returns {number} Walking metres from the start to s, as the route's
+   *          distance counts them.
+   */
+  walked(s) {
+    if (this.points.length < 2) return 0;
+    const { i, t } = this.#segment(s);
+    const next = Math.min(i + 1, this.walking.length - 1);
+    return this.walking[i] + (this.walking[next] - this.walking[i]) * t;
   }
 
   /** @returns {boolean} True when the route has at least two points. */

@@ -60,5 +60,20 @@
       "form_factor": "narrow",
       "label": "Mode caméra : flèche 3D, distance restante et mini-carte vers la destination"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Sortie de secours",
+      "short_name": "Sortie",
+      "description": "Itinéraire vers la sortie la plus proche, par les escaliers",
+      "url": "./index.html?urgence=1",
+      "icons": [
+        {
+          "src": "assets/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

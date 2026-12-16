@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-12-13
- * Version      : 5.0.0 (phone link: QR checkpoints and emergency exit from the phone, link quality, screen kept on while linked; NavigationService facade, Command pattern with « Annuler » / « Rétablir », Observer base class, screens split into ui/ modules; screen kept on again after the page was hidden; Dijkstra by default, ?astar for A*; start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (« Visite de plusieurs lieux »: 2 to 6 places in the shortest order, each stop reached (QR card, AR or camera arrival) leads to the next one; the last position kept on the device: « Continuer » on the next visit, the way out from it; the route told by its QR cards on the route card; the camera mode reads the QR cards on the way and starts again from them; « Sortie de secours » on the map, from the home-screen shortcut (?urgence=1), in the camera mode, in AR and from the phone, by the nearest doorway; phone link: QR checkpoints and emergency exit from the phone, link quality, screen kept on while linked; NavigationService facade, Command pattern with « Annuler » / « Rétablir », Observer base class, screens split into ui/ modules; screen kept on again after the page was hidden; Dijkstra by default, ?astar for A*; start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
  * Description  : Application controller. It wires the parts together and
  *                keeps no navigation state of its own:
  *                - NavigationService (app/navigation-service.mjs), the
@@ -15,7 +15,8 @@
  *                - CommandHistory (core/commands.mjs): every choice of the
  *                  user is a command, « ↶ Annuler » / « ↷ Rétablir »;
  *                - the screens (ui/): scan screen, destination sheet,
- *                  route card, AR and camera HUDs, survey panel, menu;
+ *                  visit sheet, route card, AR and camera HUDs, survey
+ *                  panel, menu;
  *                - the WebGPU 3D view, the immersive-ar guidance, the
  *                  camera mode, the phone ↔ PC link, compass, outdoor GPS,
  *                  screen wake lock and the Service Worker (app/pwa.mjs).
@@ -43,6 +44,7 @@ import { CameraGuide } from '../xr/camera-guide.mjs';
 import { Voice, VoiceAnnouncer } from '../guidance/voice.mjs';
 import { Compass, GpsTracker, shortCardinal } from '../sensors/geo.mjs';
 import { SurveyStore } from '../core/survey-store.mjs';
+import { SessionStore, resumeText, sessionStart, isSessionFresh, sessionAge, ageText, EXACT_SOURCES } from '../core/session-store.mjs';
 import { hasWebGPU } from '../render/webgpu.mjs';
 import { ScreenWakeLock, WAKE_REASON } from '../sensors/wake-lock.mjs';
 import { vibrate, HAPTIC } from '../sensors/haptics.mjs';
@@ -52,7 +54,8 @@ import {
   EvacuateCommand
 } from '../core/commands.mjs';
 import { evacuationRoute, evacuationFacts, evacuationText } from '../core/evacuation.mjs';
-import { checkpointPlaces, nextCheckpoint, checkpointFacts } from '../core/checkpoints.mjs';
+import { nextCheckpoint, checkpointFacts } from '../core/checkpoints.mjs';
+import { planVisit, VisitTour } from '../core/visit-planner.mjs';
 import { qualityText } from '../link/link-quality.mjs';
 import { AppUpdates, watchNetworkStatus } from './pwa.mjs';
 import { StatusToast, showRenderFallback } from '../ui/toast.mjs';
@@ -67,6 +70,8 @@ import { CameraHud } from '../ui/camera-hud.mjs';
 import { SurveyPanel, applySurveyNames } from '../ui/survey-panel.mjs';
 import { AppMenu } from '../ui/menu.mjs';
 import { HistoryControls } from '../ui/history-controls.mjs';
+import { ResumeBanner } from '../ui/resume-banner.mjs';
+import { VisitSheet } from '../ui/visit-sheet.mjs';
 
 const APP_VERSION = '4.7.1';
 
@@ -136,16 +141,31 @@ let gps = null;
 let cameraGuide = null;
 /** Rescan asked from the camera mode: the camera guidance comes back after it. */
 let resumeCameraAfterScan = false;
+/**
+ * A « Sortie de secours » asked before the position is known waits for it
+ * (a QR code scanned, a start chosen) until this time (ms); ✕ on the scan
+ * screen drops it.
+ */
+let emergencyWaitUntil = 0;
+const EMERGENCY_WAIT_MS = 120000;
 let plaqueIndexCache = null;
+/** @type {VisitTour|null} the visit of several places being walked */
+let visitTour = null;
 
 /** Facade: position, destination, strategy and route (Observer subject). */
 const navigation = new NavigationService();
 /** Command pattern: the choices of the user, for « Annuler » / « Rétablir ». */
 const history = new CommandHistory();
 const qrScanner = new QrScanner();
+/** QR cards read on the camera guidance's own image (no second camera). */
+const cameraQrWatch = new QrScanner();
+/** Off-screen canvas the camera mode's frames are read from. */
+let cameraQrCanvas = null;
 const plaqueReader = new PlaqueReader();
 const compass = new Compass();
 const survey = new SurveyStore();
+/** The last position, kept on the device for the next visit (localStorage). */
+const session = new SessionStore();
 /** Screen kept on while guiding (taken again after the page was hidden). */
 const screenWakeLock = new ScreenWakeLock();
 const voice = new Voice();
@@ -173,8 +193,24 @@ const routePanel = new RoutePanel({
   title: $('route-title'),
   summary: $('route-summary'),
   steps: $('route-steps'),
+  outline: $('route-outline'),
+  nextQr: $('route-next-qr'),
+  visit: $('route-visit'),
   guidanceButtons: [startArButton, startCameraButton],
   onLayout: () => { if (view) view.resize(); }
+});
+
+const resumeBanner = new ResumeBanner({
+  elements: {
+    banner: $('resume-banner'),
+    title: $('resume-title'),
+    detail: $('resume-detail'),
+    continueButton: $('btn-resume-continue'),
+    scanButton: $('btn-resume-scan'),
+    closeButton: $('btn-resume-close')
+  },
+  onContinue: (record) => resumeFrom(record),
+  onScan: () => openScan()
 });
 
 const destinationSheet = new DestinationSheet({
@@ -195,6 +231,32 @@ const destinationSheet = new DestinationSheet({
   navigation,
   onSelect: chooseDestination,
   onStartChange: chooseStart
+});
+
+const visitSheet = new VisitSheet({
+  elements: {
+    sheet: $('visit-sheet'),
+    backdrop: sheetBackdropElement,
+    closeButton: $('btn-close-visit'),
+    trigger: $('btn-visit'),
+    returnFocus: $('btn-menu'),
+    startLine: $('visit-start'),
+    search: $('visit-search'),
+    count: $('visit-count'),
+    list: $('visit-list'),
+    returnInput: $('visit-return'),
+    planButton: $('btn-visit-plan'),
+    status: $('visit-status'),
+    plan: $('visit-plan'),
+    startButton: $('btn-visit-start')
+  },
+  places: () => (buildingMap ? buildingMap.getPlaces() : []),
+  start: () => navigation.position,
+  levelShort: (level) => navigation.levelShort(level),
+  walkingSpeed: navigation.walkingSpeed,
+  onPlan: planVisitFor,
+  onStart: startVisit,
+  inertWhileOpen: [uiOverlayElement, mapViewElement]
 });
 
 const scanOverlay = new ScanOverlay({
@@ -218,7 +280,11 @@ const scanOverlay = new ScanOverlay({
   matchPlaque: (lines) => (buildingMap ? matchPlaque(lines, placesIndex()) : null),
   onPlaque: placeFromPlaque,
   onImageCode: handleQrDetection,
-  onCancel: () => { resumeCameraAfterScan = false; },
+  onCancel: (reason) => {
+    resumeCameraAfterScan = false;
+    // « Choisir mon départ » keeps a waiting « Sortie de secours » for the start chosen
+    if (reason !== 'pick-start') emergencyWaitUntil = 0;
+  },
   onPickStart: () => destinationSheet.openOnStart(),
   toast: showStatusToast
 });
@@ -247,7 +313,7 @@ const arHud = new ArHud({
 });
 
 const cameraHud = new CameraHud({
-  elements: { minimap: $('camera-guide-minimap'), floorButton: cameraFloorButton, hint: $('camera-guide-hint') },
+  elements: { minimap: $('camera-guide-minimap'), floorButton: cameraFloorButton, hint: $('camera-guide-hint'), qr: $('camera-guide-qr') },
   card: cameraCard,
   miniMap,
   navigation
@@ -306,8 +372,19 @@ navigation.subscribe(onNavigationChange);
 function onNavigationChange(change) {
   if (change.type === NAV_CHANGE.ARRIVED) {
     vibrate(HAPTIC.HERE);
+    // A visit goes on to its next stop (after this notification)
+    if (visitTour && visitTour.isCurrent(navigation.destinationId)) {
+      queueMicrotask(nextVisitStop);
+      return;
+    }
     showStatusToast('🎉 Vous êtes arrivé à destination', 6000);
     return;
+  }
+  // A visit leads to its stops: another destination (chosen, cleared, the
+  // way out, « Annuler ») ends it
+  if (visitTour && (change.type === NAV_CHANGE.DESTINATION || change.type === NAV_CHANGE.RESTORE)
+    && !visitTour.isCurrent(navigation.destinationId)) {
+    visitTour = null;
   }
   // Rerouted during the AR guidance: the AR view draws the new route itself
   if (change.reroute) return;
@@ -315,7 +392,23 @@ function onNavigationChange(change) {
   renderTrip();
   scheduleDistanceUpdate();
   if (change.type === NAV_CHANGE.DESTINATION || change.type === NAV_CHANGE.RESTORE) destinationSheet.renderList();
+  if (change.type === NAV_CHANGE.STRATEGY || change.type === NAV_CHANGE.RESTORE) syncEmergencyDoors();
   if (avoidStairsInput) avoidStairsInput.checked = navigation.strategyId === STRATEGY.AVOID_STAIRS;
+  // The start and the trip, kept on the device for the next visit
+  if (change.type !== NAV_CHANGE.ROUTE) saveSession();
+  if (navigation.position) resumeBanner.hide();
+  // The position a waiting « Sortie de secours » needed (after this notification)
+  if (change.type === NAV_CHANGE.POSITION && navigation.position && Date.now() < emergencyWaitUntil) {
+    emergencyWaitUntil = 0;
+    queueMicrotask(evacuateFromMap);
+  }
+  // During an evacuation, a start the user gives (QR card, plaque, list,
+  // plan: « scannez un QR pour corriger ») may be nearer another way out.
+  // Not the estimates (step counter, AR, GPS), nor « Annuler » (RESTORE).
+  if (change.type === NAV_CHANGE.POSITION && navigation.strategyId === STRATEGY.EVACUATION
+    && navigation.position && EXACT_SOURCES.includes(navigation.position.source)) {
+    queueMicrotask(evacuateAgain);
+  }
 }
 
 function updatePositionChip() {
@@ -341,7 +434,9 @@ function renderTrip() {
     position: navigation.position,
     route: navigation.route,
     sentence: navigation.describe(),
-    levelShort: (level) => navigation.levelShort(level)
+    levelShort: (level) => navigation.levelShort(level),
+    landmarks: navigation.landmarks(),
+    visit: visitTour ? { label: visitTour.label, next: visitTour.nextText } : null
   });
   if (view) {
     view.setState({ current: navigation.position, destination, route: navigation.route });
@@ -693,6 +788,13 @@ function rerouteFrom(position) {
 
 function handleArArrival() {
   vibrate(HAPTIC.ARRIVED);
+  // A visit: the stop reached becomes the start (an estimate, as the
+  // tracking that led there), and NAV_CHANGE.ARRIVED moves to the next one
+  if (visitTour && visitTour.isCurrent(navigation.destinationId) && !navigation.isAtDestination) {
+    const source = cameraGuide && cameraGuide.isActive ? POSITION_SOURCE.CAMERA : POSITION_SOURCE.AR;
+    history.execute(new SetStartCommand(navigation, visitTour.current.id, source));
+    return;
+  }
   showStatusToast('🎉 Vous êtes arrivé à destination', 6000);
 }
 
@@ -830,6 +932,7 @@ async function startCameraGuide() {
     await cameraGuide.start(navigation.route);
     document.body.classList.add('is-camera-guide');
     screenWakeLock.acquire(WAKE_REASON.CAMERA);
+    watchCameraQr();
   } catch (error) {
     if (view) view.setActive(true);
     console.warn('[main] Camera guide failed:', error);
@@ -849,6 +952,7 @@ async function startCameraGuide() {
  */
 function stopCameraGuide() {
   if (!cameraGuide || !cameraGuide.isActive) return;
+  cameraQrWatch.stop();
   const state = cameraGuide.state;
   cameraGuide.stop();
   voice.silence();
@@ -861,6 +965,191 @@ function stopCameraGuide() {
     navigation.setPosition({ level: p.level, x: p.x, y: p.y, name: place ? place.name : 'Position estimée', placeId: null, source: POSITION_SOURCE.CAMERA });
   }
   updates.reloadIfPending();
+}
+
+/**
+ * watchCameraQr
+ * -------------
+ * The camera mode keeps reading QR codes on its own image (BarcodeDetector,
+ * else jsQR): a card on the way is read as the user walks past it, without
+ * leaving the guidance.
+ */
+function watchCameraQr() {
+  if (!cameraQrCanvas) cameraQrCanvas = document.createElement('canvas');
+  cameraQrWatch.watch($('camera-guide-video'), cameraQrCanvas).then((watching) => {
+    if (!watching) console.info('[main] QR cards not read in the camera mode (no decoder)');
+  }).catch((error) => console.warn('[main] Camera QR watch failed:', error));
+}
+
+/**
+ * cameraCheckpoint
+ * ----------------
+ * A QR card read by the camera mode on the way: the user is at that place.
+ * The same command as a scan, so « Annuler » works, and the arrow follows
+ * the route from there at once: the drift of the step counter is gone.
+ * During an evacuation the way out is computed again from the card (another
+ * doorway may be nearer). The card already used as the start is ignored
+ * (it stays in view while the user stands there).
+ *
+ * @param {string} rawQrCode – Printed place id or « QR du départ » link.
+ */
+function cameraCheckpoint(rawQrCode) {
+  if (!cameraGuide || !cameraGuide.isActive || !buildingMap) return;
+  const place = buildingMap.getPlace(readPlaceQr(rawQrCode).placeId);
+  const position = navigation.position;
+  if (!place || (position && position.placeId === place.id)) return;
+  if (navigation.strategyId === STRATEGY.EVACUATION) {
+    const here = { level: place.level, x: place.x, y: place.y, name: place.name, placeId: place.id };
+    const { result } = evacuate({ from: place.id, here, source: POSITION_SOURCE.QR });
+    if (result.found && result.target) cameraGuide.setRoute(result);
+    else if (result.outside) stopCameraGuide();
+    voiceAnnouncer.reset();
+    return;
+  }
+  history.execute(new SetStartCommand(navigation, place.id, POSITION_SOURCE.QR));
+  if (navigation.isAtDestination) return; // « Vous êtes arrivé » (NAV_CHANGE.ARRIVED)
+  vibrate(HAPTIC.CHECKPOINT);
+  showStatusToast(`📍 Carte QR lue : ${place.name} (${navigation.levelShort(place.level)}) — guidage recalé`, 4500);
+  if (navigation.hasRoute) cameraGuide.setRoute(navigation.route);
+  voiceAnnouncer.reset();
+}
+
+// ===========================================================================
+// Visit of several places (menu « Visite de plusieurs lieux »)
+// ===========================================================================
+
+/** Resolves once the next frame is drawn: the progress shows between two searches. */
+function afterPaint() {
+  return new Promise((resolve) => {
+    const next = () => setTimeout(resolve, 0);
+    if (document.visibilityState === 'visible' && typeof requestAnimationFrame === 'function') requestAnimationFrame(next);
+    else next();
+  });
+}
+
+/**
+ * planVisitFor
+ * ------------
+ * The shortest order of the places ticked in the visit sheet, from the
+ * position, with the trip's strategy and the building states (stairs
+ * avoided, closed doors…).
+ *
+ * @param {string[]} ids – Places ticked.
+ * @param {Object} options – returnToStart, onProgress (VisitSheet).
+ * @returns {Promise<Object>} planVisit() result.
+ */
+async function planVisitFor(ids, { returnToStart = false, onProgress = null } = {}) {
+  if (!buildingMap || !router) return { found: false, reason: 'Plan du bâtiment en cours de chargement…' };
+  if (navigation.strategyId === STRATEGY.EVACUATION) {
+    return { found: false, reason: 'Pas de visite pendant une évacuation : fermez d’abord l’itinéraire de sortie' };
+  }
+  const start = navigation.endpoint();
+  if (!start) return { found: false, reason: 'Départ inconnu : scannez d’abord le QR code le plus proche' };
+  return planVisit(router, { start, stops: ids, returnToStart }, { pause: afterPaint, onProgress });
+}
+
+/**
+ * startVisit
+ * ----------
+ * « Démarrer la visite »: the first stop becomes the destination (a
+ * command: « Annuler » comes back to the trip before, and ends the visit);
+ * each stop reached leads to the next one (nextVisitStop).
+ *
+ * @param {Object} plan – planVisit() result (found).
+ */
+function startVisit(plan) {
+  if (!plan || !plan.found || !buildingMap) return;
+  visitTour = new VisitTour(plan);
+  const first = visitTour.current;
+  chooseDestination(first.id);
+  if (!visitTour) return;
+  renderTrip();
+  showStatusToast(`🗺️ Visite de ${visitTour.placeCount} lieux : d’abord ${first.name} (${navigation.levelShort(first.level)})`, 5000);
+}
+
+/**
+ * nextVisitStop
+ * -------------
+ * The current stop is reached (its QR card, a plaque, the start chosen
+ * there, or the end of the AR / camera guidance): the next stop becomes the
+ * destination, and the guidance running turns to it at once.
+ */
+function nextVisitStop() {
+  const tour = visitTour;
+  if (!tour || !navigation.isAtDestination || !tour.isCurrent(navigation.destinationId)) return;
+  const reached = tour.current;
+  const next = tour.advance();
+  if (!next) {
+    visitTour = null;
+    renderTrip();
+    showStatusToast(`🎉 Visite terminée : ${tour.placeCount} lieux visités`, 6000);
+    if (isGuiding()) voice.speak('Visite terminée');
+    return;
+  }
+  history.execute(new SelectDestinationCommand(navigation, next.id));
+  showStatusToast(`✓ ${reached.name} atteint — ${next.back ? 'retour vers' : 'étape suivante :'} ${next.name} (${navigation.levelShort(next.level)})`, 6000);
+  if (navigation.hasRoute) {
+    if (cameraGuide && cameraGuide.isActive) cameraGuide.setRoute(navigation.route);
+    if (arGuide && arGuide.isActive) arGuide.setRoute(navigation.route, navigation.destination);
+  }
+  if (isGuiding()) {
+    voiceAnnouncer.reset();
+    voice.speak(`${reached.name} atteint. ${next.back ? 'Retour vers' : 'Étape suivante :'} ${next.name}`);
+  }
+}
+
+// ===========================================================================
+// Last position kept on the device
+// ===========================================================================
+
+/** @returns {string} The building the kept position belongs to. */
+function sessionBuilding() {
+  return buildingMap ? String(buildingMap.profile.id || buildingMap.name) : '';
+}
+
+/**
+ * saveSession
+ * -----------
+ * Keeps the start and the trip's destination for the next visit (not the
+ * way out of an evacuation: the next visit is not an emergency).
+ */
+function saveSession() {
+  if (!buildingMap || !navigation.position) return;
+  const destination = navigation.destination;
+  session.save({
+    building: sessionBuilding(),
+    position: navigation.position,
+    destinationId: destination && destination.kind !== 'exit' ? destination.id : null
+  });
+}
+
+/**
+ * offerResume
+ * -----------
+ * The page opens without a start: the last position kept, if any, with
+ * « Continuer » or « Rescanner » (old or estimated: the scan first).
+ */
+function offerResume() {
+  const record = session.load(sessionBuilding());
+  if (!record) return;
+  resumeBanner.show(record, resumeText(record, { now: Date.now(), levelShort: (level) => navigation.levelShort(level) }));
+}
+
+/**
+ * resumeFrom
+ * ----------
+ * « Continuer »: the start comes back (a command: « Annuler » works), and
+ * the trip's destination when none is chosen yet.
+ *
+ * @param {Object} record – SessionStore.load().
+ */
+function resumeFrom(record) {
+  if (!buildingMap) return;
+  history.execute(new SetStartCommand(navigation, sessionStart(record), POSITION_SOURCE.SAVED));
+  if (record.destinationId && !navigation.destinationId && buildingMap.getPlace(record.destinationId)) {
+    chooseDestination(record.destinationId);
+  }
+  if (navigation.position) showStatusToast(`📍 Départ : ${navigation.position.name} (dernière position)`, 4000);
 }
 
 /** Observer of CameraGuide (≈ 5 Hz). */
@@ -980,13 +1269,136 @@ function checkpointReached(place) {
   return moved;
 }
 
+// ===========================================================================
+// « Sortie de secours »: the way out from wherever the user is
+// ===========================================================================
+
+/**
+ * evacuate
+ * --------
+ * The nearest way out by walking cost: a doorway onto the open air, by the
+ * stairs, never the lift, through the doors that open from inside
+ * (core/evacuation.mjs). Shown, spoken and felt at once. The new
+ * destination is a command: « Annuler » comes back to the trip.
+ *
+ * @param {Object} options
+ * @param {Object|string|null} options.from – Where the user is: point or place id.
+ * @param {Object|null} [options.here] – A tracked point that becomes the
+ *        position ({level, x, y, name, placeId: null}); null keeps the start.
+ * @param {string} [options.source] – POSITION_SOURCE of `here`.
+ * @param {string} [options.note] – Said after the way out on the screen
+ *        (where the route starts from, when it is not a fresh scan).
+ * @param {Object|null} [options.result] – evacuationRoute() already computed from `from`.
+ * @returns {{facts:Object, result:Object}} evacuationFacts() and the route.
+ */
+function evacuate({ from, here = null, source = POSITION_SOURCE.MANUAL, note = '', result: known = null }) {
+  const result = known || (router && buildingMap ? evacuationRoute(router, from) : { found: false, reason: 'plan non chargé' });
+  const facts = evacuationFacts(result, (level) => buildingMap.levelName(level));
+  const text = evacuationText(facts);
+  vibrate(HAPTIC.WARNING);
+  showStatusToast(note ? `${text} ${note}` : text, note ? 12000 : 9000);
+  voice.speak(text.replace(/^🚨\s*/u, ''));
+  if (result.found && result.target) {
+    history.execute(new EvacuateCommand(navigation, { exit: result.target, strategyId: STRATEGY.EVACUATION, from: here, source }));
+  }
+  return { facts, result };
+}
+
+/**
+ * evacuateFromMap
+ * ---------------
+ * The red « Sortie de secours » button of the map, and the home-screen
+ * shortcut (?urgence=1). Without a known position: the last one kept on
+ * the device when it is recent and exact (a QR card less than 15 min ago),
+ * else the scan screen opens and the way out follows the QR code scanned
+ * or the start chosen.
+ */
+function evacuateFromMap() {
+  const saved = buildingMap && router && !navigation.position ? session.load(sessionBuilding()) : null;
+  if (saved && isSessionFresh(saved, Date.now())) {
+    emergencyWaitUntil = 0;
+    history.execute(new SetStartCommand(navigation, sessionStart(saved), POSITION_SOURCE.SAVED));
+    evacuate({
+      from: navigation.endpoint(),
+      note: `Départ : votre dernière position (${saved.name}, ${ageText(sessionAge(saved, Date.now()))}) — scannez un QR pour corriger.`
+    });
+    return;
+  }
+  if (!buildingMap || !router || !navigation.position) {
+    emergencyWaitUntil = Date.now() + EMERGENCY_WAIT_MS;
+    vibrate(HAPTIC.WARNING);
+    if (!buildingMap) {
+      showStatusToast('🚨 Plan en cours de chargement : la sortie la plus proche s’affichera ensuite. Suivez les panneaux « Sortie ».', 8000);
+      return;
+    }
+    showStatusToast('🚨 Sortie de secours : scannez le QR le plus proche (ou choisissez où vous êtes) pour l’itinéraire. En attendant, suivez les panneaux « Sortie ».', 9000);
+    openScan();
+    return;
+  }
+  emergencyWaitUntil = 0;
+  evacuate({ from: navigation.endpoint() });
+}
+
+/**
+ * evacuateAgain
+ * -------------
+ * The start was corrected during an evacuation (a QR card scanned after
+ * leaving from the last position kept, a start chosen in the list…): the
+ * nearest way out from there. Announced only when it is another exit; the
+ * same exit keeps its route, already computed from the new start.
+ */
+function evacuateAgain() {
+  if (!router || !buildingMap || navigation.strategyId !== STRATEGY.EVACUATION || !navigation.position) return;
+  const from = navigation.endpoint();
+  const result = evacuationRoute(router, from);
+  if (result.found && result.target && result.target.id === navigation.destinationId) return;
+  evacuate({ from, result });
+}
+
+/**
+ * evacuateFromCamera
+ * ------------------
+ * « 🚨 Sortie » in the camera mode: the way out from the point the step
+ * counter reached; the arrow turns to it at once. Already outside: back to
+ * the map.
+ */
+function evacuateFromCamera() {
+  const state = cameraGuide && cameraGuide.isActive ? cameraGuide.state : null;
+  const point = state && state.position && state.steps > 0 ? state.position : null;
+  const { result } = evacuate(trackedStart(point, POSITION_SOURCE.CAMERA));
+  if (!cameraGuide || !cameraGuide.isActive) return;
+  if (result.found && result.target) {
+    cameraGuide.setRoute(result);
+    voiceAnnouncer.reset();
+  } else if (result.outside) {
+    stopCameraGuide();
+  }
+}
+
+/**
+ * evacuateFromAr
+ * --------------
+ * « 🚨 Sortie de secours » in AR: the way out from the tracked position; the
+ * chevrons and the pin move to it. Already outside: the session ends.
+ */
+function evacuateFromAr() {
+  const active = Boolean(arGuide && arGuide.isActive);
+  const state = active ? arHud.lastState : null;
+  const { result } = evacuate(trackedStart(state && state.position, POSITION_SOURCE.AR));
+  if (!active) return;
+  if (result.found && result.target) {
+    arGuide.setRoute(result, result.target);
+    voiceAnnouncer.reset();
+  } else if (result.outside) {
+    arGuide.stop();
+  }
+}
+
 /**
  * evacuateFromWalk
  * ----------------
- * « Sortie de secours » asked from the linked phone: the nearest exit by
- * walking cost, stairs only, never the lift (core/evacuation.mjs), from
- * where the walker stands, else from the known position. The new
- * destination is a command (« Annuler » comes back to the trip).
+ * « Sortie de secours » asked from the linked phone: from where the walker
+ * stands, else from the known position; the walk turns to the exit.
  *
  * @returns {Object} evacuationFacts(): what the phone is told.
  */
@@ -996,18 +1408,47 @@ function evacuateFromWalk() {
   const from = walking
     ? { level: walk.player.level, x: walk.player.x, y: walk.player.y, maxSnap: 4 }
     : navigation.endpoint();
-  const result = router && buildingMap ? evacuationRoute(router, from) : { found: false, reason: 'plan non chargé' };
-  const facts = evacuationFacts(result, (level) => buildingMap.levelName(level));
-  vibrate(HAPTIC.WARNING);
-  showStatusToast(evacuationText(facts), 8000);
-  if (!result.found) return facts;
   // Walked away from the start: the walker's point becomes the position
   const here = walking && walk.walkedHere >= 1
     ? { level: walk.player.level, x: walk.player.x, y: walk.player.y, name: placeNameAt(walk.player), placeId: null }
     : null;
-  history.execute(new EvacuateCommand(navigation, { exit: result.target, strategyId: STRATEGY.EVACUATION, from: here, source: POSITION_SOURCE.AR }));
-  if (walking) immersiveHud.changeDestination(result.target.id, { route: result, notice: `🚨 Évacuation : ${result.target.name}` });
+  const { facts, result } = evacuate({ from, here, source: POSITION_SOURCE.AR });
+  if (walking && result.found && result.target) {
+    immersiveHud.changeDestination(result.target.id, { route: result, notice: `🚨 Évacuation : sortez par ${result.target.name}` });
+  }
   return facts;
+}
+
+/**
+ * trackedStart
+ * ------------
+ * Where a guidance mode starts the way out: the tracked point when there is
+ * one (it becomes the position once away from the start), else the known
+ * position.
+ *
+ * @param {{level:number, x:number, y:number}|null} point – Tracked point.
+ * @param {string} source – POSITION_SOURCE of the tracked point.
+ * @returns {{from:Object|string|null, here:Object|null, source:string}} evacuate() options.
+ */
+function trackedStart(point, source) {
+  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return { from: navigation.endpoint(), here: null, source };
+  const position = navigation.position;
+  const away = !position || position.level !== point.level || Math.hypot(point.x - position.x, point.y - position.y) >= 1;
+  return {
+    from: { level: point.level, x: point.x, y: point.y, maxSnap: 6 },
+    here: away ? { level: point.level, x: point.x, y: point.y, name: placeNameAt(point), placeId: null } : null,
+    source
+  };
+}
+
+/**
+ * syncEmergencyDoors
+ * ------------------
+ * During an evacuation the doors on the opening hours open from inside: the
+ * 3D view draws them open and the walk goes through, as the route does.
+ */
+function syncEmergencyDoors() {
+  if (view && access) view.setAccess(access, { emergency: navigation.strategyId === STRATEGY.EVACUATION });
 }
 
 /** Name of the room at a point of the plan, or « Couloir » (position chip). */
@@ -1015,9 +1456,6 @@ function placeNameAt(point) {
   const room = buildingMap.getPlace(buildingMap.roomAt(point.level, buildingMap.cellIndex(point.x, point.y)));
   return room ? room.name : `Couloir (${navigation.levelShort(point.level)})`;
 }
-
-/** QR cards of the building (core/checkpoints.mjs), listed once. */
-let qrCards = null;
 
 /**
  * nextQrFacts
@@ -1028,10 +1466,9 @@ let qrCards = null;
 function nextQrFacts() {
   const walk = immersiveHud && immersiveHud.view;
   if (!walk || !walk.active || !walk.path || !buildingMap) return null;
-  if (!qrCards || qrCards.buildingMap !== buildingMap) qrCards = { buildingMap, places: checkpointPlaces(buildingMap) };
   // Not the card the user stands at (the start, or the card just scanned)
   const here = navigation.position && navigation.position.placeId;
-  return checkpointFacts(nextCheckpoint(walk.path, walk.s ?? 0, qrCards.places, { exclude: here ? [here] : [] }));
+  return checkpointFacts(nextCheckpoint(walk.path, walk.s ?? 0, navigation.checkpoints(), { exclude: here ? [here] : [] }));
 }
 
 /**
@@ -1077,6 +1514,14 @@ function initUIEventListeners() {
   });
 
   $('btn-rescan').addEventListener('click', openScan);
+  $('btn-visit').addEventListener('click', () => {
+    if (!buildingMap) { showStatusToast('Plan du bâtiment en cours de chargement…', 3000); return; }
+    visitSheet.open();
+  });
+  // « Sortie de secours »: the map, the camera mode, AR
+  $('btn-emergency').addEventListener('click', evacuateFromMap);
+  $('btn-camera-emergency').addEventListener('click', evacuateFromCamera);
+  $('btn-ar-emergency').addEventListener('click', evacuateFromAr);
   $('btn-rescan-route').addEventListener('click', openScan);
   $('btn-close-route').addEventListener('click', () => { cancelRoute(); destinationTriggerButton.focus(); });
   // The map leaves exactly the height of the bottom bar (buttons, chip, steps)
@@ -1180,6 +1625,7 @@ function initUIEventListeners() {
     } else if (event.key === 'Tab') {
       if (scanOverlay.isOpen) trapFocus(event, scanOverlay.elements.overlay);
       else if (destinationSheet.isOpen) trapFocus(event, destinationSheet.elements.sheet);
+      else if (visitSheet.isOpen) trapFocus(event, visitSheet.elements.sheet);
     }
   });
 
@@ -1197,6 +1643,7 @@ function initUIEventListeners() {
 async function init() {
   initUIEventListeners();
   qrScanner.onDetect(handleQrDetection);
+  cameraQrWatch.subscribe(cameraCheckpoint);
   compass.subscribe(handleHeading);
   // Start the compass now (Android needs no permission) and again on the
   // first tap, which is the user gesture iOS / recent Chrome require.
@@ -1238,7 +1685,7 @@ async function init() {
   // Doors / lifts / hours changed: new route, new distances, doors redrawn
   access.subscribe(() => {
     navigation.recalculate();
-    if (view) view.setAccess(access);
+    syncEmergencyDoors();
   });
   access.watchClock();
   gps = new GpsTracker(buildingMap);
@@ -1259,7 +1706,7 @@ async function init() {
     const ok = await view.init().catch((error) => { console.error('[view3d] init failed:', error); return false; });
     if (ok) {
       view.setActive(true);
-      view.setAccess(access);
+      syncEmergencyDoors();
       immersiveHud = new ImmersiveHud({
         view: new ImmersiveView(view),
         buildingMap,
@@ -1313,12 +1760,23 @@ async function init() {
       announceDestination(place);
     }
   }
+  // « Sortie de secours » from the home-screen shortcut (?urgence=1), or
+  // tapped while the plan was loading
+  if (params.has('urgence') || Date.now() < emergencyWaitUntil) evacuateFromMap();
+  // Opened again without a start: the last position kept on the device
+  else if (!navigation.position) offerResume();
   // Field tests: ?debug exposes the live state in the console
   if (params.has('debug')) {
     window.__iwDebug = {
       get arState() { return arHud.lastState; },
       buildingMap, router, view, access, navigation, history,
       get walk() { return immersiveHud && immersiveHud.view; },
+      get cameraGuide() { return cameraGuide; },
+      cameraQrWatch,
+      session,
+      resumeBanner,
+      visitSheet,
+      get visitTour() { return visitTour; },
       get pairing() { return phonePairing; },
       get wakeLock() { return screenWakeLock.state; }
     };

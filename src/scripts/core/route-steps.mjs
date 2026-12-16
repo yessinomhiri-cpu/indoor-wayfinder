@@ -5,10 +5,11 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-11-28
- * Version      : 4.0.0 (split from navigation.js)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (doors crossed placed where they are crossed, not always first or last; arrival outside for an exit; split from navigation.js)
  * Description  : Turn-by-turn steps of a route in French, with compass
- *                directions and the floor names of the building.
+ *                directions and the floor names of the building, and the
+ *                doors crossed (« Entrez par / Sortez par ») in their place.
  * ==========================================================================
  */
 
@@ -79,8 +80,63 @@ export function buildSteps(legs, start, goal, buildingMap) {
   }
 
   const goalName = goal.place ? goal.place.name : 'destination';
-  steps.push({ kind: 'arrive', text: `Arrivée : ${goalName}`, level: goal.level });
+  const outside = goal.place && goal.place.kind === 'exit';
+  steps.push({ kind: 'arrive', text: outside ? `Arrivée : à l’extérieur, ${goalName}` : `Arrivée : ${goalName}`, level: goal.level });
   return steps;
+}
+
+/**
+ * placeDoorSteps
+ * --------------
+ * Puts « Entrez par / Sortez par » among the steps where the door is
+ * crossed: before the walking step on that floor that passes nearest to
+ * the threshold when the threshold is in its first half, after it
+ * otherwise. Without a walking step on that floor: an entrance just after
+ * the start, an exit just before the arrival.
+ *
+ * @param {Object[]} steps – buildSteps() result (changed in place).
+ * @param {{door:Object, level:number, entering:boolean, x:number, y:number}[]} crossings – In route order.
+ * @returns {Object[]} The steps.
+ */
+export function placeDoorSteps(steps, crossings) {
+  const placed = crossings.map((crossing, order) => {
+    let best = -1;
+    let bestDistance = Infinity;
+    let along = 0;
+    steps.forEach((step, index) => {
+      if (step.kind !== 'walk' || step.level !== crossing.level || !step.start || !step.end) return;
+      const near = nearestOnSegment(crossing.x, crossing.y, step.start, step.end);
+      if (near.distance < bestDistance) {
+        bestDistance = near.distance;
+        best = index;
+        along = near.t;
+      }
+    });
+    let at;
+    if (best >= 0) at = along < 0.5 ? best : best + 1;
+    else at = crossing.entering ? Math.min(1, steps.length) : Math.max(steps.length - 1, 0);
+    const step = {
+      kind: 'door',
+      text: `${crossing.entering ? 'Entrez' : 'Sortez'} par : ${crossing.door.name}`,
+      level: crossing.level,
+      door: crossing.door.id
+    };
+    return { at, order, step };
+  });
+  // From the last place backwards, so the earlier places stay right; two
+  // doors at one place keep the route order
+  placed.sort((a, b) => b.at - a.at || b.order - a.order);
+  for (const { at, step } of placed) steps.splice(at, 0, step);
+  return steps;
+}
+
+/** @returns {{distance:number, t:number}} Distance from a point to a segment, and where along it (0…1). */
+function nearestOnSegment(x, y, [x0, y0], [x1, y1]) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const span = dx * dx + dy * dy;
+  const t = span ? Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / span)) : 0;
+  return { distance: Math.hypot(x0 + dx * t - x, y0 + dy * t - y), t };
 }
 
 function describeTurn(from, to) {

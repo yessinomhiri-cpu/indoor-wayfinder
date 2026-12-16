@@ -2,7 +2,8 @@
  * ==========================================================================
  * File         : styles/camera.css
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
- * Description  : Camera guidance mode and shared button styles.
+ * Description  : Camera guidance mode (with the next QR card on the way)
+ *                and shared button styles.
  * ==========================================================================
  */
 
@@ -85,6 +86,24 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   text-align: center;
+}
+
+/* The next QR card on the way: the camera reads it by itself */
+.camera-guide-qr {
+  align-self: center;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid rgba(103, 232, 249, 0.45);
+  border-radius: var(--radius-full);
+  background: rgba(4, 18, 31, 0.82);
+  color: #a5f3fc;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-align: center;
+}
+
+.camera-guide-qr[hidden] {
+  display: none;
 }
 
 .route-actions .action-btn[hidden] {

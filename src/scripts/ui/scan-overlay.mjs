@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
  * Modified     : 2026-12-13
- * Version      : 5.0.0 (split from app/app.mjs; one plaque timer per opening; Échap cancels like ✕)
+ * Version      : 5.0.0 (a cancel says why: ✕ / Échap or « Choisir mon départ »; split from app/app.mjs; one plaque timer per opening; Échap cancels like ✕)
  * Description  : The « Scanner » screen: camera preview for the QR codes
  *                (sensors/qr-scanner.mjs), door plaques read every 1.2 s
  *                (sensors/plaque-reader.mjs: the same room read twice
@@ -85,7 +85,8 @@ export class ScanOverlay {
    * @param {Function} options.matchPlaque – (lines) → {placeId, read}|null.
    * @param {Function} options.onPlaque – (match) a plaque was confirmed.
    * @param {Function} options.onImageCode – (value) QR code found on a photo.
-   * @param {Function} [options.onCancel] – The user closed the screen.
+   * @param {Function} [options.onCancel] – (reason) the user closed the screen:
+   *        'close' (✕, Échap) or 'pick-start' (« Choisir mon départ »).
    * @param {Function} [options.onPickStart] – « Choisir mon départ ».
    * @param {Function} [options.toast] – (text, ms).
    * @param {Function} [options.now] – Clock (ms).
@@ -146,8 +147,9 @@ export class ScanOverlay {
    * -----
    * @param {Object} [options]
    * @param {boolean} [options.cancelled=false] – Closed by the user (✕, Échap).
+   * @param {string} [options.reason='close'] – Why, for onCancel: 'close' or 'pick-start'.
    */
-  close({ cancelled = false } = {}) {
+  close({ cancelled = false, reason = 'close' } = {}) {
     const { overlay, trigger } = this.elements;
     if (!overlay) return;
     this.#attempt++;
@@ -163,7 +165,7 @@ export class ScanOverlay {
       trigger.setAttribute('aria-expanded', 'false');
       trigger.focus();
     }
-    if (cancelled) this.onCancel();
+    if (cancelled) this.onCancel(reason);
   }
 
   /**
@@ -279,7 +281,7 @@ export class ScanOverlay {
     }
     if (pickStartButton) {
       pickStartButton.addEventListener('click', () => {
-        this.close({ cancelled: true });
+        this.close({ cancelled: true, reason: 'pick-start' });
         this.onPickStart();
       });
     }

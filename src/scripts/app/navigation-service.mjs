@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
- * Version      : 5.0.0 (evacuation strategy: stairs only)
+ * Modified     : 2026-12-15
+ * Version      : 5.0.0 (the route told by its QR cards; evacuation strategy: stairs only)
  * Description  : NavigationService, the Facade of the specification. One
  *                object stands between the screens and the navigation core:
  *                - the building (BuildingMap: places, floors),
@@ -25,6 +25,10 @@
 
 import { Observable } from '../core/observable.mjs';
 import { ShortestPathStrategy, AvoidStairsStrategy, EvacuationStrategy } from '../core/strategies.mjs';
+import {
+  checkpointPlaces, nextCheckpoint, checkpointFacts, routeOutline, outlineText, CHECKPOINT_MIN_AHEAD
+} from '../core/checkpoints.mjs';
+import { RoutePath } from '../guidance/route-path.mjs';
 
 /** Walking speed used for the times shown (m/s). */
 export const WALKING_SPEED = 1.2;
@@ -69,9 +73,9 @@ export const NAV_CHANGE = Object.freeze({
 /** Parts of the state a snapshot holds (a command restores only its own). */
 export const SNAPSHOT_FIELDS = Object.freeze(['position', 'destinationId', 'strategyId']);
 
-/** Where the position comes from. */
+/** Where the position comes from (SAVED: the last one kept on the device, core/session-store.mjs). */
 export const POSITION_SOURCE = Object.freeze({
-  QR: 'qr', PLAQUE: 'plaque', MANUAL: 'manual', MAP: 'map', GPS: 'gps', AR: 'ar', CAMERA: 'camera'
+  QR: 'qr', PLAQUE: 'plaque', MANUAL: 'manual', MAP: 'map', GPS: 'gps', AR: 'ar', CAMERA: 'camera', SAVED: 'saved'
 });
 
 // ===========================================================================
@@ -267,6 +271,12 @@ export class NavigationService extends Observable {
   #strategyId = STRATEGY.SHORTEST;
   /** @type {{key:string, distances:Map<string, number>}} */
   #distanceCache = { key: '', distances: new Map() };
+  /** @type {boolean} the route starts where the user was tracked, not at the position */
+  #rerouted = false;
+  /** @type {Object[]|null} places with a QR card (core/checkpoints.mjs) */
+  #qrCards = null;
+  /** @type {{route:Object|null, value:Object|null}} landmarks of the last route */
+  #landmarks = { route: null, value: null };
 
   /**
    * attach
@@ -280,6 +290,8 @@ export class NavigationService extends Observable {
     this.access = access;
     router.setStrategy(STRATEGY_FACTORIES[this.#strategyId]());
     this.#distanceCache = { key: '', distances: new Map() };
+    this.#qrCards = null;
+    this.#landmarks = { route: null, value: null };
   }
 
   /** @returns {boolean} True once the building and the router are there. */
@@ -436,6 +448,7 @@ export class NavigationService extends Observable {
     const route = this.router.findRoute({ level: point.level, x: point.x, y: point.y, maxSnap: 6 }, this.#destinationId);
     if (!route.found) return null;
     this.#route = route;
+    this.#rerouted = true;
     this.notify({ type: NAV_CHANGE.ROUTE, service: this, reroute: true });
     return route;
   }
@@ -572,6 +585,56 @@ export class NavigationService extends Observable {
   }
 
   /**
+   * checkpoints
+   * -----------
+   * @returns {Object[]} The places where a QR card is posted (the
+   *          `qrCodes` of building.json), listed once per building.
+   */
+  checkpoints() {
+    if (!this.buildingMap) return [];
+    if (!this.#qrCards) this.#qrCards = checkpointPlaces(this.buildingMap);
+    return this.#qrCards;
+  }
+
+  /**
+   * landmarks
+   * ---------
+   * The route told by its QR cards, for the route card: the outline
+   * « Accueil → Escalier Bloc B (2) → Local B2-05 » and the first card on
+   * the way (« Prochain QR : Escalier Bloc B (2), dans 17 m »). Computed
+   * once per route (a new route is a new object).
+   * After a reroute the route starts where the user was tracked: the
+   * outline then starts at the first card ahead (the one under the feet
+   * is behind), and every card counts.
+   *
+   * @returns {{outline:string[], text:string, nextQr:{name:string, ahead:number}|null}|null}
+   *          null without a route to walk.
+   */
+  landmarks() {
+    const route = this.#route;
+    const destination = this.destination;
+    if (!this.hasRoute || !destination || !(route.legs && route.legs.length)) return null;
+    if (this.#landmarks.route === route) return this.#landmarks.value;
+    const path = new RoutePath(route, this.buildingMap.floorHeight);
+    let value = null;
+    if (path.valid) {
+      const cards = this.checkpoints();
+      const here = this.#rerouted ? null : this.#position.placeId;
+      const outline = routeOutline(path, cards, {
+        start: this.#rerouted ? '' : this.#position.name,
+        destination: destination.name,
+        exclude: [here, destination.id].filter(Boolean),
+        from: this.#rerouted ? CHECKPOINT_MIN_AHEAD : 0
+      });
+      // The destination's own card stays « next »: scanning it confirms the arrival
+      const nextQr = checkpointFacts(nextCheckpoint(path, 0, cards, { exclude: here ? [here] : [] }));
+      value = Object.freeze({ outline: Object.freeze(outline), text: outlineText(outline), nextQr });
+    }
+    this.#landmarks = { route, value };
+    return value;
+  }
+
+  /**
    * trip
    * ----
    * What a linked phone needs (start, destination, route), or null.
@@ -587,6 +650,7 @@ export class NavigationService extends Observable {
 
   #computeRoute() {
     this.#route = null;
+    this.#rerouted = false;
     if (!this.ready || !this.#position || !this.#destinationId) return;
     if (!this.buildingMap.getPlace(this.#destinationId)) return;
     this.#route = this.router.findRoute(this.endpoint(), this.#destinationId);

@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-12-13
- * Version      : 5.0.0 (Observer base class, several observers, repeat filter tested in Node; a photo missed by the native detector is tried with jsQR; QR camera reader, camera retries, explained errors)
+ * Modified     : 2026-12-15
+ * Version      : 5.0.0 (watch: QR codes read on a camera image already open — the camera guidance — without a second camera; Observer base class, several observers, repeat filter tested in Node; a photo missed by the native detector is tried with jsQR; QR camera reader, camera retries, explained errors)
  * Description  : Reads QR codes from the device camera. Uses the native
  *                BarcodeDetector API when available (Chrome Android 83+),
  *                and falls back to the jsQR library loaded from jsDelivr.
@@ -14,6 +14,10 @@
  *                every code read; onDetect(fn) keeps its v4 meaning (one
  *                callback, replaced by the next call). The same code seen
  *                again within 2 s is reported once (DetectionFilter).
+ *                watch(video, canvas) reads the codes of a video another
+ *                module opened (the camera guidance shows the QR cards on
+ *                the way): no getUserMedia, a slower pace and smaller
+ *                frames, and stop() leaves that camera running.
  * ==========================================================================
  */
 
@@ -49,6 +53,17 @@ async function loadJsQR() {
     throw new Error('Cannot load QR scanner library');
   }
 }
+
+// ===========================================================================
+// Pace of the reading
+// ===========================================================================
+
+/** ms between two reads on the scan screen (≈ 6–7 per second). */
+export const SCAN_INTERVAL_MS = 150;
+/** ms between two reads of the camera guidance's image (its 3D arrow comes first). */
+export const WATCH_INTERVAL_MS = 400;
+/** Longest side (px) of a frame read while watching: a card held 1–2 m away stays readable. */
+export const WATCH_MAX_SIDE = 960;
 
 // ===========================================================================
 // Camera start: settings to try, and what to tell the user when it fails
@@ -242,6 +257,15 @@ export class QrScanner extends Observable {
   /** @type {number} Generation token used to cancel a pending start */
   #startGeneration = 0;
 
+  /** @type {boolean} False while watching a video another module opened */
+  #ownsStream = true;
+
+  /** @type {number} ms between two detection attempts */
+  #intervalMs = SCAN_INTERVAL_MS;
+
+  /** @type {number} Longest side (px) of the frames read */
+  #maxSide = Infinity;
+
   // -----------------------------------------------------------------------
   // Constructor
   // -----------------------------------------------------------------------
@@ -376,6 +400,9 @@ export class QrScanner extends Observable {
     if (this.#isScanning) return; // already running
 
     const generation = ++this.#startGeneration;
+    this.#ownsStream = true;
+    this.#intervalMs = SCAN_INTERVAL_MS;
+    this.#maxSide = Infinity;
 
     this.#videoElement = videoElement;
     this.#canvasElement = canvasElement;
@@ -459,9 +486,58 @@ export class QrScanner extends Observable {
   }
 
   /**
+   * watch
+   * -----
+   * Reads the QR codes of a video another module opened and plays (the
+   * camera guidance): no second getUserMedia — a phone gives the rear
+   * camera to one stream at a time. Reads are slower and frames smaller,
+   * so the 3D arrow drawn over the same image keeps its frame rate.
+   * stop() ends the reading and leaves that camera running.
+   *
+   * @param {HTMLVideoElement} videoElement – A playing camera preview.
+   * @param {HTMLCanvasElement} canvasElement – Canvas to grab the frames
+   *        (may be off-screen).
+   * @param {Object} [options]
+   * @param {number} [options.intervalMs=WATCH_INTERVAL_MS] – ms between two reads.
+   * @param {number} [options.maxSide=WATCH_MAX_SIDE] – Longest side of a frame read (px).
+   * @returns {Promise<boolean>} True when the reading started; false when
+   *          the scanner is busy, the canvas has no 2D context, the decoder
+   *          cannot load, or stop() came first.
+   */
+  async watch(videoElement, canvasElement, { intervalMs = WATCH_INTERVAL_MS, maxSide = WATCH_MAX_SIDE } = {}) {
+    if (this.#isScanning || !videoElement || !canvasElement) return false;
+    const generation = ++this.#startGeneration;
+    const context = canvasElement.getContext('2d', { willReadFrequently: true });
+    if (!context) return false;
+
+    await this.#backendReady;
+    if (this.#useJsQrFallback) {
+      try {
+        await loadJsQR();
+      } catch {
+        return false;
+      }
+    }
+    if (generation !== this.#startGeneration || this.#isScanning) return false;
+
+    this.#videoElement = videoElement;
+    this.#canvasElement = canvasElement;
+    this.#canvasContext = context;
+    this.#ownsStream = false;
+    this.#intervalMs = intervalMs;
+    this.#maxSide = maxSide;
+    this.#isScanning = true;
+    this.#filter.reset();
+    this.#lastDetectionAt = 0;
+    console.log('[scanner] Watching the camera guidance image');
+    this.#scanLoop();
+    return true;
+  }
+
+  /**
    * stop
    * ----
-   * Stops the scan loop and releases the camera.
+   * Stops the scan loop and releases the camera (not a watched one).
    */
   stop() {
     this.#startGeneration++;
@@ -484,6 +560,7 @@ export class QrScanner extends Observable {
    * Stops every camera track and detaches the video source.
    */
   #releaseMediaStream() {
+    if (!this.#ownsStream) return; // watching: the camera belongs to its opener
     if (this.#mediaStream) {
       this.#mediaStream.getTracks().forEach((track) => track.stop());
       this.#mediaStream = null;
@@ -526,21 +603,26 @@ export class QrScanner extends Observable {
     const videoHeight = this.#videoElement.videoHeight;
     if (!videoWidth || !videoHeight) return;
 
-    // Detect at ~6-7 fps, not on every display frame
+    // Detect at the reading pace (≈ 6-7 fps on the scan screen), not on
+    // every display frame
     const now = performance.now();
-    if (this.#isDetecting || now - this.#lastDetectionAt < 150) {
+    if (this.#isDetecting || now - this.#lastDetectionAt < this.#intervalMs) {
       return;
     }
     this.#lastDetectionAt = now;
 
-    // Draw the current video frame onto the hidden canvas
-    if (this.#canvasElement.width !== videoWidth) {
-      this.#canvasElement.width = videoWidth;
+    // Draw the current video frame onto the hidden canvas (scaled down
+    // while watching the camera guidance)
+    const scale = Math.min(1, this.#maxSide / Math.max(videoWidth, videoHeight));
+    const width = Math.round(videoWidth * scale);
+    const height = Math.round(videoHeight * scale);
+    if (this.#canvasElement.width !== width) {
+      this.#canvasElement.width = width;
     }
-    if (this.#canvasElement.height !== videoHeight) {
-      this.#canvasElement.height = videoHeight;
+    if (this.#canvasElement.height !== height) {
+      this.#canvasElement.height = height;
     }
-    this.#canvasContext.drawImage(this.#videoElement, 0, 0);
+    this.#canvasContext.drawImage(this.#videoElement, 0, 0, width, height);
 
     this.#detectQrCode();
   }

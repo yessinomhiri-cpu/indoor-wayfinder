@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-12
- * Modified     : 2026-11-28
- * Version      : 4.1.0 (first-person walk support, indoor light; camera: zoom to cursor, inertia, twist, keyboard; clearer labels; daylight cut-away 3D view of each floor)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (doors drawn open from inside during an evacuation; first-person walk support, indoor light; camera: zoom to cursor, inertia, twist, keyboard; clearer labels; daylight cut-away 3D view of each floor)
  * Description  : Real-time WebGPU view of the SUP'COM campus generated from
  *                assets/campus/supcom.json: the main building with its four
  *                floors (walls, doors, stairs, lifts from the SUP'COM plans),
@@ -210,10 +210,14 @@ export class MapView {
    * setAccess
    * ---------
    * @param {import('../core/access.mjs').AccessControl} access – Doors open / closed.
+   * @param {Object} [options]
+   * @param {boolean} [options.emergency=false] – Evacuation: the doors on the
+   *        opening hours open from inside (drawn open, the walk goes through).
    */
-  setAccess(access) {
+  setAccess(access, { emergency = false } = {}) {
     this.access = access; // closed doors also stop the first-person walk
-    if (this.doors) this.doors.setAccess(access);
+    this.emergency = emergency;
+    if (this.doors) this.doors.setAccess(access, { emergency });
   }
 
   /**

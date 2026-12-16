@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
- * Version      : 5.0.0
+ * Modified     : 2026-12-15
+ * Version      : 5.0.0 (the route told by its QR cards; the route card of the way out)
  * Description  : Node tests of the guidance screens split from app.mjs
  *                (fake DOM of tests/fake-dom.mjs):
  *                - ui/toast.mjs: the toast and its timers, called without
@@ -14,9 +14,12 @@
  *                  found by the smoke test of Sprint 9);
  *                - ui/nav-card.mjs: the guidance card and its progress bar;
  *                - ui/minimap.mjs: walls near the user, route, north mark;
- *                - ui/route-panel.mjs: route card, badges, hint line;
+ *                - ui/route-panel.mjs: route card, badges, hint line, the
+ *                  way out in red, the route told by its QR cards and the
+ *                  next card to scan;
  *                - ui/ar-hud.mjs and ui/camera-hud.mjs: the screens of the
- *                  AR and camera guidance, observers of their guides.
+ *                  AR and camera guidance, observers of their guides; the
+ *                  next QR card along the route the camera mode follows.
  * ==========================================================================
  */
 
@@ -28,7 +31,7 @@ import { NavCard, routeProgress, detailLine } from '../ui/nav-card.mjs';
 import { MiniMap, wallSegments, MINIMAP_RADIUS } from '../ui/minimap.mjs';
 import { RoutePanel, stepBadge, stepClasses, hasSteps, mapHintText } from '../ui/route-panel.mjs';
 import { ArHud, calibrationText, liftText, arUnavailableMessage, arBadgeText, LANDMARK_REFRESH_MS } from '../ui/ar-hud.mjs';
-import { CameraHud, cameraHint, floorReachedText, minimapBearing } from '../ui/camera-hud.mjs';
+import { CameraHud, cameraHint, floorReachedText, minimapBearing, CAMERA_QR_HINT } from '../ui/camera-hud.mjs';
 import { TURN_ICONS } from '../guidance/nav-format.mjs';
 import { shortCardinal } from '../sensors/geo.mjs';
 
@@ -368,6 +371,79 @@ test('RoutePanel: destination, sentence, numbered steps with directions, guidanc
   });
 });
 
+test('RoutePanel: the way out (« Sortie de secours ») is a red card, the others are not', async () => {
+  const doc = new FakeDocument();
+  const { panel, title, summary, steps } = doc.build({ panel: 'section', title: 'h2', summary: 'p', steps: 'ol' });
+  const levelShort = (level) => (level ? `E${level}` : 'RDC');
+  const exit = { id: 'PORTE_B_6', name: 'Entrée Bloc B (nord-est) 6', kind: 'exit', level: 0 };
+  const route = { found: true, distance: 48, legs: [{}], steps: [{ kind: 'door', text: 'Sortez par : Entrée Bloc B (nord-est) 6' }] };
+  await withGlobals({ requestAnimationFrame: () => {} }, () => {
+    const routePanel = new RoutePanel({ panel, title, summary, steps, body: doc.body });
+    routePanel.render({ destination: exit, position: { level: 2 }, route, sentence: '48 m', levelShort });
+    assert.equal(title.textContent, '🚨 Sortie : Entrée Bloc B (nord-est) 6 · RDC');
+    assert.ok(panel.classList.contains('is-emergency'));
+    assert.equal(steps.children[0].className, 'route-step is-door');
+    // Back to a place (« Annuler »): an ordinary card again
+    routePanel.render({ destination: { id: 'B2-05', name: 'Local B2-05', level: 2 }, position: { level: 0 }, route, sentence: '98 m', levelShort });
+    assert.equal(title.textContent, 'Local B2-05 · E2');
+    assert.equal(panel.classList.contains('is-emergency'), false);
+    // Undone to no destination: the card closes, not red any more
+    routePanel.render({ destination: exit, position: { level: 2 }, route, sentence: '48 m', levelShort });
+    routePanel.render({ destination: null });
+    assert.equal(panel.hidden, true);
+    assert.equal(panel.classList.contains('is-emergency'), false);
+  });
+});
+
+test('RoutePanel: the route told by its QR cards and the next card, hidden when there is nothing to walk', async () => {
+  const doc = new FakeDocument();
+  const { panel, title, summary, steps, outline, nextQr } = doc.build({
+    panel: 'section', title: 'h2', summary: 'p', steps: 'ol', outline: 'p', nextQr: 'p'
+  });
+  outline.hidden = true;
+  nextQr.hidden = true;
+  const levelShort = (level) => (level ? `E${level}` : 'RDC');
+  const destination = { id: 'B2-05', name: 'Local B2-05', level: 2 };
+  const route = { found: true, distance: 98, legs: [{}], steps: [{ kind: 'arrive', text: 'Arrivée : Local B2-05' }] };
+  const landmarks = {
+    outline: ['Accueil', 'Escalier Bloc B (2)', 'Local B2-05'],
+    text: 'Accueil → Escalier Bloc B (2) → Local B2-05',
+    nextQr: { name: 'Escalier Bloc B (2)', ahead: 14 }
+  };
+  await withGlobals({ requestAnimationFrame: () => {} }, () => {
+    const routePanel = new RoutePanel({ panel, title, summary, steps, outline, nextQr, body: doc.body });
+    routePanel.render({ destination, position: { level: 0 }, route, sentence: '98 m', levelShort, landmarks });
+    assert.equal(outline.textContent, 'Accueil → Escalier Bloc B (2) → Local B2-05');
+    assert.equal(outline.hidden, false);
+    assert.equal(nextQr.textContent, 'Prochain QR : Escalier Bloc B (2), dans 14 m', 'the short line on the card');
+    assert.equal(nextQr.hidden, false);
+
+    // No card on the way: the outline only
+    routePanel.render({ destination, position: { level: 0 }, route, sentence: '98 m', levelShort, landmarks: { ...landmarks, nextQr: null } });
+    assert.equal(outline.hidden, false);
+    assert.equal(nextQr.hidden, true);
+    assert.equal(nextQr.textContent, '');
+
+    // An empty outline (one name) is hidden too
+    routePanel.render({ destination, position: { level: 0 }, route, sentence: '98 m', levelShort, landmarks: { outline: ['Local B2-05'], text: '', nextQr: null } });
+    assert.equal(outline.hidden, true);
+
+    // No start yet: no route to tell, even with stale landmarks
+    routePanel.render({ destination, position: null, route: null, sentence: 'Choisissez votre départ', levelShort, landmarks });
+    assert.equal(outline.hidden, true);
+    assert.equal(nextQr.hidden, true);
+
+    // Without landmarks (older callers): both lines hidden
+    routePanel.render({ destination, position: { level: 0 }, route, sentence: '98 m', levelShort });
+    assert.equal(outline.hidden, true);
+    assert.equal(nextQr.hidden, true);
+
+    // A card without the two lines still works
+    const bare = new RoutePanel({ panel, title, summary, steps, body: doc.body });
+    assert.doesNotThrow(() => bare.render({ destination, position: { level: 0 }, route, sentence: '98 m', levelShort, landmarks }));
+  });
+});
+
 // ===========================================================================
 // AR screen
 // ===========================================================================
@@ -518,4 +594,51 @@ test('CameraHud: guidance card, mini-map turned by the compass, floor button and
   assert.equal(arrived.card.text, 'Vous êtes arrivé');
   assert.equal(arrived.sub, 'Local B2-05');
   assert.equal(elements.floorButton.hidden, true);
+});
+
+test('CameraHud: the next QR card along the route followed, past the card the user stands at', () => {
+  const doc = new FakeDocument();
+  const elements = doc.build({ minimap: 'canvas', floorButton: 'button', hint: 'p', qr: 'p' });
+  const stairs = { id: 'ESCALIER_B', name: 'Escalier Bloc B', level: 2, x: 25, y: 1 };
+  const start = { id: 'B2-01', name: 'Local B2-01', level: 2, x: 0, y: 1 };
+  let listed = 0;
+  const navigation = fakeNavigation({
+    buildingMap: { getPlace: () => null, floorHeight: 3.6 },
+    checkpoints: () => { listed++; return [start, stairs]; },
+    position: { level: 2, x: 0, y: 0, placeId: 'B2-01' }
+  });
+  const hud = new CameraHud({ elements, card: recordingCard(), miniMap: { draw: () => {} }, navigation });
+  const route = { found: true, distance: 40, legs: [{ level: 2, points: [[0, 0], [40, 0]] }] };
+  const state = (x, extra = {}) => ({
+    route, position: { level: 2, x, y: 0 }, instruction: { text: 'Tout droit' }, remaining: 40 - x,
+    heading: 90, targetBearing: 90, hasCompass: true, compassReliable: true, motionSensor: true, ...extra
+  });
+
+  hud.start();
+  assert.equal(elements.qr.hidden, true);
+  hud.update(state(0));
+  assert.equal(elements.qr.textContent, `Prochain QR : Escalier Bloc B, dans 25 m — ${CAMERA_QR_HINT}`, 'not the start card');
+  assert.equal(elements.qr.hidden, false);
+  hud.update(state(5));
+  assert.equal(elements.qr.textContent, `Prochain QR : Escalier Bloc B, dans 20 m — ${CAMERA_QR_HINT}`, 'the walker comes nearer');
+  hud.update(state(10));
+  assert.equal(listed, 1, 'the cards of the route found once, not 5 times per second');
+
+  // Under the feet (2 m) and past it: no card
+  hud.update(state(24));
+  assert.equal(elements.qr.hidden, true);
+  assert.equal(elements.qr.textContent, '');
+
+  // The card read by the camera: the new start, a new route from it
+  navigation.position = { level: 2, x: 25, y: 1, placeId: 'ESCALIER_B' };
+  const back = { found: true, distance: 25, legs: [{ level: 2, points: [[25, 0], [0, 0]] }] };
+  hud.update({ ...state(25), route: back });
+  assert.equal(elements.qr.textContent, `Prochain QR : Local B2-01, dans 25 m — ${CAMERA_QR_HINT}`, 'not the card just read');
+  assert.equal(listed, 2);
+
+  // Arrived, or no route followed: no line
+  hud.update(state(40, { arrived: true }));
+  assert.equal(elements.qr.hidden, true);
+  assert.equal(hud.nextQr({ position: { level: 2, x: 0, y: 0 } }), null);
+  assert.equal(hud.nextQr(null), null);
 });

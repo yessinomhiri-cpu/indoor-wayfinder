@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Author       : Oussema Harrabi
  * Created      : 2026-11-05
- * Modified     : 2026-12-13
- * Version      : 5.0.0 (cache named after a hash of the files, fresh files on install; place QR modules; each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (the printable QR cards page and the visit of several places kept offline; the glTF loader of the guide arrow model kept offline; cache named after a hash of the files, fresh files on install; place QR modules; each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
  * Description  : Service Worker for the Indoor Wayfinder PWA. Precaches the
  *                app shell, the SUP'COM campus data and the pinned Three.js
  *                WebGPU build, serves navigations
@@ -18,7 +18,7 @@
 const APP_VERSION = '4.7.1';
 /** Hash of the app-shell files, written by `npm run precache`: any changed
  *  file names a new cache, so an update never mixes two deployments. */
-const SHELL_VERSION = 'c48e0b94ce';
+const SHELL_VERSION = 'f6d242c22e';
 const CACHE_NAME = `indoor-wayfinder-v${APP_VERSION}-${SHELL_VERSION}`;
 const SCOPE_URL = self.registration.scope;
 
@@ -33,10 +33,12 @@ const APP_SHELL = [
   new URL('assets/icons/icon-512.png', SCOPE_URL).href,
   new URL('assets/icons/maskable-192.png', SCOPE_URL).href,
   new URL('assets/icons/maskable-512.png', SCOPE_URL).href,
+  new URL('assets/models/arrow.gltf', SCOPE_URL).href,
   new URL('diagnostic.html', SCOPE_URL).href,
   new URL('index.html', SCOPE_URL).href,
   new URL('manifest.webmanifest', SCOPE_URL).href,
   new URL('phone.html', SCOPE_URL).href,
+  new URL('qr-cards.html', SCOPE_URL).href,
   new URL('scripts/app/app.mjs', SCOPE_URL).href,
   new URL('scripts/app/boot-guard.mjs', SCOPE_URL).href,
   new URL('scripts/app/navigation-service.mjs', SCOPE_URL).href,
@@ -51,12 +53,15 @@ const APP_SHELL = [
   new URL('scripts/core/geometry.mjs', SCOPE_URL).href,
   new URL('scripts/core/observable.mjs', SCOPE_URL).href,
   new URL('scripts/core/place-link.mjs', SCOPE_URL).href,
+  new URL('scripts/core/qr-cards.mjs', SCOPE_URL).href,
   new URL('scripts/core/room-types.mjs', SCOPE_URL).href,
   new URL('scripts/core/route-steps.mjs', SCOPE_URL).href,
   new URL('scripts/core/router.mjs', SCOPE_URL).href,
+  new URL('scripts/core/session-store.mjs', SCOPE_URL).href,
   new URL('scripts/core/stairwells.mjs', SCOPE_URL).href,
   new URL('scripts/core/strategies.mjs', SCOPE_URL).href,
   new URL('scripts/core/survey-store.mjs', SCOPE_URL).href,
+  new URL('scripts/core/visit-planner.mjs', SCOPE_URL).href,
   new URL('scripts/diagnostic/diagnostic.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/ar-guidance.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/ar-guide.mjs', SCOPE_URL).href,
@@ -105,12 +110,16 @@ const APP_SHELL = [
   new URL('scripts/ui/nav-card.mjs', SCOPE_URL).href,
   new URL('scripts/ui/phone-pairing.mjs', SCOPE_URL).href,
   new URL('scripts/ui/place-qr.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/qr-cards-page.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/resume-banner.mjs', SCOPE_URL).href,
   new URL('scripts/ui/route-panel.mjs', SCOPE_URL).href,
   new URL('scripts/ui/scan-overlay.mjs', SCOPE_URL).href,
   new URL('scripts/ui/search-results.mjs', SCOPE_URL).href,
   new URL('scripts/ui/survey-panel.mjs', SCOPE_URL).href,
   new URL('scripts/ui/toast.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/visit-sheet.mjs', SCOPE_URL).href,
   new URL('scripts/xr/ar-session.mjs', SCOPE_URL).href,
+  new URL('scripts/xr/arrow-model.mjs', SCOPE_URL).href,
   new URL('scripts/xr/camera-guide.mjs', SCOPE_URL).href,
   new URL('scripts/xr/feature-lab.mjs', SCOPE_URL).href,
   new URL('scripts/xr/guide-renderer.mjs', SCOPE_URL).href,
@@ -127,22 +136,27 @@ const APP_SHELL = [
   new URL('styles/guidance.css', SCOPE_URL).href,
   new URL('styles/pair.css', SCOPE_URL).href,
   new URL('styles/phone.css', SCOPE_URL).href,
+  new URL('styles/qr-cards.css', SCOPE_URL).href,
   new URL('styles/route-card.css', SCOPE_URL).href,
   new URL('styles/scan.css', SCOPE_URL).href,
   new URL('styles/search.css', SCOPE_URL).href,
   new URL('styles/shell.css', SCOPE_URL).href,
   new URL('styles/tokens.css', SCOPE_URL).href,
+  new URL('styles/visit.css', SCOPE_URL).href,
   new URL('styles/walk.css', SCOPE_URL).href,
   new URL('styles/xr-lab.css', SCOPE_URL).href,
   new URL('xr-lab.html', SCOPE_URL).href
 ];
 
-/** Pinned CDN modules (Three.js r187 WebGPU build + jsQR); a failure here
- *  must not block the app-shell install. */
+/** Pinned CDN modules (Three.js r187 WebGPU build and its glTF loader for
+ *  the guide arrow model, jsQR); a failure here must not block the
+ *  app-shell install. */
 const CDN_ASSETS = [
   'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js',
   'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js',
   'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js',
+  'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/loaders/GLTFLoader.js',
+  'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/utils/BufferGeometryUtils.js',
   'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm',
   'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm'
 ];

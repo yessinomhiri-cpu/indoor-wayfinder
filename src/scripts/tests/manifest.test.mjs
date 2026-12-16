@@ -5,12 +5,13 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
- * Version      : 5.0.0
+ * Modified     : 2026-12-14
+ * Version      : 5.0.0 (the « Sortie de secours » shortcut)
  * Description  : Node tests of the PWA installation files: the web app
  *                manifest (required members, every icon and screenshot
  *                present at its declared size and type, screenshots fit for
- *                Chrome's install dialog), and the Service Worker's
+ *                Chrome's install dialog, the home-screen shortcuts), and
+ *                the Service Worker's
  *                precache list (every file exists, every runtime module is
  *                listed, nothing from tests/, tools/ or screenshots/, the
  *                cache named after the files' hash) and its strategies.
@@ -93,6 +94,28 @@ test('manifest: screenshots fit the richer install dialog (narrow, 320–3840 px
     assert.ok(height / width <= 2.3, `${shot.src}: ratio ${(height / width).toFixed(2)}`);
     assert.ok(shot.label && shot.label.length > 10, `${shot.src}: label`);
   }
+});
+
+test('manifest: the « Sortie de secours » shortcut opens the way out (?urgence=1), in the scope, its icon present', () => {
+  const shortcuts = manifest.shortcuts || [];
+  const emergency = shortcuts.find((shortcut) => /[?&]urgence=1\b/.test(shortcut.url));
+  assert.ok(emergency, 'a long press on the icon offers the way out');
+  assert.equal(emergency.name, 'Sortie de secours');
+  assert.ok(emergency.short_name && emergency.short_name.length <= 12, 'short label under the icon');
+  const base = 'https://example.org/app/';
+  const scope = new URL(manifest.scope, base).href;
+  for (const shortcut of shortcuts) {
+    assert.ok(shortcut.name && shortcut.url, 'name and url');
+    assert.ok(new URL(shortcut.url, base).href.startsWith(scope), `${shortcut.url}: in the scope`);
+    for (const icon of shortcut.icons || []) {
+      const size = imageSize(readWebFile(icon.src));
+      assert.ok(size, `${icon.src}: unknown format`);
+      assert.deepEqual({ width: size.width, height: size.height }, parseSizes(icon.sizes)[0], `${icon.src}: size`);
+      assert.equal(size.type, icon.type);
+    }
+  }
+  // The app reads the parameter once the plan is loaded
+  assert.match(readWebFile('scripts/app/app.mjs').toString('utf8'), /params\.has\('urgence'\)/);
 });
 
 test('pages: the app links the manifest; every page has the theme colour and a mobile viewport', () => {

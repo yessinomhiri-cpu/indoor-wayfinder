@@ -14,6 +14,13 @@
     "HALL": "ACCUEIL"
   },
 
+  "qrCodes": [
+    "ENTREE_PRINCIPALE", "ACCUEIL", "BUREAU_D_ORDRE", "BUVETTE",
+    "AMPHI_IBN_KHALDOUN", "AMPHI_IBN_EL_HAITHEM", "AMPHI_IBN_ROCHD", "AMPHI_KHAWAREZMI",
+    "ESCALIER_A", "ESCALIER_A2", "ESCALIER_B", "ESCALIER_B2", "ESCALIER_C",
+    "ASCENSEUR_A", "ASCENSEUR_B"
+  ],
+
   "exterior": {
     "sign": {
       "parts": [

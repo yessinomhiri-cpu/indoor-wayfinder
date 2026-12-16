@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-11-28
- * Version      : 4.0.0
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (open from inside during an evacuation)
  * Description  : The entrances of the building in 3D (any building: the
  *                openings come from the plan data): a metal frame, two
  *                sliding glass leaves and a status light per opening. The
@@ -122,10 +122,12 @@ export class DoorsLayer {
    * setAccess
    * ---------
    * @param {import('../../core/access.mjs').AccessControl} access – New targets (open / shut).
+   * @param {Object} [options]
+   * @param {boolean} [options.emergency=false] – See AccessControl.isDoorOpen().
    */
-  setAccess(access) {
+  setAccess(access, { emergency = false } = {}) {
     if (!this.openings.length) return;
-    for (const o of this.openings) o.target = access.isDoorOpen(o.door.id) ? 1 : 0;
+    for (const o of this.openings) o.target = access.isDoorOpen(o.door.id, { emergency }) ? 1 : 0;
     this.#colorLights();
     this.animating = true;
   }

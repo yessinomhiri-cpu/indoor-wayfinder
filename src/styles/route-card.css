@@ -3,8 +3,9 @@
  * File         : styles/route-card.css
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Description  : Route card of the bottom dock: destination, distance and
- *                time, the two main actions (Visite 3D, Guidage) and the
- *                folded list of steps / options.
+ *                time, the route told by its QR cards and the next card,
+ *                the two main actions (Visite 3D, Guidage) and the folded
+ *                list of steps / options; red for the way out.
  * ==========================================================================
  */
 
@@ -29,6 +30,16 @@
 .route-card.is-open {
   transform: none;
   opacity: 1;
+}
+
+/* The way out (« Sortie de secours »): red edge and title */
+.route-card.is-emergency {
+  border-color: rgba(248, 113, 113, 0.75);
+  box-shadow: 0 16px 40px rgba(127, 29, 29, 0.55);
+}
+
+.route-card.is-emergency .route-title {
+  color: #fecaca;
 }
 
 .route-card-head {
@@ -71,6 +82,30 @@
   margin-top: 2px;
   font-size: 0.8rem;
   color: #94a3b8;
+}
+
+/* The route told by its QR cards: « Accueil → Escalier A → Local A2-05 » */
+.route-outline {
+  margin-top: 4px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: #cbd5e1;
+}
+
+/* The next QR card to scan on the way (cyan, like the route line) */
+.route-next-qr {
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #67e8f9;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.route-outline[hidden],
+.route-next-qr[hidden] {
+  display: none;
 }
 
 .route-actions {

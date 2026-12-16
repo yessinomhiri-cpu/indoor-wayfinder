@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
  * Modified     : 2026-12-13
- * Version      : 5.0.0 (relocate() at a QR card and changeDestination() for the emergency exit, the walk goes on; phone link: the phone's AR guidance arrow, same place and aim; start in the plan's doorway, damped pitch, start figure, phone FOV; climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
+ * Version      : 5.0.0 (relocate() at a QR card and changeDestination() for the emergency exit, the walk goes on, through the doors that open from inside; phone link: the phone's AR guidance arrow, same place and aim; start in the plan's doorway, damped pitch, start figure, phone FOV; climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
  * Description  : First-person walk through the building, driven by the user
  *                like a game: the same WebGPU scene as the map (building,
  *                furnished rooms, doors with name plates, ceilings, sky)
@@ -706,7 +706,7 @@ export class ImmersiveView {
     const floorIndex = map.levels.indexOf(this.player.level);
     const cell = map.cellIndex(x, y);
     if (cell < 0 || !map.cells[floorIndex][cell]) return true;
-    const doors = this.map.access ? this.map.access.blockedCells(floorIndex) : null;
+    const doors = this.map.access ? this.map.access.blockedCells(floorIndex, { emergency: Boolean(this.map.emergency) }) : null;
     if (doors && doors[cell]) return true;
     return Boolean(this.footprints && this.footprints[cell]);
   }

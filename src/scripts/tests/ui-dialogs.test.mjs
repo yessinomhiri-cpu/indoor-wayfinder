@@ -502,7 +502,7 @@ function scanSetup({ now = () => 0 } = {}) {
     readVideo: async () => plaqueReader.lines,
     findInImage: async () => null
   };
-  const events = { plaques: [], codes: [], cancels: 0, pickStarts: 0, toasts: [] };
+  const events = { plaques: [], codes: [], cancels: 0, cancelReasons: [], pickStarts: 0, toasts: [] };
   const scan = new ScanOverlay({
     elements,
     inertWhileOpen: [page],
@@ -511,7 +511,7 @@ function scanSetup({ now = () => 0 } = {}) {
     matchPlaque: (lines) => (lines && lines.includes('A2-05') ? { placeId: 'A2-05', read: 'A2-05' } : null),
     onPlaque: (match) => events.plaques.push(match.placeId),
     onImageCode: (value) => events.codes.push(value),
-    onCancel: () => events.cancels++,
+    onCancel: (reason) => { events.cancels++; events.cancelReasons.push(reason); },
     onPickStart: () => events.pickStarts++,
     toast: (text) => events.toasts.push(text),
     now
@@ -540,6 +540,7 @@ test('ScanOverlay: a plaque reader ready after the screen closed starts no timer
     fire(elements.closeButton, 'click');
     assert.equal(scan.isOpen, false);
     assert.equal(events.cancels, 1, '✕ is a cancel');
+    assert.deepEqual(events.cancelReasons, ['close']);
     assert.equal(page.inert, false);
     assert.equal(elements.overlay.inert, true);
     assert.equal(elements.trigger.getAttribute('aria-expanded'), 'false');
@@ -633,6 +634,7 @@ test('ScanOverlay: camera errors are explained on the screen; Réessayer, no ima
     fire(elements.pickStartButton, 'click');
     assert.equal(scan.isOpen, false);
     assert.equal(events.cancels, 1);
+    assert.deepEqual(events.cancelReasons, ['pick-start'], 'the app keeps a waiting « Sortie de secours » for the start chosen');
     assert.equal(events.pickStarts, 1);
 
     // The camera fails after the screen was closed: nothing is shown

@@ -5,8 +5,8 @@
  * Description  : Full-screen layout: the WebGPU view fills the screen and
  *                small floating pieces sit over it — search bar and menu
  *                (top), context chip, right rail (floors, view, zoom,
- *                compass), bottom dock (start point, scanner, route card),
- *                status toast and survey panel.
+ *                compass), bottom dock (last position kept, start point,
+ *                scanner, route card), status toast and survey panel.
  * ==========================================================================
  */
 
@@ -470,6 +470,59 @@
 
 body.has-route-panel .map-hint {
   display: none;
+}
+
+/* The last position kept on the device (« Continuer » / « Rescanner ») */
+.resume-banner {
+  padding: 12px;
+  border: 1px solid rgba(103, 232, 249, 0.35);
+  border-radius: 20px;
+  background: rgba(13, 18, 33, 0.9);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  color: #e2e8f0;
+}
+
+.resume-banner[hidden] {
+  display: none;
+}
+
+.resume-banner.is-uncertain {
+  border-color: rgba(251, 191, 36, 0.5);
+}
+
+.resume-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.resume-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.resume-title {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.resume-detail {
+  margin-top: 2px;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.resume-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.resume-actions .action-btn {
+  flex: 1;
 }
 
 .dock-row {

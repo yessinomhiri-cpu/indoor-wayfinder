@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-11-28
- * Version      : 4.1.0
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (the matching and its normalisation exported: the visit sheet ranks its places the same way)
  * Description  : Results of the search panel:
  *                  - type filters (Tout, Amphis, Salles, Labos, Bureaux,
  *                    Services, Accès) from the room types;
@@ -40,7 +40,8 @@ const ICONS = {
 const RECENT_KEY = 'iw.recent';
 const MAX_RECENT = 5;
 
-const normalize = (text) => (text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+/** Lower case, accents removed: « Électronique » → « electronique ». */
+export const normalizeSearch = (text) => (text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Category of a place for the filters and the icon. */
 function categoryOf(place, profileTypes) {
@@ -55,11 +56,17 @@ function categoryOf(place, profileTypes) {
   return { filter, icon: type, label: ROOM_TYPE_LABEL[type] || 'Salle' };
 }
 
-/** @returns {number} Relevance of a place for a query (0 = no match). */
-function score(place, query) {
+/**
+ * searchScore
+ * -----------
+ * @param {Object} place
+ * @param {string} query – Already normalised (normalizeSearch()).
+ * @returns {number} Relevance of a place for a query (0 = no match).
+ */
+export function searchScore(place, query) {
   if (!query) return 1;
-  const name = normalize(place.name);
-  const code = normalize(place.code || place.id);
+  const name = normalizeSearch(place.name);
+  const code = normalizeSearch(place.code || place.id);
   if (code === query || name === query) return 100;
   if (code.startsWith(query)) return 90;
   if (name.startsWith(query)) return 80;
@@ -74,7 +81,7 @@ function score(place, query) {
 
 /** Wraps the matched part of the name in <mark>. */
 function highlight(element, text, query) {
-  const index = query ? normalize(text).indexOf(query) : -1;
+  const index = query ? normalizeSearch(text).indexOf(query) : -1;
   if (index < 0) { element.textContent = text; return; }
   const mark = document.createElement('mark');
   mark.textContent = text.slice(index, index + query.length);
@@ -118,7 +125,7 @@ export class SearchResults {
   }
 
   setQuery(query) {
-    this.query = normalize(query.trim());
+    this.query = normalizeSearch(query.trim());
     this.active = -1;
     this.render();
   }
@@ -150,7 +157,7 @@ export class SearchResults {
     for (const place of map.getPlaces()) {
       const category = categoryOf(place, profileTypes);
       if (this.filter !== 'all' && category.filter !== this.filter) continue;
-      const relevance = score(place, query);
+      const relevance = searchScore(place, query);
       if (!relevance) continue;
       entries.push({ place, category, relevance, info: this.describe(place) });
     }
