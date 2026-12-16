@@ -73,7 +73,7 @@ import { HistoryControls } from '../ui/history-controls.mjs';
 import { ResumeBanner } from '../ui/resume-banner.mjs';
 import { VisitSheet } from '../ui/visit-sheet.mjs';
 
-const APP_VERSION = '4.7.1';
+const APP_VERSION = '5.0.0';
 
 // ---------------------------------------------------------------------------
 // DOM references

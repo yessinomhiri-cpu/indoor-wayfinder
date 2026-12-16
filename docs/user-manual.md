@@ -1,6 +1,6 @@
 # Manuel utilisateur — Indoor Wayfinder
 
-**Version :** 4.3.0
+**Version :** 5.0.0 (sortie de secours, visite de plusieurs lieux, annuler / rétablir, cartes QR, dernière position, installation et usage hors ligne)
 **Public :** visiteurs, étudiants, candidats, personnel de SUP'COM
 
 ## Ce dont vous avez besoin
@@ -10,7 +10,8 @@
   Chrome ne l'active pas par défaut, le réglage
   `chrome://flags/#webxr-webgpu-binding` sur **Enabled** (puis redémarrer Chrome).
 - Le lien HTTPS de l'application. Rien à installer ; vous pouvez l'ajouter à
-  l'écran d'accueil depuis le menu Chrome.
+  l'écran d'accueil par le menu ☰ → **Installer l'application** (voir
+  [Installer l'application](#installer-lapplication)).
 
 **Vérifier son téléphone :** menu ☰ → **Diagnostic AR** en haut de
 l'application. La page *Diagnostic AR WebGPU* liste ce qui manque et comment
@@ -30,12 +31,18 @@ le sol est détecté). Procédure complète pour l'équipe :
    amphi, un service ou une salle (`amphi`, `B2-05`, `accueil`…). Les filtres
    (Amphis, Salles, Labos, Bureaux, Services, Accès) réduisent la liste, les
    lettres trouvées sont surlignées, vos destinations récentes viennent en
-   premier ; au clavier, ↑ ↓ puis Entrée. La pastille en bas indique le départ ;
+   premier ; au clavier, ↑ ↓ puis Entrée. La recherche pardonne les fautes :
+   les accents sont facultatifs, une faute de frappe ou une orthographe au
+   son passe (« amfi », « acceuil », « khaldon »), un code s'écrit comme vous
+   voulez (« b205 », « B2 05 » ou « B2-05 ») et plusieurs mots se combinent
+   (« amphi khal »). La pastille en bas indique le départ ;
    **Scanner** permet de le recalibrer sur un autre QR.
 4. La **carte d'itinéraire** en bas donne la destination, la distance, la
    durée et les changements d'étage ; **Étapes et options** déplie les
    consignes (« Marchez 22 m vers le Sud-Ouest », « Prenez l'escalier jusqu'à
-   l'étage 2 ») et la case **Sans escaliers**.
+   l'étage 2 ») et la case **Sans escaliers**. Elle raconte aussi le trajet
+   par ses **cartes QR** (« Accueil → Escalier Bloc B (2) → Local B2-05 ») et
+   indique la prochaine à scanner (« Prochain QR : …, dans 14 m »).
 5. **Visite 3D** — parcourez vous-même le trajet, à la première personne,
    dans le bâtiment en 3D :
    - **Z Q S D** (ou W A S D / flèches) pour marcher, **Maj** pour courir ;
@@ -102,8 +109,11 @@ le sol est détecté). Procédure complète pour l'équipe :
    - marchez normalement : chaque pas vous fait avancer sur l'itinéraire ;
    - au pied de l'escalier ou de l'ascenseur, touchez **Je suis à l'étage N**
      une fois arrivé ;
+   - passez devant une **carte QR** du trajet : le mode caméra la lit sur
+     sa propre image et repart de là, sans rien toucher ;
    - **Rescanner** au QR suivant pour corriger la position (la caméra se
-     rouvre toute seule), **Quitter** pour revenir au plan.
+     rouvre toute seule), **Quitter** pour revenir au plan ;
+   - **🚨 Sortie** guide vers la sortie de secours la plus proche.
 7. Au QR suivant, **Scanner** pour recaler la position ; l'itinéraire est
    recalculé. Le téléphone vibre à l'arrivée.
 8. **Quitter AR** termine le guidage.
@@ -113,8 +123,10 @@ le sol est détecté). Procédure complète pour l'équipe :
 | Élément | Signification |
 |---|---|
 | Champ **Où allez-vous ?** (en haut) | Recherche d'une destination |
-| Menu **☰** | **État du bâtiment**, **GPS**, **Relevé**, **Diagnostic AR** |
-| Pastille sous le champ | Bâtiment, étage affiché, état du réseau |
+| **↶ / ↷** (en haut, après un choix) | **Annuler** / **Rétablir** le dernier choix |
+| Bouton **rouge** (en haut) | **Sortie de secours** : itinéraire vers la sortie la plus proche, par les escaliers |
+| Menu **☰** | **Visite de plusieurs lieux**, **État du bâtiment**, **GPS**, **Mode relevé**, **Cartes QR à imprimer**, **Installer l'application** (quand le navigateur le propose), **Laboratoire WebXR**, **Diagnostic AR** |
+| Pastille sous le champ | Bâtiment, étage affiché, état du réseau (étiquette **Hors ligne** sans réseau) |
 | **Tous / 3 / 2 / 1 / RDC** (à droite) | Étage affiché |
 | Icônes maison / cube / carte | **Campus** : maquette extérieure de SUP'COM en plein jour ; **3D** : vue en coupe de l'étage (salles meublées, murs coupés, escaliers, ascenseurs vitrés, amphithéâtres) ; **Plan** : vue de dessus, nord en haut |
 | **+ / −** et ⌖ | Zoom et recentrage sur l'itinéraire ou le bâtiment |
@@ -185,6 +197,89 @@ La vue 3D du PC peut suivre un téléphone qui marche dans le bâtiment.
 Il faut Internet sur les deux appareils. Un essai complet prêt à l'emploi :
 [demo-session.md](demo-session.md).
 
+## Sortie de secours
+
+En cas d'alerte, l'application guide vers la **sortie la plus proche à
+pied, par les escaliers, jamais par l'ascenseur**.
+
+- Sur le plan : le **bouton rouge** en haut de l'écran.
+- Pendant le guidage : **🚨 Sortie** (mode caméra) ou **🚨 Sortie de
+  secours** (AR).
+- Sur le téléphone relié au PC : touchez **deux fois** **Sortie de
+  secours**.
+- Depuis l'icône de l'application installée : appui long → **Sortie de
+  secours**.
+
+La carte d'itinéraire devient rouge et donne la sortie, la distance et les
+étages à descendre. Les portes sur horaires s'ouvrent de l'intérieur
+pendant une évacuation. Si l'application ne sait pas où vous êtes, l'écran
+de scan s'ouvre : scannez le QR le plus proche ou choisissez votre lieu, la
+sortie part de là. **Annuler** revient au trajet d'avant. Suivez toujours
+les consignes du personnel et les panneaux « Sortie ».
+
+## Annuler, rétablir
+
+Les boutons **↶** (Annuler) et **↷** (Rétablir) apparaissent en haut après
+un choix : départ, destination, option **Sans escaliers**, itinéraire
+effacé, sortie de secours. Au clavier : **Ctrl+Z** et **Ctrl+Y** (pas dans
+un champ de texte ni pendant le guidage). Annuler ne déplace jamais la
+position suivie par l'AR ou le GPS.
+
+## Visiter plusieurs lieux
+
+1. Choisissez d'abord votre départ (QR, plaque ou liste) ; sinon la feuille
+   affiche « Départ inconnu : scannez d'abord le QR code le plus proche ».
+2. Menu ☰ → **Visite de plusieurs lieux**, puis cochez **2 à 6 lieux** (le
+   champ de recherche aide à les trouver). Cochez **Revenir au départ** si
+   vous voulez finir où vous avez commencé.
+3. **Calculer l'ordre** : l'application essaie tous les ordres et garde le
+   plus court à pied, puis **Démarrer la visite**.
+4. La carte d'itinéraire affiche « Visite 2/4 » et les lieux à venir.
+   Chaque lieu atteint (carte QR scannée, arrivée en AR ou en mode caméra)
+   lance le trajet vers le suivant. Choisir une autre destination ou
+   **Annuler** arrête la visite.
+
+## Reprendre là où vous étiez
+
+L'application garde votre **dernière position sur l'appareil** pendant
+12 h. Si vous la rouvrez sans départ, un bandeau « Dernière position : … »
+la propose : **Continuer** repart de là, **Rescanner** ouvre le scan
+(conseillé si vous avez bougé), **✕** l'ignore. Si la position est
+ancienne ou seulement estimée (pas, AR, GPS), le bandeau conseille de
+scanner : **Scanner le QR**, ou **Utiliser quand même**.
+
+## Imprimer les cartes QR
+
+Menu ☰ → **Cartes QR à imprimer** : les cartes QR du bâtiment, 6 par page
+A4, chacune avec le nom du lieu et son lien. Collez chaque carte à son
+lieu. Scannée avec l'**appareil photo** du téléphone, une carte ouvre
+l'application déjà placée là ; le **Scanner** de l'application la lit aussi.
+
+## Installer l'application
+
+- **Android (Chrome)** : menu ☰ → **Installer l'application**, puis
+  confirmez. L'entrée n'apparaît que lorsque Chrome propose l'installation
+  et disparaît une fois l'application installée.
+- **iPhone / iPad (Safari)** : l'entrée devient **Ajouter à l'écran
+  d'accueil** et rappelle la marche à suivre : **Partager**, puis **Sur
+  l'écran d'accueil**.
+- Un **appui long** sur l'icône propose deux raccourcis : **Sortie de
+  secours** et **Scanner** (le scan s'ouvre directement).
+
+## Sans réseau
+
+À la première visite, « ✓ Application gardée sur l'appareil » s'affiche une
+fois tout chargé : ensuite le plan, les itinéraires, la visite, les cartes
+QR et la sortie de secours marchent **sans réseau**.
+
+- Sans réseau, l'étiquette **Hors ligne** apparaît près du point de réseau,
+  puis « De nouveau en ligne » au retour.
+- La **liaison avec le téléphone** a besoin d'Internet (relais MQTT) :
+  l'application le dit au lieu d'attendre.
+- Une page non gardée sur l'appareil affiche la page **Hors ligne** : elle
+  propose les pages qui marchent sans réseau, et **Réessayer** ouvre la
+  page demandée dès le retour du réseau.
+
 ## Bon à savoir
 
 - À l'intérieur, la position vient des **QR codes** (le GPS n'est pas assez précis).
@@ -194,7 +289,8 @@ Il faut Internet sur les deux appareils. Un essai complet prêt à l'emploi :
   saisir le nom écrit sur la porte.
 - « **Accès à confirmer** » : le plan ne montre pas de porte vers ce local ;
   l'itinéraire vous amène au point le plus proche.
-- L'application fonctionne **hors ligne** après un premier chargement complet.
+- L'application fonctionne **hors ligne** après un premier chargement complet
+  (voir [Sans réseau](#sans-réseau)).
 
 ## En cas de problème
 
@@ -208,9 +304,16 @@ Il faut Internet sur les deux appareils. Un essai complet prêt à l'emploi :
 | Message « touchez à nouveau Guidage AR » | Touchez encore une fois : la configuration simplifiée démarre |
 | Flèche mal orientée | Recalibrez la boussole (8), rescannez un QR, reposez la flèche |
 | « sol estimé » dans le bandeau AR | Visez le sol quelques secondes, bougez lentement, allumez la lumière ; sinon le guidage continue à hauteur estimée |
-| Ancienne version affichée | Fermez l'onglet, rouvrez le lien (mise à jour automatique) |
+| Ancienne version affichée | Fermez l'onglet, rouvrez le lien (mise à jour automatique ; pendant un guidage, elle attend la fin du guidage) |
+| Page « Hors ligne » | La page demandée n'est pas gardée sur l'appareil : retrouvez le réseau puis **Réessayer**, ou ouvrez une page de la liste « Marche sans réseau » |
+| Pas d'entrée **Installer l'application** dans le menu | L'application est déjà installée, ou le navigateur ne propose pas l'installation : menu ⋮ de Chrome → **Installer l'application** (ou **Ajouter à l'écran d'accueil**) |
+| « Hors ligne » en reliant un téléphone | La liaison passe par Internet : reconnectez les deux appareils, puis recommencez |
 
 ## Confidentialité
 
-Aucune donnée personnelle n'est collectée ni envoyée : position, cap et
-relevés restent sur le téléphone. Il n'y a ni compte ni serveur applicatif.
+Aucune donnée personnelle n'est collectée : position, cap et relevés
+restent sur le téléphone ; la dernière position y est gardée 12 h au plus
+(pour **Continuer**). Seule exception : quand vous reliez un téléphone au
+PC, la pose du téléphone (des nombres) et de courts textes de guidage
+passent par un relais public (MQTT), rien d'autre. Il n'y a ni compte ni
+serveur applicatif.

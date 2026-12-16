@@ -3,6 +3,182 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.0.0] - 2026-12-16
+
+**The report's design patterns in the code, an emergency exit from
+anywhere, a visit of several places, and an app that installs and works
+offline.** Sprints 8 to 13, with the report's technologies only: no new
+library (the glTF loader is Three.js r187's own); 115 → 344 Node tests.
+
+### Added
+
+- **Emergency exit from anywhere** (`src/scripts/core/evacuation.mjs`):
+  the red button of the map, the camera mode, AR, the linked phone (two
+  taps) and the home-screen shortcut (`?urgence=1`). The nearest exit on
+  foot, by the stairs, never the lift (`EvacuationStrategy`,
+  `Router.findNearest`, one search); the exits are the 74 openings of the
+  36 doors of the plan onto the open air, not the inner courtyards. During
+  an evacuation the doors on opening hours open from inside. Without a
+  known position the Scanner opens and the exit follows the QR read or the
+  start chosen (2 min). Red route card; « Annuler » goes back to the trip.
+- **Undo / redo** (`src/scripts/core/commands.mjs`): the choices of
+  destination, start, strategy, a cleared route and an evacuation are
+  undone with ↶ / ↷ in the top bar, or Ctrl+Z / Ctrl+Y (never in a text
+  field nor during guidance); undoing never moves the position followed by
+  AR or GPS.
+- **Visit of several places** (menu ☰ → *Visite de plusieurs lieux*,
+  `src/scripts/core/visit-planner.mjs`, `src/scripts/ui/visit-sheet.mjs`):
+  2 to 6 places in the shortest order from the start (every order tried,
+  720 at most) on walking costs measured by Dijkstra
+  (`Router.distancesTo`); « Revenir au départ » reorders without a new
+  search. Each stop reached (QR card, arrival in AR or in camera mode)
+  leads to the next; the route card shows « Visite 2/4 »; another
+  destination or « Annuler » stops the visit.
+- **QR cards along the route** (`src/scripts/core/checkpoints.mjs`):
+  `building.json` lists the building's 15 cards (`qrCodes`); the route
+  card tells the trip by its cards (« Accueil → Escalier Bloc B (2) →
+  Local B2-05 ») and the next one to scan (« Prochain QR : …, dans 14 m »,
+  in walking metres). The camera mode reads the cards on its own image
+  (BarcodeDetector, else jsQR; 400 ms, images ≤ 960 px) and starts again
+  from the card read; the linked phone reads them between two AR sessions.
+- **Printable QR cards** (`src/qr-cards.html`, menu ☰ → *Cartes QR à
+  imprimer*): the building's cards, 6 per A4 page, each with the link
+  `…/?depart=ID` (the phone's camera opens the app placed there);
+  `?lieux=ID,ID` for chosen places; kept offline.
+- **Last position kept on the device** (localStorage,
+  `src/scripts/core/session-store.mjs`): on the next opening « Continuer »
+  or « Rescanner » (an old or estimated position: the scan first);
+  forgotten after 12 h; the emergency exit starts from an exact position
+  less than 15 min old.
+- **Guide arrow in glTF** (`src/assets/models/arrow.gltf`, made by
+  `src/scripts/tools/make-arrow-model.mjs`: extrusion and bevel in plain
+  JS, 240 vertices), loaded on demand by Three.js r187's `GLTFLoader`
+  (jsDelivr, pinned) in AR and in camera mode; the built-in shape stays as
+  a fallback.
+- **Phone link quality and safe requests**
+  (`src/scripts/link/link-quality.mjs`, `src/scripts/link/phone-requests.mjs`):
+  ping / pong every 3 s both ways, smoothed round trip, lost pings, a link
+  « silent » after 8 s, shown on the phone and in the 3D walk; an MQTT
+  connection silent for 50 s is closed, then reopened; a request on the
+  public relay (QoS 0) is resent every 2.5 s until answered (3 tries) and a
+  repeat gets the same answer without redoing the work; screen kept on
+  while a phone is linked.
+- **Install the app** (menu ☰ → *Installer l'application*, `InstallPrompt`
+  in `src/scripts/app/pwa.mjs`): shown when the browser offers it (the
+  dialog opens within the tap), hidden once installed; on iPhone, the
+  steps (Partager → Sur l'écran d'accueil).
+- **Offline**: « Application gardée sur l'appareil » once everything is
+  cached on the first visit; a « Hors ligne » tag beside the network dot,
+  then « De nouveau en ligne »; the phone link says it needs Internet
+  instead of waiting. A page not kept on the device, opened offline, now
+  leads to **`src/offline.html`**, which names that page, offers the pages
+  that work offline and opens it when the network is back (never another
+  site, never a loop).
+- **« Scanner » home-screen shortcut** (`?scan=1`), beside « Sortie de
+  secours ».
+- **Forgiving search** (`src/scripts/core/search-rank.mjs`, the same for
+  the search and the visit): codes without a dash (« b205 », « B2 05 »),
+  several words (« amphi khal »), typos and French sounds (« amfi »,
+  « khaldon », « acceuil », « ascenceur »), each part found highlighted.
+- **Checks before a commit**: `npm run check-headers`
+  (`src/scripts/tools/check-headers.mjs`: every file of `src/` opens with
+  its full header) and `npm run check-release`
+  (`src/scripts/tools/check-release.mjs`: one version everywhere, the
+  latest CHANGELOG entry, the document links); both are also tests.
+- **GitHub Pages workflow** (`.github/workflows/pages.yml`): runs
+  `npm test`, then publishes `src/` as it is. Pages still has to be set to
+  « GitHub Actions » by the repository's owner (Settings → Pages).
+- Tests: a fake DOM for the `ui/` modules (`src/scripts/tests/fake-dom.mjs`),
+  the real `sw.mjs` run in a `vm` context, the phone link on an in-memory
+  relay with simulated timers, the evacuation, QR cards, visit planner
+  (checked against all 720 orders of 6 places) and search on the real
+  building.
+
+### Changed
+
+- **The report's design patterns are real classes**:
+  - Observer — `Observable` (`src/scripts/core/observable.mjs`; a failing
+    subscriber, sync or async, no longer stops the others), extended by
+    `Compass`, `GpsTracker`, `QrScanner`, `SurveyStore`, `AccessControl`,
+    `LinkChannel`, `ScreenWakeLock`, `NavigationService`, `CommandHistory`
+    and `InstallPrompt`;
+  - Facade — `NavigationService` (`src/scripts/app/navigation-service.mjs`):
+    start, destination, strategy, route, route card sentence, cached
+    distances, snapshots; no DOM, tested on the real building;
+  - Command — `CommandHistory` and its commands
+    (`src/scripts/core/commands.mjs`);
+  - Strategy — `ShortestPathStrategy`, `AvoidStairsStrategy` and the new
+    `EvacuationStrategy`.
+- `app.mjs` split: the screens are modules of `src/scripts/ui/` (toast,
+  guidance card, mini-map, route card, search sheet, scan screen, AR and
+  camera HUD, survey, menu, undo / redo, focus trap, resume banner, visit
+  sheet), the Service Worker and install code is `src/scripts/app/pwa.mjs`.
+- **Dijkstra by default**, as in the design notebook; A* only with
+  `?astar`. The route result names its algorithm and the cells explored.
+- The Service Worker's cache is named after a hash of the files
+  (`npm run precache`; a test fails when it is stale) and installs fresh
+  files (`cache: 'reload'`): no more `CACHE_NAME` to bump by hand.
+- The launch parameters (`?depart`, `?destination`, `?urgence`, `?scan`)
+  leave the address once applied: a reload no longer puts the user back at
+  the printed QR card nor restarts the evacuation.
+- The phone's hello sends only the device family, no longer the full user
+  agent, on the public relay; malformed messages are refused.
+- Vibrations have named patterns (`src/scripts/sensors/haptics.mjs`) and
+  none before the first touch (no more Chrome warning).
+- Real manifest screenshots (`src/assets/screenshots/`).
+- Every file of `src/` has its full header: 20 style sheets completed, 15
+  stale module names fixed (`view3d.js` → `render/map-view.mjs`…), the
+  doctype first in each page.
+
+### Fixed
+
+- The screen is kept on again after the page was hidden
+  (`src/scripts/sensors/wake-lock.mjs`); 4.7.1 never took the lock back.
+- `MqttSocket` no longer loses the packets of a frame when a handler fails,
+  and closes a socket refused by the broker.
+- A QR photo missed by BarcodeDetector is tried again with jsQR.
+- The search is emptied for good when its sheet opens again; one plaque
+  reader per scan screen; Escape cancels the scan like ✕; a plaque restarts
+  the camera mode like a QR; no stale AR position after a failed restart; a
+  cleared room name gives back the plan's name at once; the route card
+  hidden before its animation stays closed; ↑ ↓ Home End in the menu; the
+  toast calls its timers without `this` (« Illegal invocation » in Chrome).
+- In AR, the arrival of a new route is announced again (next stop of a
+  visit, emergency exit after an arrival). During an evacuation, a
+  corrected start (QR card, plaque, list, map) searches the nearest exit
+  again instead of keeping the one of the last position.
+- Escape in the visit sheet no longer also closes the route card; a hidden
+  menu entry is no longer reached by the arrows and stays hidden.
+- A code search no longer brings rooms by chance (« a2-0 »: only the 9
+  rooms A2-0x).
+- Offline, a page that was not kept used to get the home page instead,
+  broken outside the root folder: it gets the offline page.
+
+### Checked
+
+- `npm test`: 344 tests, all green (3 min). `npm run check-headers`: 164
+  file headers right. `npm run check-release`: one version, 5.0.0.
+- In Chrome (WebGPU, headless), sprint by sprint: emergency exit from
+  B2-05 → the door PORTE_B_6, 48 m; a corrected start → PORTE_B_1, 4 m;
+  visit of several places; QR cards and their print page; installation
+  offered (a real `beforeinstallprompt`); network cut: « Hors ligne » tag
+  and messages, the phone link refused with its message; server stopped:
+  the offline page names the page asked for, and the app still opens from
+  the cache (241 places); search « b205 », « amfi », « amphi khal ».
+- On a real Android phone (16 December, HTTPS test deployment, outside
+  SUP'COM): the QR of « Relier un téléphone (AR) » opened, PC and phone
+  linked through the relay, AR started, the figure on the PC followed the
+  phone. Two Chromes (PC + Android phone) through the real relay: 4 m of
+  AR poses → 4.28 m in the walk.
+- Not checked: a walk inside SUP'COM; on the phone, installation, offline
+  use, the « Scanner » shortcut, the camera mode reopened after « Quitter »
+  (fails in headless Chrome with its fake camera); the GitHub Pages workflow
+  had not run before this push.
+- Known, not fixed: the app waits 6 s for a relay, the public relays
+  sometimes take longer (« Relais injoignable »: try again); a phone that
+  misses the PC's relay in time may join the other one and wait
+  « En attente du PC… » (reload the phone page).
+
 ## [4.7.1] - 2026-12-10
 
 **The phone's AR start never stalls on the « localising » card.**

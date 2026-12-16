@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-17
- * Modified     : 2026-12-13
- * Version      : 5.0.0 (shared vibration patterns; WebGPU AR readiness diagnostic)
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (the report names the app version 5.0.0; shared vibration patterns; WebGPU AR readiness diagnostic)
  * Description  : Checks, on the demo phone itself, every link of the WebGPU
  *                AR chain used by the app:
  *                HTTPS → Chrome Android → WebGPU adapter (xrCompatible) →
@@ -26,7 +26,7 @@
 
 import { vibrate, HAPTIC } from '../sensors/haptics.mjs';
 
-export const APP_VERSION = '4.7.1';
+export const APP_VERSION = '5.0.0';
 
 /** Check outcomes. */
 export const STATUS = Object.freeze({

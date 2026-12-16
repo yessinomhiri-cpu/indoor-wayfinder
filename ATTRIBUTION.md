@@ -3,8 +3,8 @@
 **Projet :** Indoor Wayfinder — Navigation intérieure en réalité augmentée
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
-**Version :** 2.7 — Évaluation SUP'COM (2026/2027)
-**Dernière mise à jour :** 10 décembre 2026 (v4.4.0)
+**Version :** 2.8 — Évaluation SUP'COM (2026/2027)
+**Dernière mise à jour :** 16 décembre 2026 (v5.0.0)
 
 ---
 
@@ -131,6 +131,30 @@ Tout asset tri-dimensionnel ou visuel importé doit être consigné ci-dessous.
     *   **Licence :** Code de la page : projet ; service QuickChart : conditions d'utilisation du service externe
     *   **Modifications apportées par l'équipe :** Lit `src/assets/buildings/supcom/map.json` et imprime un QR par lieu (lieux principaux ou toutes les salles d'un étage)
 
+*   **Asset :** Modèle glTF de la flèche de guidage (`src/assets/models/arrow.gltf`, v5.0.0)
+    *   **Source originale :** Aucun modèle importé — fichier produit par le script `src/scripts/tools/make-arrow-model.mjs` (extrusion et biseau du contour de la flèche en JavaScript pur, 240 sommets), avec Claude (Anthropic, voir § 4)
+    *   **Auteur / Créateur :** Équipe Indoor Wayfinder
+    *   **Licence :** Propriété de l'équipe (projet académique)
+    *   **Modifications apportées par l'équipe :** Chargé à la demande par le `GLTFLoader` de Three.js r187 (`src/scripts/xr/arrow-model.mjs`) en AR et en mode caméra ; la forme intégrée reste en secours
+
+*   **Asset :** Captures d'écran du manifeste (`src/assets/screenshots/home.png`, `src/assets/screenshots/camera-guide.png`, v5.0.0)
+    *   **Source originale :** Captures de l'application elle-même dans Chrome
+    *   **Auteur / Créateur :** Équipe Indoor Wayfinder
+    *   **Licence :** Propriété de l'équipe (projet académique)
+    *   **Modifications apportées par l'équipe :** Taille vérifiée par `src/scripts/tools/image-size.mjs` et un test du manifeste
+
+*   **Asset :** Cartes QR à imprimer (`src/qr-cards.html`, `src/scripts/core/qr-cards.mjs`, `src/scripts/ui/qr-cards-page.mjs`, `src/styles/qr-cards.css`, v5.0.0)
+    *   **Source originale :** Page de l'équipe ; QR dessinés dans le navigateur par qrcode-generator 1.4.4 (déjà épinglé, § 2), sans service externe (contrairement à `docs/qr-codes.html`)
+    *   **Auteur / Créateur :** Équipe Indoor Wayfinder
+    *   **Licence :** Propriété de l'équipe (projet académique)
+    *   **Modifications apportées par l'équipe :** Les 15 cartes du bâtiment (`qrCodes` de `building.json`), 6 par page A4, chacune avec le lien `?depart=ID`
+
+*   **Asset :** Page hors ligne (`src/offline.html`, `src/styles/offline.css`, v5.0.0)
+    *   **Source originale :** Création originale, aucune image ni police importée
+    *   **Auteur / Créateur :** Équipe Indoor Wayfinder
+    *   **Licence :** Propriété de l'équipe (projet académique)
+    *   **Modifications apportées par l'équipe :** Sans objet
+
 ---
 
 ## 2. Bibliothèques tierces et Modules externes (Pinnés)
@@ -147,7 +171,7 @@ Rappel : L'usage des versions "latest" depuis les CDN est proscrit.
     *   **Version fixée :** 0.187.0 (r187)
     *   **Licence :** MIT (même dépôt Three.js)
     *   **Lien CDN de référence :** https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/
-    *   **Rôle dans le projet :** Chemin d'import réservé aux modules complémentaires Three.js ; aucun addon n'est utilisé à ce jour
+    *   **Rôle dans le projet :** Chemin d'import `three/addons/` des modules complémentaires de Three.js r187. Depuis la v5.0.0 : `GLTFLoader` (`examples/jsm/loaders/GLTFLoader.js`), qui importe lui-même `BufferGeometryUtils` (`examples/jsm/utils/BufferGeometryUtils.js`), charge à la demande la flèche `src/assets/models/arrow.gltf` (`src/scripts/xr/arrow-model.mjs`) ; les deux fichiers sont mis en cache par `src/sw.mjs`
 
 *   **Bibliothèque :** jsQR
     *   **Version fixée :** 1.4.0
@@ -184,12 +208,17 @@ Rappel : L'usage des versions "latest" depuis les CDN est proscrit.
 *   **Bibliothèque :** API natives du navigateur (aucune bibliothèque tierce)
     *   **Version fixée :** APIs standard du navigateur (pas de version CDN)
     *   **Lien CDN de référence :** Sans objet
-    *   **Rôle dans le projet :** WebGPU (`navigator.gpu`), WebXR Device API (`immersive-ar`, hit test, ancres, détection de plans, profondeur, suivi d'image, estimation de lumière, accès caméra, espaces `unbounded` / `local-floor`, DOM overlay, liaison WebXR/WebGPU `XRGPUBinding`), WebSocket (lien téléphone ↔ PC), DeviceOrientation (boussole), DeviceMotion (podomètre du mode caméra), Web Speech API / `speechSynthesis` (voix fr-FR), Geolocation (GPS extérieur), `getUserMedia` (caméra arrière), `BarcodeDetector`, Vibration API, Screen Wake Lock, Service Worker / Cache API, localStorage (mode relevé)
+    *   **Rôle dans le projet :** WebGPU (`navigator.gpu`), WebXR Device API (`immersive-ar`, hit test, ancres, détection de plans, profondeur, suivi d'image, estimation de lumière, accès caméra, espaces `unbounded` / `local-floor`, DOM overlay, liaison WebXR/WebGPU `XRGPUBinding`), WebSocket (lien téléphone ↔ PC), DeviceOrientation (boussole), DeviceMotion (podomètre du mode caméra), Web Speech API / `speechSynthesis` (voix fr-FR), Geolocation (GPS extérieur), `getUserMedia` (caméra arrière), `BarcodeDetector`, Vibration API, Screen Wake Lock, Service Worker / Cache API, localStorage (mode relevé ; v5.0.0 : dernière position, préférences), installation PWA (`beforeinstallprompt`, `appinstalled`, raccourcis du manifeste), événements `online` / `offline`, History API (`history.replaceState`, adresse nettoyée)
 
-*   **Outil de génération (non distribué) :** Node.js 24 (`src/scripts/tools/import-plans.mjs`, `src/scripts/tools/update-precache.mjs`, `fetch` natif, `node --test`), Python `qrcode` + Pillow (cartes QR)
-    *   **Version fixée :** Node.js 24.18 ; `qrcode` et Pillow 12.3 (poste de l'équipe)
+*   **Outil de génération (non distribué) :** Node.js 24 et 26 (`src/scripts/tools/import-plans.mjs`, `update-precache.mjs`, `precache-list.mjs`, `check-headers.mjs`, `check-release.mjs`, `make-arrow-model.mjs`, `image-size.mjs`, `fetch` natif, `node --test`), Python `qrcode` + Pillow (cartes QR)
+    *   **Version fixée :** Node.js 24.18 (poste de l'équipe) et 26 (sprints 8 à 13, workflow GitHub Pages) ; `qrcode` et Pillow 12.3 (poste de l'équipe)
     *   **Lien CDN de référence :** Sans objet (outils locaux)
-    *   **Rôle dans le projet :** Import des plans SUP'COM et d'OpenStreetMap (`npm run import-plans`), liste du cache hors ligne (`npm run precache`), tests (`npm test`) ; génération des QR ; rien n'est chargé par l'application
+    *   **Rôle dans le projet :** Import des plans SUP'COM et d'OpenStreetMap (`npm run import-plans`), liste et nom du cache hors ligne (`npm run precache`), tests (`npm test`), en-têtes (`npm run check-headers`), version et liens des documents (`npm run check-release`), modèle glTF de la flèche ; génération des QR ; rien n'est chargé par l'application
+
+*   **Service externe :** GitHub Pages et GitHub Actions (publication du site, v5.0.0)
+    *   **Version fixée :** actions officielles de GitHub, versions majeures fixées : `actions/checkout@v5`, `actions/setup-node@v5` (Node 26), `actions/configure-pages@v5`, `actions/upload-pages-artifact@v4`, `actions/deploy-pages@v4`
+    *   **Lien CDN de référence :** Sans objet (rien n'est chargé par l'application)
+    *   **Rôle dans le projet :** `.github/workflows/pages.yml` lance `npm test` puis publie `src/` sur GitHub Pages, hébergement demandé par le cahier des charges ; à activer par le propriétaire du dépôt (Settings → Pages → GitHub Actions) ; pas encore lancé
 
 ---
 
@@ -227,7 +256,7 @@ Si un extrait tiers est ajouté plus tard, il devra être consigné ici avec le 
 
 L'utilisation d'IA est un outil de complétion. Elle doit être documentée et maîtrisée.
 
-**Outils utilisés par l'équipe :** Claude (Anthropic), Antigravity, OMP (agent de codage). Aucun autre assistant IA n'est utilisé pour le code du dépôt à ce jour.
+**Outils utilisés par l'équipe :** Claude (Anthropic ; pour les sprints 8 à 13, Claude Code avec le modèle Claude Opus 5.5), Antigravity, OMP (agent de codage), GitHub Copilot (PR #22 et #23, voir plus bas). Aucun autre assistant IA n'est utilisé pour le code du dépôt à ce jour.
 
 *   **Composant ou Shader concerné :** Shell PWA et design system (`src/index.html`)
     *   **Prompt ou usage principal :** Génération de la structure mobile-first, du système de design glassmorphism, des dialogues scanner/destination et des états d'accessibilité ; v3 : barre d'outils (étages, 3D/Plan, GPS, relevé), rose des vents, panneau de relevé
@@ -353,6 +382,30 @@ L'utilisation d'IA est un outil de complétion. Elle doit être documentée et m
 *   **Composant ou Shader concerné :** Documentation (`README.md`, `docs/technical.md`, `docs/user-manual.md`, `docs/demo-phone-setup.md`, `docs/design-notebook.md`, `docs/qr-codes/`, `ATTRIBUTION.md`, `CHANGELOG.md`)
     *   **Prompt ou usage principal :** Rédaction et mise à jour de la documentation technique, du manuel utilisateur, du design notebook UML, du guide téléphone, du README et des attributions
     *   **Axe de vérification appliqué par l'étudiant :** Relecture croisée avec le code, les 90 tests et le cahier des charges ; liens vérifiés ; versions alignées sur v4.3.0 ; README réécrit (essai en une minute, commandes, emplacement du rendu et de la WebXR)
+
+*   **Composant ou Shader concerné :** Corrections du code v5 — sprint 8 (`src/scripts/sensors/wake-lock.mjs`, `src/scripts/sensors/haptics.mjs`, `src/scripts/core/router.mjs`, `src/scripts/link/mqtt-socket.mjs`, `src/scripts/link/phone-link.mjs`, `src/scripts/sensors/qr-scanner.mjs`, `src/sw.mjs`, `src/scripts/tools/precache-list.mjs`, `src/scripts/tools/update-precache.mjs`, `src/scripts/tools/image-size.mjs`, `src/assets/screenshots/`)
+    *   **Prompt ou usage principal :** Claude (Anthropic, Claude Code) : à la demande de l'équipe (« améliorer et corriger le code avec les seules technologies du cahier des charges »), relecture du code v4.7.1 et corrections : verrou d'écran repris après une page masquée, Dijkstra par défaut et A* seulement avec `?astar`, hello du téléphone réduit à la famille d'appareil, paquets MQTT gardés quand un gestionnaire échoue, photo QR retentée avec jsQR, motifs de vibration nommés, cache du Service Worker nommé d'après une empreinte des fichiers, vraies captures du manifeste
+    *   **Axe de vérification appliqué par l'étudiant :** Vérifications lancées pendant la session : 142 tests Node (même coût pour Dijkstra et A*, heuristique cohérente, verrou d'écran, vibrations, captures du manifeste) et contrôles dans Chrome ; **relecture du code par l'équipe et essai sur le téléphone de démo à faire**
+
+*   **Composant ou Shader concerné :** Patrons Observer, Façade et Commande — sprint 9 (`src/scripts/core/observable.mjs`, `src/scripts/app/navigation-service.mjs`, `src/scripts/core/commands.mjs`, `src/scripts/ui/history-controls.mjs` et les autres modules de `src/scripts/ui/` découpés de `src/scripts/app/app.mjs`, `src/scripts/app/pwa.mjs`, `src/scripts/tests/fake-dom.mjs`)
+    *   **Prompt ou usage principal :** Claude (Anthropic, Claude Code) : mise en œuvre des patrons du cahier des charges — classe `Observable` reprise par la boussole, le GPS, le scanner, le relevé, les états d'accès, la liaison et le verrou d'écran ; façade `NavigationService` sans DOM ; `CommandHistory` (annuler / rétablir, boutons ↶ / ↷, Ctrl+Z / Ctrl+Y) ; découpage de `app.mjs` en modules d'écran ; corrections relevées pendant le découpage (recherche vidée, Échap du scan, minuteries du toast…)
+    *   **Axe de vérification appliqué par l'étudiant :** Vérifications lancées pendant la session : 218 tests Node (patrons, façade sur le vrai bâtiment, écrans sur un faux DOM) et parcours dans Chrome ; **relecture du code par l'équipe à faire**
+
+*   **Composant ou Shader concerné :** Téléphone relié — sprint 10 (`src/scripts/core/checkpoints.mjs`, `src/scripts/core/evacuation.mjs`, `src/scripts/core/strategies.mjs` — `EvacuationStrategy`, `src/scripts/core/router.mjs` — `findNearest`, `src/scripts/link/link-quality.mjs`, `src/scripts/link/phone-requests.mjs`, `src/scripts/link/mqtt-socket.mjs` — chien de garde, `src/scripts/xr/phone-companion.mjs`, `src/phone.html`, `src/scripts/ui/phone-pairing.mjs`)
+    *   **Prompt ou usage principal :** Claude (Anthropic, Claude Code) : cartes QR du parcours lues par le téléphone entre deux sessions AR, sortie de secours demandée depuis le téléphone (deux appuis), requêtes renvoyées sur le relais public et réponses répétées, qualité de liaison (ping / pong, liaison muette), chien de garde MQTT, écran gardé allumé pendant la liaison
+    *   **Axe de vérification appliqué par l'étudiant :** Vérifications lancées pendant la session : 253 tests Node (relais en mémoire, minuteries simulées, évacuation et cartes QR sur le vrai bâtiment) ; **essai sur le téléphone de démo à faire**
+
+*   **Composant ou Shader concerné :** Sortie de secours, cartes QR, dernière position, flèche glTF, visite de plusieurs lieux — sprint 11 (`src/scripts/core/evacuation.mjs`, `src/scripts/core/building.mjs` — sorties, `src/scripts/core/checkpoints.mjs`, `src/scripts/core/session-store.mjs`, `src/scripts/ui/resume-banner.mjs`, `src/scripts/xr/arrow-model.mjs`, `src/scripts/tools/make-arrow-model.mjs`, `src/assets/models/arrow.gltf`, `src/scripts/core/visit-planner.mjs`, `src/scripts/ui/visit-sheet.mjs`, `src/qr-cards.html`, `src/scripts/core/qr-cards.mjs`, `src/scripts/ui/qr-cards-page.mjs`, `src/scripts/app/app.mjs`)
+    *   **Prompt ou usage principal :** Claude (Anthropic, Claude Code) : sortie de secours depuis le plan, le mode caméra, l'AR et le raccourci de l'écran d'accueil (sorties = ouvertures des portes vers l'air libre, par les escaliers seulement) ; trajet raconté par ses cartes QR, lues aussi par le mode caméra ; dernière position gardée 12 h ; flèche de guidage glTF produite par code ; visite de 2 à 6 lieux dans l'ordre le plus court ; cartes QR à imprimer
+    *   **Axe de vérification appliqué par l'étudiant :** Vérifications lancées pendant la session : 311 tests Node (planificateur comparé aux 720 ordres de 6 lieux, sorties, cartes, dernière position, modèle glTF) ; Chrome : évacuation depuis B2-05 vers PORTE_B_6 en 48 m, départ corrigé vers PORTE_B_1 en 4 m ; **dans Chrome sans écran, rouvrir le mode caméra après « Quitter » échoue (fausse caméra) : à vérifier sur le téléphone**
+
+*   **Composant ou Shader concerné :** PWA, recherche et en-têtes — sprint 12 (`src/scripts/app/pwa.mjs` — `InstallPrompt`, `watchNetworkStatus`, `withoutLaunchParams`, `src/offline.html`, `src/styles/offline.css`, `src/scripts/app/offline-page.mjs`, `src/sw.mjs` — page hors ligne, `src/manifest.webmanifest` — raccourci « Scanner », `src/scripts/core/search-rank.mjs`, `src/scripts/tools/check-headers.mjs`, en-têtes de `src/`, `.github/workflows/pages.yml`)
+    *   **Prompt ou usage principal :** Claude (Anthropic, Claude Code) : installation proposée dans le menu, étiquette « Hors ligne » et messages, page hors ligne servie par le Service Worker, raccourci « Scanner », paramètres de lancement retirés de l'adresse, classement de recherche tolérant aux fautes, en-têtes complets de tous les fichiers et leur contrôle, workflow GitHub Pages
+    *   **Axe de vérification appliqué par l'étudiant :** Vérifications lancées pendant la session : 338 tests Node (vrai `sw.mjs` dans un contexte `vm`, installation, page hors ligne, recherche sur le vrai bâtiment, en-têtes) ; Chrome : installation proposée, réseau coupé, serveur arrêté, recherche ; **workflow GitHub Pages pas encore lancé ; essai sur le téléphone à faire**
+
+*   **Composant ou Shader concerné :** Documentation et version 5.0.0 — sprint 13 (`README.md`, `CHANGELOG.md`, `ATTRIBUTION.md`, `docs/technical.md`, `docs/user-manual.md`, `docs/design-notebook.md`, `docs/demo-phone-setup.md`, `package.json`, `src/scripts/tools/check-release.mjs`, `src/scripts/tests/release.test.mjs`)
+    *   **Prompt ou usage principal :** Claude (Anthropic, Claude Code) : mise à jour des documents pour la version 5.0.0, déclaration des sprints 8 à 13 dans ce fichier, version 5.0.0 partout, contrôle automatique de la version, de la dernière entrée du CHANGELOG et des liens des documents
+    *   **Axe de vérification appliqué par l'étudiant :** Vérifications lancées pendant la session : `npm run check-release`, 344 tests Node ; noms de fichiers et de classes des documents comparés au code ; **relecture des documents et de ces déclarations par l'équipe à faire**
 
 ---
 

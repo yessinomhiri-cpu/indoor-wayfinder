@@ -1,12 +1,12 @@
 # Préparer le téléphone de démo (AR WebGPU)
 
-**Version :** 4.3.2 · **Public :** l'équipe, avant chaque test terrain et avant la soutenance
+**Version :** 5.0.0 · **Public :** l'équipe, avant chaque test terrain et avant la soutenance
 
 L'AR de l'application est rendue en **WebGPU** (exigence du superviseur) :
 la session `immersive-ar` est demandée avec la fonctionnalité `webgpu`, et
 Three.js r187 dessine dans une couche `XRGPUBinding`. Chaque maillon doit
 fonctionner sur le téléphone. La page **`diagnostic.html`** les vérifie tous.
-Pour l'ouvrir, touchez le badge **AR : …** en haut de l'application.
+Pour l'ouvrir : menu ☰ → **Diagnostic AR**.
 
 ## 1. Réglages (une seule fois par téléphone)
 
@@ -17,7 +17,8 @@ Pour l'ouvrir, touchez le badge **AR : …** en haut de l'application.
 | 3 | Ouvrir `chrome://flags/#webxr-webgpu-binding` → **Enabled** → **Relaunch** | « Liaison WebXR ↔ WebGPU » ✓ |
 | 4 | Ouvrir l'application **en HTTPS** (lien Vercel / GitHub Pages) | « Connexion HTTPS » ✓ |
 | 5 | Autoriser la **caméra** pour le site (cadenas → Autorisations) | « Autorisation caméra » ✓ |
-| 6 | Laisser l'application se charger en entier, puis **recharger une fois** | « Fichiers en cache pour le hors-ligne » ✓ |
+| 6 | Laisser l'application se charger en entier : « ✓ Application gardée sur l'appareil » s'affiche (sinon **recharger une fois**) | « Fichiers en cache pour le hors-ligne » ✓ |
+| 6 bis | **Installer l'application** : menu ☰ → **Installer l'application** | Icône sur l'écran d'accueil ; appui long : **Sortie de secours** et **Scanner** |
 | 7 | Désactiver l'**économie d'énergie** et mettre la luminosité au maximum | Fluidité du test AR ≥ 24 img/s |
 | 8 | **Calibrer la boussole** (geste en 8) | « Boussole en direct » ≥ 5 mesures/s |
 
@@ -72,8 +73,10 @@ puis de base).
 - [ ] Deux téléphones préparés (principal + secours), chargés à 100 %.
 - [ ] Diagnostic vert sur les deux, le matin même (une mise à jour de Chrome
       peut réinitialiser le flag).
-- [ ] Application ouverte une fois en ligne (cache hors ligne prêt).
-- [ ] QR codes imprimés et fixés sur l'étage de démo.
+- [ ] Application ouverte une fois en ligne (cache hors ligne prêt) et
+      installée sur les deux téléphones.
+- [ ] QR codes imprimés (menu ☰ → **Cartes QR à imprimer**) et fixés sur
+      l'étage de démo.
 - [ ] Vidéo de secours de l'AR enregistrée sur le téléphone.
 
 ## 4. Journal de test
@@ -81,3 +84,20 @@ puis de base).
 | Date | Téléphone | Chrome | Verdict | Img/s | Sol trouvé en | Remarques |
 |---|---|---|---|---|---|---|
 | | | | | | | |
+
+### Essais de la version 5.0.0 sur le téléphone
+
+Vérifiés seulement dans Chrome sur PC : à refaire sur le téléphone de démo.
+
+| Essai | Attendu | Résultat |
+|---|---|---|
+| Menu ☰ → **Installer l'application** | La fenêtre de Chrome s'ouvre ; une fois installée, l'entrée disparaît | |
+| Appui long sur l'icône → **Scanner** | L'application s'ouvre directement sur le scan | |
+| Appui long sur l'icône → **Sortie de secours** | Itinéraire rouge vers la sortie la plus proche (ou le scan si la position est inconnue) | |
+| Mode avion, application ouverte | Étiquette **Hors ligne** ; plan, itinéraires et sortie de secours marchent | |
+| Mode avion, **Relier un téléphone** | Message « Hors ligne : la liaison … passe par Internet » | |
+| Réseau revenu | « De nouveau en ligne » | |
+| Mode caméra : **Quitter**, puis rouvrir | La caméra se rouvre (échoue dans Chrome sans écran avec sa fausse caméra) | |
+| Mode caméra devant une carte QR du trajet | La position repart de la carte lue | |
+| **Visite de plusieurs lieux** (3 lieux) | Ordre calculé ; chaque arrivée lance le lieu suivant | |
+| Rouvrir l'application après un trajet | Bandeau « Dernière position » : **Continuer** / **Rescanner** | |

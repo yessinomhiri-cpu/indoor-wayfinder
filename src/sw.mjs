@@ -15,10 +15,10 @@
  * ==========================================================================
  */
 
-const APP_VERSION = '4.7.1';
+const APP_VERSION = '5.0.0';
 /** Hash of the app-shell files, written by `npm run precache`: any changed
  *  file names a new cache, so an update never mixes two deployments. */
-const SHELL_VERSION = '3eecad76c5';
+const SHELL_VERSION = '3019656208';
 const CACHE_NAME = `indoor-wayfinder-v${APP_VERSION}-${SHELL_VERSION}`;
 const SCOPE_URL = self.registration.scope;
 /** Shown without network for a page that is not kept on the device. */
