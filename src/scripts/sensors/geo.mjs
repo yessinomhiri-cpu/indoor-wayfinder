@@ -1,14 +1,15 @@
 /**
  * ==========================================================================
- * Module       : geo.js
+ * Module       : sensors/geo.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-12
- * Modified     : 2026-11-12
- * Version      : 3.0.0 (compass + outdoor GPS)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (both subjects extend core/observable: a failing listener no longer stops the others; compass + outdoor GPS)
  * Description  : Device APIs for orientation and position (Observer
- *                pattern: subscribers are notified on every change).
+ *                pattern, core/observable.mjs: subscribers are notified on
+ *                every change, each one isolated from the others' errors).
  *                - Compass: true-north heading of the phone's back camera
  *                  from DeviceOrientation (absolute) events, smoothed, with
  *                  the magnetic declination of Tunis applied.
@@ -16,6 +17,8 @@
  *                  campus frame; used outdoors only (QR codes indoors).
  * ==========================================================================
  */
+
+import { Observable } from '../core/observable.mjs';
 
 /** Magnetic declination at El Ghazala, Tunis (≈ +3.5° E in 2026). */
 const DECLINATION_DEG = 3.5;
@@ -66,12 +69,17 @@ export function headingFromEuler(alpha, beta, gamma, screenAngle = 0) {
 // Compass
 // ===========================================================================
 
-export class Compass {
+/**
+ * Compass
+ * -------
+ * Observer subject: subscribe((heading, compass) => …) on every reading.
+ */
+export class Compass extends Observable {
   constructor() {
+    super('compass');
     this.heading = null;       // true-north degrees, smoothed
     this.raw = null;
     this.absolute = false;
-    this.listeners = new Set();
     this.started = false;
     this.lastEventTime = 0;
     this.jitter = 0;           // deg, running estimate (high = interference)
@@ -124,12 +132,6 @@ export class Compass {
     this.started = false;
   }
 
-  /** @param {Function} listener – (heading, compass) on every update. */
-  subscribe(listener) {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
   /** @returns {boolean} True when readings are recent and stable. */
   get isReliable() {
     return this.heading !== null && this.absolute && performance.now() - this.lastEventTime < 2000 && this.jitter < 12;
@@ -170,7 +172,7 @@ export class Compass {
     }
     this.heading = smoothed;
     this.lastEventTime = performance.now();
-    for (const listener of this.listeners) listener(this.heading, this);
+    this.notify(this.heading, this);
   }
 }
 
@@ -178,26 +180,26 @@ export class Compass {
 // GPS
 // ===========================================================================
 
-export class GpsTracker {
+/**
+ * GpsTracker
+ * ----------
+ * Observer subject: subscribe((fix|null, error|null) => …) on every fix,
+ * error or stop.
+ */
+export class GpsTracker extends Observable {
   /**
    * @param {{toLocal:Function}} frame – Converts (lat, lon) → [x, y] metres.
    */
   constructor(frame) {
+    super('gps');
     this.frame = frame;
     this.watchId = null;
     this.fix = null;
     this.error = null;
-    this.listeners = new Set();
   }
 
   static isSupported() {
     return 'geolocation' in navigator;
-  }
-
-  /** @param {Function} listener – (fix|null, error|null) */
-  subscribe(listener) {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
   }
 
   get isRunning() {
@@ -230,6 +232,6 @@ export class GpsTracker {
   }
 
   #emit() {
-    for (const listener of this.listeners) listener(this.fix, this.error);
+    this.notify(this.fix, this.error);
   }
 }

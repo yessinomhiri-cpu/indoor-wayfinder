@@ -5,11 +5,11 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-11-28
- * Version      : 4.0.0
+ * Modified     : 2026-12-15
+ * Version      : 5.0.0 (walking metres as the route's distance counts them)
  * Description  : Node tests of guidance/route-path.mjs: one continuous 3D
  *                path over the floors for the first-person walk and the
- *                guide runner.
+ *                guide runner; its walking metres match the router's.
  * ==========================================================================
  */
 
@@ -68,4 +68,30 @@ test('bearing follows the walking direction; projection finds the distance back'
   const s = path.length * 0.6;
   const p = path.at(s);
   assert.ok(Math.abs(path.project(p.level, p.x, p.y) - s) < 0.05);
+});
+
+test('walking metres: the floor legs only, as the route\'s distance counts them (stairs not counted)', () => {
+  const route = router.findRoute('ACCUEIL', 'B2-05');
+  const path = new RoutePath(route, buildingMap.floorHeight);
+  assert.ok(path.length > route.distance + 10, 'the path paces the climb: two flights of 7.2 m');
+  assert.ok(Math.abs(path.walked(path.length) - route.distance) < 1e-6, 'the whole path: the route\'s distance');
+  assert.equal(path.walked(0), 0);
+  assert.equal(path.walked(-5), 0, 'clamped before the start');
+  assert.ok(Math.abs(path.walked(path.length + 10) - route.distance) < 1e-6, 'clamped past the end');
+
+  // On the stairs the walking metres stand still, then go on
+  const firstLeg = route.legs[0].length;
+  const foot = path.cumulative[path.points.findIndex((point) => point.connector)];
+  assert.ok(Math.abs(path.walked(foot) - firstLeg) < 1e-6, 'the foot of the stairs: the first leg walked');
+  assert.ok(Math.abs(path.walked(foot + 3) - path.walked(foot)) < 0.1, 'climbing: almost no walking metre');
+  for (let s = 0, last = 0; s <= path.length; s += 1) {
+    const walked = path.walked(s);
+    assert.ok(walked >= last - 1e-9, 'never goes back');
+    last = walked;
+  }
+
+  // One floor: walking metres and path metres are the same
+  const flat = new RoutePath(router.findRoute('ENTREE_PRINCIPALE', 'AMPHI_IBN_KHALDOUN'), buildingMap.floorHeight);
+  assert.ok(Math.abs(flat.walked(flat.length * 0.4) - flat.length * 0.4) < 1e-6);
+  assert.equal(new RoutePath(null, buildingMap.floorHeight).walked(3), 0, 'no route: nothing walked');
 });

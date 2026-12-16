@@ -1,10 +1,16 @@
 /**
  * ==========================================================================
- * File         : styles/controls.css
+ * Module       : styles/controls.css
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Team         : SUP'COM SIA – Indoor Wayfinder
+ * Authors      : Amin, Yassine, Oussema
+ * Created      : 2026-11-28
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (« Sortie de secours » in red on the map, in the camera mode and in AR; full header)
  * Description  : Shared controls: round icon buttons, action buttons
- *                (primary / secondary), tool buttons, link buttons,
- *                visually-hidden text. Used by every screen.
+ *                (primary / secondary), tool buttons, link buttons, the
+ *                red emergency buttons, visually-hidden text. Used by
+ *                every screen.
  * ==========================================================================
  */
 
@@ -157,6 +163,21 @@
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* « Sortie de secours » (v5.0.0): red wherever it is — map, camera mode, AR */
+.round-btn.emergency-btn,
+.action-btn.emergency-action,
+.tool-btn.emergency-action {
+  border-color: rgba(252, 165, 165, 0.7);
+  background: rgba(185, 28, 28, 0.9);
+  color: #fff;
+}
+
+.round-btn.emergency-btn:hover,
+.action-btn.emergency-action:hover,
+.tool-btn.emergency-action:hover {
+  background: rgba(220, 38, 38, 0.96);
 }
 
 .round-btn:focus-visible,

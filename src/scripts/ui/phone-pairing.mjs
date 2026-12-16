@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-10
- * Version      : 4.6.0 (status carries the AR guide, sent at once when a step is reached; QR with the broker, ar-started, tracking loss, relay lost / back)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (QR checkpoints and emergency exit asked from the phone, answered once per request; link quality measured both ways; screen kept on while a phone is linked; the next QR card in the status; status carries the AR guide, sent at once when a step is reached; QR with the broker, ar-started, tracking loss, relay lost / back)
  * Description  : PC side of the phone ↔ PC link (« Relier un téléphone »):
  *                a sheet with a QR code (room code) that the phone scans to
  *                open phone.html; the steps (phone joined, AR started,
@@ -20,11 +20,20 @@
  *                facing the way to face; the calibration anchors exactly on
  *                that pose. Poses are predicted (no lag) and the phone
  *                camera's field of view is used.
+ *                v5.0.0: between two AR sessions the phone may scan a QR
+ *                card of the route (checkpoint): the walk goes on from that
+ *                place and the phone calibrates again there. The phone's
+ *                « Sortie de secours » turns the walk toward the nearest exit
+ *                (stairs only). Both requests may arrive twice (the phone
+ *                resends until answered): the answer is sent again, the work
+ *                is not done twice (link/phone-requests.mjs).
  * ==========================================================================
  */
 
 import qrcode from 'qrcode-generator';
-import { LinkChannel, createRoomCode, phoneUrl } from '../link/phone-link.mjs';
+import { LinkChannel, createRoomCode, phoneUrl, deviceLabel } from '../link/phone-link.mjs';
+import { RepeatReplies } from '../link/phone-requests.mjs';
+import { QUALITY } from '../link/link-quality.mjs';
 import { PhoneCalibration, MotionPredictor } from '../guidance/phone-pose.mjs';
 
 const STATUS_EVERY_MS = 500;
@@ -44,8 +53,28 @@ export class PhonePairing {
    * @param {Function} options.getAlignBearing – () → bearing of the route where the walker is.
    * @param {Function} [options.onNotice] – (text) short message for the user.
    * @param {Function} [options.onLost] – (kind) 'ar': the phone left the AR; 'link': it is gone.
+   * @param {Function} [options.onCheckpoint] – (place) a QR card was scanned
+   *        on the phone: the walk goes on from that place.
+   * @param {Function} [options.onEmergency] – () → evacuation facts
+   *        (core/evacuation.mjs evacuationFacts): the walk turns to the exit.
+   * @param {Function} [options.onQuality] – (state) link quality measured
+   *        ({level, rtt, loss, silentFor}, link/link-quality.mjs).
+   * @param {Function} [options.onLinked] – (linked) a phone joined (true) or
+   *        left (false): the screen stays on meanwhile.
+   * @param {Function} [options.getNextQr] – () → {name, ahead} | null: the
+   *        next QR card along the route (core/checkpoints.mjs).
+   * @param {Function} [options.createChannel] – (room) → LinkChannel (tests).
    */
-  constructor({ buildingMap, sheet, backdrop, inertWhileOpen = [], getTrip, onJoined, onFollow, getAnchor, getAlignBearing, onNotice = () => {}, onLost = () => {} }) {
+  constructor({
+    buildingMap, sheet, backdrop, inertWhileOpen = [], getTrip, onJoined, onFollow, getAnchor, getAlignBearing,
+    onNotice = () => {}, onLost = () => {},
+    onCheckpoint = () => false,
+    onEmergency = () => ({ t: 'emergency-none', reason: 'évacuation indisponible' }),
+    onQuality = () => {},
+    onLinked = () => {},
+    getNextQr = () => null,
+    createChannel = (room) => new LinkChannel(room, 'pc')
+  }) {
     this.buildingMap = buildingMap;
     this.sheet = sheet;
     this.backdrop = backdrop;
@@ -57,6 +86,14 @@ export class PhonePairing {
     this.getAlignBearing = getAlignBearing;
     this.onNotice = onNotice;
     this.onLost = onLost;
+    this.onCheckpoint = onCheckpoint;
+    this.onEmergency = onEmergency;
+    this.onQuality = onQuality;
+    this.onLinked = onLinked;
+    this.getNextQr = getNextQr;
+    this.createChannel = createChannel;
+    this.replies = new RepeatReplies();
+    this.quality = null;
     this.motion = new MotionPredictor();
     this.link = null;
     this.latest = null;
@@ -92,7 +129,7 @@ export class PhonePairing {
     this.step('ar', 'todo');
     this.step('calibrated', 'todo');
 
-    this.link = new LinkChannel(this.room, 'pc');
+    this.link = this.createChannel(this.room);
     this.link.subscribe((message) => this.onMessage(message));
     try {
       const broker = await this.link.open();
@@ -125,10 +162,27 @@ export class PhonePairing {
     this.link = null;
     this.latest = null;
     this.calibration = null;
-    this.joined = false;
+    this.#setJoined(false);
     this.followed = false;
     this.fov = null;
+    this.quality = null;
+    this.replies.clear();
     this.motion.reset();
+  }
+
+  /**
+   * A phone joined (first hello) or left (bye, disconnect): the link is
+   * measured and the screen kept on only meanwhile.
+   */
+  #setJoined(joined) {
+    const was = Boolean(this.joined);
+    this.joined = joined;
+    if (joined === was) return;
+    if (this.link) {
+      if (joined) this.link.startPinging();
+      else this.link.stopPinging();
+    }
+    this.onLinked(joined);
   }
 
   /** Tells the phone where to stand and which way to face (the figure on the PC). */
@@ -140,8 +194,62 @@ export class PhonePairing {
       name: anchor.name,
       levelName: this.buildingMap.levelName(anchor.level),
       bearing: Math.round(anchor.bearing),
-      resume: this.followed
+      resume: this.followed,
+      nextQr: this.getNextQr()
     });
+  }
+
+  /**
+   * Answers a request of the phone (checkpoint, emergency) once: a repeat of
+   * the same request (same id) gets the same answer, the work is not done
+   * again.
+   * @param {Object} request – The phone's message.
+   * @param {Function} handle – () → the answer (without the id).
+   */
+  #answer(request, handle) {
+    const again = this.replies.get(request);
+    if (again) {
+      this.link.send(again);
+      return;
+    }
+    const reply = Number.isInteger(request.id) ? { ...handle(), id: request.id } : handle();
+    this.replies.put(request, reply);
+    this.link.send(reply);
+  }
+
+  /** A QR card scanned on the phone: the walk goes on from that place. */
+  #checkpoint(message) {
+    const place = this.buildingMap.getPlace(message.code);
+    if (!place) return { t: 'checkpoint-unknown', code: message.code };
+    // The phone's AR frame knows nothing of the new place: it calibrates
+    // again there (the figure stands at the card)
+    this.calibration = null;
+    this.trackingLost = false;
+    this.motion.reset();
+    this.onCheckpoint(place);
+    this.sendAnchor();
+    return { t: 'checkpoint-ok', code: message.code, name: place.name, levelName: this.buildingMap.levelName(place.level) };
+  }
+
+  /**
+   * « Sortie de secours » on the phone: the walk turns to the nearest exit
+   * (the app tells the user on the PC).
+   */
+  #emergency() {
+    const facts = this.onEmergency();
+    return facts && (facts.t === 'emergency-route' || facts.t === 'emergency-none')
+      ? facts
+      : { t: 'emergency-none', reason: 'aucun itinéraire' };
+  }
+
+  /** Link quality measured by the channel (pings): kept for the walk's line. */
+  #measured(state) {
+    const before = this.quality ? this.quality.level : null;
+    this.quality = state;
+    if (this.joined && state.level === QUALITY.SILENT && before !== QUALITY.SILENT) {
+      this.onNotice('Le téléphone ne répond plus (page fermée, écran éteint ou réseau perdu ?)');
+    }
+    this.onQuality(state);
   }
 
   /** New calibrated pose: the prediction starts again from it. */
@@ -169,11 +277,11 @@ export class PhonePairing {
           start: { name: trip.start.name, level: trip.start.level, levelName: this.buildingMap.levelName(trip.start.level) },
           destination: { name: trip.destination.name }
         });
-        this.step('phone', 'done', `Téléphone relié (${/Android/.test(message.ua || '') ? 'Android' : 'navigateur mobile'})`);
+        this.step('phone', 'done', `Téléphone relié (${deviceLabel(message)})`);
         this.step('ar', 'pending');
         if (!this.joined) {
           // The sheet gives way to the walk: the figure shows where to stand
-          this.joined = true;
+          this.#setJoined(true);
           this.close();
           this.onJoined(this);
         }
@@ -237,6 +345,15 @@ export class PhonePairing {
         this.onLost('ar');
         this.sendAnchor();
         break;
+      case 'checkpoint':
+        this.#answer(message, () => this.#checkpoint(message));
+        break;
+      case 'emergency':
+        this.#answer(message, () => this.#emergency());
+        break;
+      case 'link-quality':
+        this.#measured(message);
+        break;
       case 'link-lost':
         this.onNotice('Relais perdu — reconnexion automatique…');
         break;
@@ -246,7 +363,7 @@ export class PhonePairing {
       case 'bye':
         if (this.joined) this.onNotice('Le téléphone s’est déconnecté — clavier réactivé');
         this.calibration = null;
-        this.joined = false;
+        this.#setJoined(false);
         this.motion.reset();
         this.onLost('link');
         break;
@@ -280,7 +397,7 @@ export class PhonePairing {
     if (now - this.lastStatus < STATUS_EVERY_MS && !status.arrived && done === this.lastStepDone) return;
     this.lastStatus = now;
     this.lastStepDone = done;
-    this.link.send({ t: 'status', ...status });
+    this.link.send({ t: 'status', ...status, nextQr: this.getNextQr() });
   }
 }
 

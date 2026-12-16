@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-02
- * Version      : 4.2.0 (arrival pop-up, stairs fade; mini-map, waypoint, stairs prompt)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (relocate at a QR card and change of destination during the walk; arrival pop-up, stairs fade; mini-map, waypoint, stairs prompt)
  * Description  : Screen of the first-person walk ("Visite 3D"): the next
  *                instruction and the distance left, a waypoint arrow toward
  *                the route, a mini-map of the floor that turns with the
@@ -19,6 +19,7 @@
 
 import { formatInstruction, formatRemaining, TURN_ICONS } from '../guidance/nav-format.mjs';
 import { WALK_SPEED } from '../render/immersive/immersive-view.mjs';
+import { vibrate, HAPTIC } from '../sensors/haptics.mjs';
 
 const MINIMAP_RANGE = 22;          // metres from the centre to the edge
 
@@ -65,13 +66,6 @@ export class ImmersiveHud {
     });
   }
 
-  /**
-   * open
-   * ----
-   * @param {Object} route – Router result.
-   * @param {import('../core/router.mjs').Router} router
-   * @param {string} destinationId
-   */
   /** A phone starts (or stops, null) driving the walk already open. */
   setRemote(remote) {
     this.remote = remote;
@@ -84,6 +78,53 @@ export class ImmersiveHud {
     this.view.setPreview(on);
   }
 
+  /**
+   * relocate
+   * --------
+   * A QR card read on the way (phone link): the walk goes on from where the
+   * card is posted (ImmersiveView.relocate); an arrival pop-up goes away.
+   *
+   * @param {{x:number, y:number, level:number}} place
+   * @param {string} [notice]
+   * @returns {boolean} True when the walk goes on from there.
+   */
+  relocate(place, notice) {
+    const done = this.view.relocate(place, notice);
+    if (done) this.#resetArrival();
+    return done;
+  }
+
+  /**
+   * changeDestination
+   * -----------------
+   * Another destination during the walk (the emergency exit): see
+   * ImmersiveView.changeDestination.
+   *
+   * @param {string} destinationId
+   * @param {Object} [options] – { route, notice }.
+   * @returns {boolean}
+   */
+  changeDestination(destinationId, options) {
+    const done = this.view.changeDestination(destinationId, options);
+    if (done) this.#resetArrival();
+    return done;
+  }
+
+  /** The walk leads somewhere again: the arrival pop-up can come back later. */
+  #resetArrival() {
+    this.arrival.hidden = true;
+    this.arrivalShown = false;
+  }
+
+  /**
+   * open
+   * ----
+   * @param {Object} route – Router result.
+   * @param {import('../core/router.mjs').Router} router
+   * @param {string} destinationId
+   * @param {Object} [options] – { remote, onState, preview } (phone link).
+   * @returns {boolean} True when the walk started.
+   */
   open(route, router, destinationId, { remote = null, onState = null, preview = false } = {}) {
     this.remote = remote;
     this.onState = onState;
@@ -226,7 +267,7 @@ export class ImmersiveHud {
     ].filter(Boolean).join(' · ');
     this.arrival.hidden = false;
     if (document.pointerLockElement) document.exitPointerLock(); // free the mouse for the buttons
-    if ('vibrate' in navigator) { try { navigator.vibrate([120, 60, 120]); } catch { /* not supported */ } }
+    vibrate(HAPTIC.WALK_END);
     this.arrival.querySelector('.walk-arrival-close').focus({ preventScroll: true });
   }
 

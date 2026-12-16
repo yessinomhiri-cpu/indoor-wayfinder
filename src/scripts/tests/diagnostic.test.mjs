@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : test-diagnostic.mjs
+ * Module       : tests/diagnostic.test.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-17
- * Modified     : 2026-11-17
+ * Modified     : 2026-12-16
  * Version      : 3.2.0
  * Description  : Node tests for the pure helpers of src/diagnostic.js:
  *                browser detection, XR frame statistics, the readiness

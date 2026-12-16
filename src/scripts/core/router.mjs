@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-12-02
- * Version      : 4.2.0 (shortcuts keep 20 cm free on each side; access states: doors, lifts, stairs, places)
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (distances to a few places from a search that stops at the last one (the stops of a visit); one search loop for routes, distances and the nearest of several places (stops at the first reached: the way out in one Dijkstra); door steps at their place along the route; Dijkstra by default and A* optional, as in the design notebook; results name the algorithm and the cells explored; shortcuts keep 20 cm free on each side; access states: doors, lifts, stairs, places)
  * Description  : Route finding on any building: Dijkstra on the graph whose
  *                nodes are the walkable cells of all floors (8-neighbour edges)
  *                and whose vertical edges are stairs and lifts. Route
@@ -20,11 +20,16 @@
 
 import { polylineLength } from './geometry.mjs';
 import { ShortestPathStrategy } from './strategies.mjs';
-import { buildSteps } from './route-steps.mjs';
+import { buildSteps, placeDoorSteps } from './route-steps.mjs';
 
 /** Cost multiplier per walkable class (1 = touching a wall … 4 = ≥ 0.75 m). */
 const CLEARANCE_COST = [Infinity, 2.6, 1.6, 1.15, 1];
 const SQRT2 = Math.SQRT2;
+/** The 8 moves on a floor's grid: [dx, dy, length in cells]. */
+const OFFSETS = Object.freeze([
+  [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+  [1, 1, SQRT2], [1, -1, SQRT2], [-1, 1, SQRT2], [-1, -1, SQRT2]
+]);
 const SHORTCUT_CLEARANCE = 0.2;  // metres free on each side of a smoothed route segment
 
 /**
@@ -101,8 +106,20 @@ export class Router {
     this.buildingMap = buildingMap;
     this.strategy = strategy;
     this.access = access;
-    this.useHeuristic = true;
+    /**
+     * false (default): Dijkstra, as chosen in the design notebook.
+     * true: A* with the straight-line distance on the floor plan, an
+     * admissible and consistent heuristic (every step costs at least its
+     * length), so A* returns a route of the same cost (« heuristique A*
+     * optionnelle »). Switched on with ?astar in the app.
+     */
+    this.useHeuristic = false;
     this.#prepareConnectors();
+  }
+
+  /** @returns {'Dijkstra'|'A*'} Search in use (see useHeuristic). */
+  get algorithm() {
+    return this.useHeuristic ? 'A*' : 'Dijkstra';
   }
 
   /** @param {import('./strategies.mjs').RouteStrategy} strategy */
@@ -118,9 +135,15 @@ export class Router {
   /** Cells blocked by closed doors, per floor (for the current search). */
   #blocked = [];
 
+  /**
+   * The closed doors for the next search. A strategy that opens the exits
+   * (evacuation) lets the doors on the opening hours open from inside at
+   * any time: only a door set closed stays shut.
+   */
   #refreshBlocked() {
     const access = this.access;
-    this.#blocked = this.buildingMap.levels.map((_, floorIndex) => (access ? access.blockedCells(floorIndex) : null));
+    const emergency = Boolean(this.strategy.opensExits);
+    this.#blocked = this.buildingMap.levels.map((_, floorIndex) => (access ? access.blockedCells(floorIndex, { emergency }) : null));
   }
 
   /** Price of a vertical edge: strategy, unless the stairs / lift is out of service. */
@@ -133,7 +156,7 @@ export class Router {
   #closureReason(from, to) {
     const access = this.access;
     if (!access) return null;
-    const summary = access.summary();
+    const summary = access.summary({ emergency: Boolean(this.strategy.opensExits) });
     if (!summary.closedDoors.length && !summary.outOfService.length) return null;
     this.access = null;
     const free = this.findRoute(from, to);
@@ -161,55 +184,256 @@ export class Router {
 
     const buildingMap = this.buildingMap;
     const n = buildingMap.cellsPerFloor;
-    const floorCount = buildingMap.levels.length;
     this.#refreshBlocked();
+    const origin = this.#origin(start);
+    const goalFloor = buildingMap.levels.indexOf(goal.level);
+    const goalNode = goalFloor * n + goal.cell;
+    if (origin.node === goalNode) return this.#alreadyThere();
 
-    // A start inside a pocket with no doorway on the plan leaves from the
-    // nearest connected point (same warning as for an unreachable goal).
-    let startGap = 0;
-    const startFloor = buildingMap.levels.indexOf(start.level);
-    if (!this.#mainNetwork()[startFloor * n + start.cell]) {
+    const [gx, gy] = buildingMap.cellCentre(goal.cell);
+    // A*: straight-line distance on the floor plan (see useHeuristic)
+    const heuristic = this.useHeuristic
+      ? (node) => {
+        const [x, y] = buildingMap.cellCentre(node % n);
+        return Math.hypot(x - gx, y - gy);
+      }
+      : null;
+    const search = this.#search(origin, { heuristic, stop: (node) => node === goalNode });
+
+    // The plan may lack a doorway to the goal: stop at the closest point we
+    // can reach on the goal's floor and say so, instead of failing silently.
+    let endNode = goalNode;
+    let gap = 0;
+    if (search.reached < 0) {
+      let best = -1;
+      let bestDistance = Infinity;
+      const offset = goalFloor * n;
+      for (let cell = 0; cell < n; cell++) {
+        if (!search.closed[offset + cell]) continue;
+        const [x, y] = buildingMap.cellCentre(cell);
+        const distance = Math.hypot(x - gx, y - gy);
+        if (distance < bestDistance) { bestDistance = distance; best = offset + cell; }
+      }
+      const closure = this.#closureReason(from, to);
+      if (closure) return { found: false, reason: closure, strategy: this.strategy.label };
+      if (best < 0 || bestDistance > 30) {
+        return { found: false, reason: 'Aucun itinéraire trouvé avec cette stratégie', strategy: this.strategy.label };
+      }
+      endNode = best;
+      gap = bestDistance;
+    }
+    return this.#assemble(search, endNode, start, goal, { gap, startGap: origin.gap });
+  }
+
+  /**
+   * distancesFrom
+   * -------------
+   * Single-source Dijkstra (no heuristic) from one endpoint to every place,
+   * so the destination list can show walking distances in one pass.
+   *
+   * @param {Object|string} from – Place id or {level, x, y}.
+   * @returns {Map<string, number>} Place id → walking cost in metres.
+   */
+  distancesFrom(from) {
+    const start = this.#resolve(from);
+    const result = new Map();
+    if (!start) return result;
+    const buildingMap = this.buildingMap;
+    const n = buildingMap.cellsPerFloor;
+    this.#refreshBlocked();
+    const { cost, penalty } = this.#search(this.#origin(start));
+    for (const place of buildingMap.getPlaces()) {
+      const cell = buildingMap.snap(place.level, place.x, place.y);
+      if (cell < 0) continue;
+      const node = buildingMap.levels.indexOf(place.level) * n + cell;
+      const value = cost[node] - penalty[node];
+      if (Number.isFinite(value)) result.set(place.id, value);
+    }
+    return result;
+  }
+
+  /**
+   * distancesTo
+   * -----------
+   * Walking costs from one endpoint to a few places (the stops of a visit):
+   * the same Dijkstra as distancesFrom, stopped as soon as the last of the
+   * places is settled instead of covering the whole building. A start or a
+   * place off the connected plan (a pocket with no doorway drawn) counts
+   * from its nearest connected cell plus that gap, as findRoute does; a
+   * place on the start's own cell is 0 away. Closed places and places out
+   * of reach are left out.
+   *
+   * @param {Object|string} from – Place id or {level, x, y}.
+   * @param {string[]} placeIds – The places to measure.
+   * @returns {Map<string, number>} Place id → walking cost in metres.
+   */
+  distancesTo(from, placeIds) {
+    const result = new Map();
+    const start = this.#resolve(from);
+    if (!start) return result;
+    const buildingMap = this.buildingMap;
+    const n = buildingMap.cellsPerFloor;
+    const network = this.#mainNetwork();
+    // Before #origin(), which moves a start in a pocket onto the plan
+    const startNode = buildingMap.levels.indexOf(start.level) * n + start.cell;
+    /** @type {Map<number, Array<{id:string, gap:number}>>} node → places measured there */
+    const targets = new Map();
+    for (const id of new Set(placeIds || [])) {
+      const place = buildingMap.getPlace(id);
+      if (!place || (this.access && this.access.isPlaceClosed(place.id))) continue;
+      const floor = buildingMap.levels.indexOf(place.level);
+      let cell = floor < 0 ? -1 : buildingMap.snap(place.level, place.x, place.y);
+      if (cell < 0) continue;
+      if (floor * n + cell === startNode) { result.set(place.id, 0); continue; }
+      let gap = 0;
+      if (!network[floor * n + cell]) {
+        const exit = this.#nearestMainCell(place.level, cell, 30);
+        if (exit) { cell = exit.cell; gap = exit.distance; }
+      }
+      const node = floor * n + cell;
+      if (!targets.has(node)) targets.set(node, []);
+      targets.get(node).push({ id: place.id, gap });
+    }
+    if (!targets.size) return result;
+    this.#refreshBlocked();
+    const origin = this.#origin(start);
+    const pending = new Set(targets.keys());
+    pending.delete(origin.node);
+    const search = pending.size
+      ? this.#search(origin, { stop: (node) => pending.delete(node) && pending.size === 0 })
+      : null;
+    for (const [node, places] of targets) {
+      let value = 0;
+      if (node !== origin.node) {
+        if (!search.closed[node]) continue;
+        value = search.cost[node] - search.penalty[node];
+      }
+      if (!Number.isFinite(value)) continue;
+      for (const { id, gap } of places) result.set(id, value + gap + origin.gap);
+    }
+    return result;
+  }
+
+  /**
+   * findNearest
+   * -----------
+   * Route to the nearest of several places by walking cost (not as the crow
+   * flies: a door on the other side of a wall is far), e.g. the way out in an
+   * emergency. One Dijkstra from the start that stops at the first of the
+   * places it reaches: that place is the nearest, and the route to it comes
+   * from the same search.
+   *
+   * @param {Object|string} from – Place id or {level, x, y}.
+   * @param {string[]} candidates – Place ids (unknown or closed ones skipped).
+   * @param {Object} [options]
+   * @param {import('./strategies.mjs').RouteStrategy} [options.strategy] – For
+   *        this search only (the router's own strategy comes back after).
+   * @returns {Object} findRoute() result plus `target` (the place chosen), or
+   *          { found: false, reason }.
+   */
+  findNearest(from, candidates, { strategy = this.strategy } = {}) {
+    const buildingMap = this.buildingMap;
+    const places = [];
+    for (const id of candidates || []) {
+      const place = buildingMap.getPlace(id);
+      if (!place || places.includes(place)) continue;
+      if (this.access && this.access.isPlaceClosed(place.id)) continue;
+      places.push(place);
+    }
+    if (!places.length) return { found: false, reason: 'Aucun lieu accessible parmi ceux demandés', strategy: strategy.label };
+    const previous = this.strategy;
+    this.strategy = strategy;
+    try {
+      if (places.length === 1) return { ...this.findRoute(from, places[0].id), target: places[0] };
+      const start = this.#resolve(from);
+      if (!start) return { found: false, reason: 'Point inconnu', strategy: strategy.label };
+      const n = buildingMap.cellsPerFloor;
+      /** @type {Map<number, Object>} node → goal endpoint (the first place listed on a shared cell) */
+      const goals = new Map();
+      for (const place of places) {
+        const floor = buildingMap.levels.indexOf(place.level);
+        const cell = floor < 0 ? -1 : buildingMap.snap(place.level, place.x, place.y);
+        if (cell < 0) continue;
+        const node = floor * n + cell;
+        if (!goals.has(node)) goals.set(node, { level: place.level, cell, x: place.x, y: place.y, place });
+      }
+      this.#refreshBlocked();
+      const origin = this.#origin(start);
+      const here = goals.get(origin.node);
+      if (here) return { ...this.#alreadyThere(), target: here.place };
+      const search = this.#search(origin, { stop: (node) => goals.has(node) });
+      if (search.reached < 0) return { found: false, reason: 'Aucun de ces lieux n’est joignable d’ici', strategy: strategy.label };
+      const goal = goals.get(search.reached);
+      return { ...this.#assemble(search, search.reached, start, goal, { startGap: origin.gap }), target: goal.place };
+    } finally {
+      this.strategy = previous;
+    }
+  }
+
+  // ----- private ------------------------------------------------------------
+
+  /** Result for a start already on the goal cell. */
+  #alreadyThere() {
+    return { found: true, distance: 0, legs: [], steps: [{ kind: 'arrive', text: 'Vous êtes déjà sur place.' }], strategy: this.strategy.label };
+  }
+
+  /**
+   * Where a search starts: the start cell or, for a start inside a pocket
+   * with no doorway on the plan, the nearest connected cell (`gap` metres
+   * away, warned about in the steps). Changes start.cell in that case.
+   *
+   * @returns {{node:number, floor:number, room:number, gap:number}}
+   */
+  #origin(start) {
+    const buildingMap = this.buildingMap;
+    const n = buildingMap.cellsPerFloor;
+    const floor = buildingMap.levels.indexOf(start.level);
+    let gap = 0;
+    if (!this.#mainNetwork()[floor * n + start.cell]) {
       const exit = this.#nearestMainCell(start.level, start.cell, 30);
-      if (exit) { start.cell = exit.cell; startGap = exit.distance; }
+      if (exit) { start.cell = exit.cell; gap = exit.distance; }
     }
-    const startNode = startFloor * n + start.cell;
-    const startRoom = buildingMap.roomIndex(start.level, start.cell);
-    const goalNode = buildingMap.levels.indexOf(goal.level) * n + goal.cell;
-    if (startNode === goalNode) {
-      return { found: true, distance: 0, legs: [], steps: [{ kind: 'arrive', text: 'Vous êtes déjà sur place.' }], strategy: this.strategy.label };
-    }
+    return { node: floor * n + start.cell, floor, room: buildingMap.roomIndex(start.level, start.cell), gap };
+  }
 
-    const total = n * floorCount;
+  /**
+   * #search
+   * -------
+   * Dijkstra over the cells of every floor (8-neighbour moves priced by the
+   * clearance, stairs and lifts priced by the strategy, closed doors
+   * skipped), A* when a heuristic is given. Leaving a room other than the
+   * start room adds ROOM_EXIT_COST (kept apart in `penalty`). Stops at the
+   * first node closed for which `stop` is true, else runs to the end.
+   * Shared by findRoute, distancesFrom, distancesTo and findNearest.
+   *
+   * @param {{node:number, floor:number, room:number}} origin – #origin().
+   * @param {Object} [options]
+   * @param {Function|null} [options.heuristic] – node → lower bound to the goal.
+   * @param {Function|null} [options.stop] – node → true at a goal.
+   * @returns {{cost:Float32Array, parent:Int32Array, penalty:Float32Array, closed:Uint8Array, explored:number, reached:number, algorithm:string}}
+   *          reached: the goal node, or -1; algorithm: 'A*' with a heuristic, else 'Dijkstra'.
+   */
+  #search(origin, { heuristic = null, stop = null } = {}) {
+    const buildingMap = this.buildingMap;
+    const n = buildingMap.cellsPerFloor;
+    const total = n * buildingMap.levels.length;
     const cost = new Float32Array(total).fill(Infinity);
     const parent = new Int32Array(total).fill(-1);
     const penalty = new Float32Array(total); // room-exit costs included in `cost`
     const closed = new Uint8Array(total);
     const heap = new MinHeap(1 << 16);
-    const width = buildingMap.width;
-    const res = buildingMap.res;
-    const [gx, gy] = buildingMap.cellCentre(goal.cell);
-    const goalFloor = buildingMap.levels.indexOf(goal.level);
+    const { width, height, res } = buildingMap;
 
-    const heuristic = (node) => {
-      if (!this.useHeuristic) return 0;
-      const cell = node % n;
-      const [x, y] = buildingMap.cellCentre(cell);
-      return Math.hypot(x - gx, y - gy);
-    };
-
-    cost[startNode] = 0;
-    heap.push(heuristic(startNode), startNode);
-    const offsets = [
-      [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
-      [1, 1, SQRT2], [1, -1, SQRT2], [-1, 1, SQRT2], [-1, -1, SQRT2]
-    ];
-
-    let found = false;
+    cost[origin.node] = 0;
+    heap.push(heuristic ? heuristic(origin.node) : 0, origin.node);
+    let explored = 0;
+    let reached = -1;
     while (heap.size) {
       const node = heap.pop();
       if (closed[node]) continue;
       closed[node] = 1;
-      if (node === goalNode) { found = true; break; }
+      explored++;
+      if (stop && stop(node)) { reached = node; break; }
 
       const floorIndex = Math.floor(node / n);
       const cell = node - floorIndex * n;
@@ -217,15 +441,15 @@ export class Router {
       const rooms = buildingMap.roomCells[floorIndex];
       const blocked = this.#blocked[floorIndex];
       const room = rooms ? rooms[cell] : 0;
-      const inOtherRoom = room > 0 && !(floorIndex === startFloor && room === startRoom);
+      const inOtherRoom = room > 0 && !(floorIndex === origin.floor && room === origin.room);
       const cx = cell % width;
       const cy = (cell - cx) / width;
       const base = cost[node];
 
-      for (const [dx, dy, step] of offsets) {
+      for (const [dx, dy, step] of OFFSETS) {
         const nx = cx + dx;
         const ny = cy + dy;
-        if (nx < 0 || ny < 0 || nx >= width || ny >= buildingMap.height) continue;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
         const neighbour = ny * width + nx;
         const value = cells[neighbour];
         if (!value || (blocked && blocked[neighbour])) continue;
@@ -240,49 +464,42 @@ export class Router {
           cost[next] = candidate;
           penalty[next] = penalty[node] + exit;
           parent[next] = node;
-          heap.push(candidate + heuristic(next), next);
+          heap.push(heuristic ? candidate + heuristic(next) : candidate, next);
         }
       }
 
       // Vertical edges (stairs / lifts)
       const links = this.verticalLinks.get(node);
-      if (links) {
-        for (const link of links) {
-          const price = this.#connectorPrice(link);
-          if (!Number.isFinite(price)) continue;
-          const candidate = base + price;
-          if (candidate < cost[link.to]) {
-            cost[link.to] = candidate;
-            penalty[link.to] = penalty[node];
-            parent[link.to] = node;
-            heap.push(candidate + heuristic(link.to), link.to);
-          }
+      if (!links) continue;
+      for (const link of links) {
+        const price = this.#connectorPrice(link);
+        if (!Number.isFinite(price)) continue;
+        const candidate = base + price;
+        if (candidate < cost[link.to]) {
+          cost[link.to] = candidate;
+          penalty[link.to] = penalty[node];
+          parent[link.to] = node;
+          heap.push(heuristic ? candidate + heuristic(link.to) : candidate, link.to);
         }
       }
     }
+    return { cost, parent, penalty, closed, explored, reached, algorithm: heuristic ? 'A*' : 'Dijkstra' };
+  }
 
-    // The plan may lack a doorway to the goal: stop at the closest point we
-    // can reach on the goal's floor and say so, instead of failing silently.
-    let endNode = goalNode;
-    let gap = 0;
-    if (!found) {
-      let best = -1;
-      let bestDistance = Infinity;
-      const offset = goalFloor * n;
-      for (let cell = 0; cell < n; cell++) {
-        if (!closed[offset + cell]) continue;
-        const [x, y] = buildingMap.cellCentre(cell);
-        const distance = Math.hypot(x - gx, y - gy);
-        if (distance < bestDistance) { bestDistance = distance; best = offset + cell; }
-      }
-      const closure = this.#closureReason(from, to);
-      if (closure) return { found: false, reason: closure, strategy: this.strategy.label };
-      if (best < 0 || bestDistance > 30) {
-        return { found: false, reason: 'Aucun itinéraire trouvé avec cette stratégie', strategy: this.strategy.label };
-      }
-      endNode = best;
-      gap = bestDistance;
-    }
+  /**
+   * #assemble
+   * ---------
+   * The route from a search's parents to `endNode`: per-floor legs (several
+   * floors by the same stairs in one step), smoothed polylines, the steps
+   * with the doors crossed in their place, and the warnings of an
+   * approximate start or end.
+   *
+   * @returns {Object} findRoute() result.
+   */
+  #assemble(search, endNode, start, goal, { gap = 0, startGap = 0 } = {}) {
+    const buildingMap = this.buildingMap;
+    const n = buildingMap.cellsPerFloor;
+    const { parent, cost, penalty, explored } = search;
 
     // Walk back the path and split it into per-floor legs
     const nodes = [];
@@ -295,10 +512,7 @@ export class Router {
       const floorIndex = Math.floor(node / n);
       const level = buildingMap.levels[floorIndex];
       if (!current || current.level !== level) {
-        if (current) {
-          const connector = this.#connectorAt(nodes, node, n);
-          current.exit = connector;
-        }
+        if (current) current.exit = this.#connectorAt(nodes, node, n);
         current = { level, cells: [] };
         legs.push(current);
       }
@@ -324,13 +538,9 @@ export class Router {
     }
 
     const walking = legs.reduce((sum, leg) => sum + leg.length, 0);
-    const steps = buildSteps(legs, start, goal, buildingMap);
-    // Doors crossed (entrances): named in the steps
+    // Doors crossed (entrances, exits): named in the steps, where they are crossed
     const doors = this.#doorsCrossed(nodes, n);
-    doors.forEach((door, index) => {
-      const step = { kind: 'door', text: `${door.entering ? 'Entrez' : 'Sortez'} par : ${door.door.name}`, level: door.level, door: door.door.id };
-      steps.splice(index === 0 ? 1 : steps.length - 1, 0, step);
-    });
+    const steps = placeDoorSteps(buildSteps(legs, start, goal, buildingMap), doors);
     if (gap > 0) {
       steps.splice(steps.length - 1, 0, {
         kind: 'warning',
@@ -356,93 +566,18 @@ export class Router {
       doors: doors.map((door) => door.door.id),
       from: start,
       to: goal,
-      strategy: this.strategy.label
+      strategy: this.strategy.label,
+      algorithm: search.algorithm,
+      explored
     };
   }
 
   /**
-   * distancesFrom
-   * -------------
-   * Single-source Dijkstra (no heuristic) from one endpoint to every place,
-   * so the destination list can show walking distances in one pass.
-   *
-   * @param {Object|string} from – Place id or {level, x, y}.
-   * @returns {Map<string, number>} Place id → walking cost in metres.
-   */
-  distancesFrom(from) {
-    const start = this.#resolve(from);
-    const result = new Map();
-    if (!start) return result;
-    const buildingMap = this.buildingMap;
-    const n = buildingMap.cellsPerFloor;
-    const total = n * buildingMap.levels.length;
-    const cost = new Float32Array(total).fill(Infinity);
-    const penalty = new Float32Array(total);
-    const closed = new Uint8Array(total);
-    const heap = new MinHeap(1 << 16);
-    const width = buildingMap.width;
-    const res = buildingMap.res;
-    const startFloor = buildingMap.levels.indexOf(start.level);
-    const startNode = startFloor * n + start.cell;
-    const startRoom = buildingMap.roomIndex(start.level, start.cell);
-    this.#refreshBlocked();
-    cost[startNode] = 0;
-    heap.push(0, startNode);
-    const offsets = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, SQRT2], [1, -1, SQRT2], [-1, 1, SQRT2], [-1, -1, SQRT2]];
-
-    while (heap.size) {
-      const node = heap.pop();
-      if (closed[node]) continue;
-      closed[node] = 1;
-      const key = cost[node];
-      const floorIndex = Math.floor(node / n);
-      const cell = node - floorIndex * n;
-      const cells = buildingMap.cells[floorIndex];
-      const rooms = buildingMap.roomCells[floorIndex];
-      const blocked = this.#blocked[floorIndex];
-      const room = rooms ? rooms[cell] : 0;
-      const inOtherRoom = room > 0 && !(floorIndex === startFloor && room === startRoom);
-      const cx = cell % width;
-      const cy = (cell - cx) / width;
-      for (const [dx, dy, step] of offsets) {
-        const nx = cx + dx;
-        const ny = cy + dy;
-        if (nx < 0 || ny < 0 || nx >= width || ny >= buildingMap.height) continue;
-        const neighbour = ny * width + nx;
-        const value = cells[neighbour];
-        if (!value || (blocked && blocked[neighbour])) continue;
-        if (dx && dy && !cells[cy * width + nx] && !cells[ny * width + cx]) continue;
-        const klass = value > 4 ? value - 4 : value;
-        const next = floorIndex * n + neighbour;
-        const exit = inOtherRoom && rooms[neighbour] !== room ? ROOM_EXIT_COST : 0;
-        const candidate = key + step * res * CLEARANCE_COST[klass] + exit;
-        if (candidate < cost[next]) { cost[next] = candidate; penalty[next] = penalty[node] + exit; heap.push(candidate, next); }
-      }
-      const links = this.verticalLinks.get(node);
-      if (!links) continue;
-      for (const link of links) {
-        const price = this.#connectorPrice(link);
-        if (!Number.isFinite(price)) continue;
-        const candidate = key + price;
-        if (candidate < cost[link.to]) { cost[link.to] = candidate; penalty[link.to] = penalty[node]; heap.push(candidate, link.to); }
-      }
-    }
-
-    for (const place of buildingMap.getPlaces()) {
-      const cell = buildingMap.snap(place.level, place.x, place.y);
-      if (cell < 0) continue;
-      const node = buildingMap.levels.indexOf(place.level) * n + cell;
-      const value = cost[node] - penalty[node];
-      if (Number.isFinite(value)) result.set(place.id, value);
-    }
-    return result;
-  }
-
-  // ----- private ------------------------------------------------------------
-
-  /**
    * Entrances used by the grid path: each time the path goes from outside
-   * to inside (or back), the door at that threshold, in order.
+   * to inside (or back), the door at that threshold, in order, with the
+   * point of the threshold (x, y: where its step goes among the others).
+   *
+   * @returns {{door:Object, level:number, entering:boolean, x:number, y:number}[]}
    */
   #doorsCrossed(nodes, n) {
     const buildingMap = this.buildingMap;
@@ -460,7 +595,10 @@ export class Router {
       const last = crossed[crossed.length - 1];
       // In and straight back out by the same door: the path only grazes the threshold
       if (last && last.door === door && last.entering !== wasOutside) crossed.pop();
-      else crossed.push({ door, level, entering: wasOutside });
+      else {
+        const [x, y] = buildingMap.cellCentre(wasOutside ? cell : before);
+        crossed.push({ door, level, entering: wasOutside, x, y });
+      }
     }
     return crossed;
   }

@@ -1,3 +1,4 @@
+<!DOCTYPE html>
 <!--
   ==========================================================================
   Module       : index.html
@@ -5,20 +6,21 @@
   Team         : SUP'COM SIA – Indoor Wayfinder
   Authors      : Amin, Yassine, Oussema
   Created      : 2026-11-04
-  Modified     : 2026-12-10
-  Version      : 4.7.1 (the phone's AR start never stalls; Scanner reads door plaques; phone link: AR guidance arrow; « QR du départ » sheet and icon button, phone link sheet; full-screen shell: search bar, map rail, bottom dock, first-person walk)
+  Modified     : 2026-12-16
+  Version      : 5.0.0 (menu: « Installer l’application » once the browser offers it; the « Hors ligne » tag by the network dot; menu: « Visite de plusieurs lieux », 2 to 6 places in the shortest order, the route card shows the stage and the stops ahead; « Cartes QR à imprimer » (qr-cards.html); dock: the last position kept on the device, « Continuer » / « Rescanner »; route card: the route told by its QR cards and the next card to scan; camera mode: the next card, read by the camera itself; « Sortie de secours » on the map, in the camera mode and in AR; the phone's AR start never stalls; Scanner reads door plaques; phone link: AR guidance arrow; « QR du départ » sheet and icon button, phone link sheet; full-screen shell: search bar, map rail, bottom dock, first-person walk)
   Description  : Application shell. The WebGPU view fills the screen; the
                  interface floats over it and stays small:
-                   - top: search bar ("Où allez-vous ?") and a menu;
+                   - top: search bar ("Où allez-vous ?"), the red
+                     « Sortie de secours » button and a menu;
                    - right: floors, view mode, zoom, recentre, compass;
                    - bottom: start point + QR scanner, then the route card;
-                   - search panel, building access, QR scanner, AR and
+                   - search panel, building access, visit of several
+                     places, QR scanner, AR and
                      camera guidance, first-person walk HUD.
                  Scripts load as modules in <head> (scripts/main.mjs);
                  styles live in styles/*.css.
   ==========================================================================
 -->
-<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
@@ -62,6 +64,7 @@
   <link rel="stylesheet" href="styles/camera.css" />
   <link rel="stylesheet" href="styles/scan.css" />
   <link rel="stylesheet" href="styles/access.css" />
+  <link rel="stylesheet" href="styles/visit.css" />
   <link rel="stylesheet" href="styles/pair.css" />
   <link rel="stylesheet" href="styles/fallback.css" />
   <link rel="stylesheet" href="styles/accessibility.css" />
@@ -131,11 +134,27 @@
         <span class="search-pill-text">Où allez-vous ? <small>salle, amphi, bureau…</small></span>
         <svg class="search-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       </button>
+      <!-- « Annuler » / « Rétablir » the last choices (ui/history-controls.mjs) -->
+      <div id="history-controls" class="history-controls" role="group" aria-label="Annuler ou rétablir un choix" hidden>
+        <button id="btn-undo" class="round-btn history-btn" type="button" aria-label="Annuler" title="Annuler (Ctrl+Z)" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+        </button>
+        <button id="btn-redo" class="round-btn history-btn" type="button" aria-label="Rétablir" title="Rétablir (Ctrl+Y)" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+        </button>
+      </div>
+      <!-- « Sortie de secours »: the nearest way out, by the stairs (core/evacuation.mjs) -->
+      <button id="btn-emergency" class="round-btn emergency-btn" type="button" aria-label="Sortie de secours : itinéraire vers la sortie la plus proche, par les escaliers" title="Sortie de secours">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h6v18h-6"/><path d="M3 12h12"/><path d="m11 8 4 4-4 4"/></svg>
+      </button>
       <div class="menu-wrap">
         <button id="btn-menu" class="round-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="app-menu" aria-label="Menu">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
         <div id="app-menu" class="app-menu" role="menu" hidden>
+          <button id="btn-visit" class="menu-item" type="button" role="menuitem" aria-haspopup="dialog" aria-controls="visit-sheet" aria-expanded="false">
+            <span class="menu-icon" aria-hidden="true">🗺️</span><span>Visite de plusieurs lieux<small>2 à 6 lieux, dans l’ordre le plus court</small></span>
+          </button>
           <button id="btn-access" class="menu-item" type="button" role="menuitem" aria-haspopup="dialog" aria-controls="access-sheet" aria-expanded="false" aria-pressed="false">
             <span class="menu-icon" aria-hidden="true">🚪</span><span>État du bâtiment<small>portes, ascenseurs, horaires</small></span>
           </button>
@@ -144,6 +163,13 @@
           </button>
           <button id="btn-survey" class="menu-item" type="button" role="menuitem" aria-pressed="false">
             <span class="menu-icon" aria-hidden="true">✏️</span><span>Mode relevé<small>nommer les salles</small></span>
+          </button>
+          <a id="btn-qr-cards" class="menu-item" href="qr-cards.html" role="menuitem">
+            <span class="menu-icon" aria-hidden="true">🖨️</span><span>Cartes QR à imprimer<small>les repères du bâtiment, en A4</small></span>
+          </a>
+          <!-- Shown once the browser offers the installation (app/pwa.mjs, InstallPrompt) -->
+          <button id="btn-install" class="menu-item" type="button" role="menuitem" hidden>
+            <span class="menu-icon" aria-hidden="true">📲</span><span><span id="install-label">Installer l’application</span><small id="install-hint">sur l’écran d’accueil, marche sans réseau</small></span>
           </button>
           <a id="btn-xr-lab" class="menu-item" href="xr-lab.html" role="menuitem">
             <span class="menu-icon" aria-hidden="true">🥽</span><span>Laboratoire WebXR<small>démarrer l’AR, tester chaque fonction</small></span>
@@ -158,6 +184,7 @@
     <!-- Building / floor / connectivity -->
     <div class="context-chip">
       <span id="network-status-badge" class="network-dot" role="status" aria-live="polite"><span id="network-status-label" class="visually-hidden">En ligne</span></span>
+      <span id="network-offline-tag" class="offline-tag" aria-hidden="true" hidden>Hors ligne</span>
       <strong id="map-title">Indoor Wayfinder</strong>
       <span id="map-eyebrow">Chargement…</span>
     </div>
@@ -246,6 +273,7 @@
           <select id="ar-landmark" aria-label="Recaler la position sur un lieu proche">
             <option value="">Je suis à…</option>
           </select>
+          <button id="btn-ar-emergency" class="tool-btn emergency-action" type="button">🚨 Sortie de secours</button>
           <button id="btn-ar-quit" class="tool-btn" type="button">Quitter AR</button>
         </div>
       </div>
@@ -278,6 +306,9 @@
           <div class="route-card-titles">
             <h2 id="route-title" class="route-title">Destination</h2>
             <p id="route-summary" class="route-summary"></p>
+            <p id="route-outline" class="route-outline" hidden></p>
+            <p id="route-next-qr" class="route-next-qr" hidden></p>
+            <p id="route-visit" class="route-visit" hidden></p>
           </div>
           <button id="btn-close-route" class="round-btn small" type="button" aria-label="Fermer l'itinéraire">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -304,6 +335,23 @@
           <ol id="route-steps" class="route-steps"></ol>
           <button id="btn-rescan-route" class="link-btn" type="button">Rescanner ma position</button>
         </details>
+      </section>
+
+      <!-- The page opened again without a start: the last position kept on the device -->
+      <section id="resume-banner" class="resume-banner" aria-labelledby="resume-title" hidden>
+        <div class="resume-head">
+          <div class="resume-text">
+            <p id="resume-title" class="resume-title"></p>
+            <p id="resume-detail" class="resume-detail"></p>
+          </div>
+          <button id="btn-resume-close" class="round-btn small" type="button" aria-label="Ignorer la dernière position">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="resume-actions">
+          <button id="btn-resume-continue" class="action-btn btn-action-primary" type="button">Continuer</button>
+          <button id="btn-resume-scan" class="action-btn btn-action-secondary" type="button">Rescanner</button>
+        </div>
       </section>
 
       <div class="dock-row">
@@ -356,9 +404,11 @@
       </div>
       <div id="camera-guide-hint" class="camera-guide-hint" hidden></div>
       <div class="camera-guide-bottom">
+        <div id="camera-guide-qr" class="camera-guide-qr" hidden></div>
         <canvas id="camera-guide-minimap" class="ar-minimap camera-guide-minimap" width="220" height="220" aria-label="Mini-carte orientée"></canvas>
         <button id="btn-camera-floor" class="tool-btn camera-guide-floor" type="button" hidden>Je suis à l’étage</button>
         <div class="camera-guide-actions">
+          <button id="btn-camera-emergency" class="action-btn emergency-action" type="button" aria-label="Sortie de secours : guider vers la sortie la plus proche">🚨 Sortie</button>
           <button id="btn-camera-rescan" class="action-btn btn-action-secondary" type="button">Rescanner</button>
           <button id="btn-camera-quit" class="action-btn btn-action-primary" type="button">Quitter</button>
         </div>
@@ -483,6 +533,33 @@
       </button>
     </div>
     <div id="access-content" class="access-content"></div>
+  </section>
+
+  <!-- ==================== Visit of several places (scripts/ui/visit-sheet.mjs, core/visit-planner.mjs) ==================== -->
+  <section id="visit-sheet" class="destination-sheet visit-sheet" role="dialog" aria-modal="true" aria-labelledby="visit-title" aria-hidden="true" inert>
+    <div class="sheet-drag-handle-bar"><div class="sheet-drag-pill"></div></div>
+    <div class="sheet-header">
+      <div>
+        <h2 id="visit-title" class="sheet-title">Visite de plusieurs lieux</h2>
+        <p class="sheet-subtitle">Cochez 2 à 6 lieux : l’ordre le plus court depuis votre départ est calculé, puis le guidage les enchaîne.</p>
+      </div>
+      <button id="btn-close-visit" class="icon-btn" type="button" aria-label="Fermer la visite">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="visit-body">
+      <p id="visit-start" class="visit-start"></p>
+      <input id="visit-search" class="visit-search" type="search" placeholder="Rechercher : amphi, B2-05, buvette…" aria-label="Rechercher un lieu à visiter" autocomplete="off" />
+      <p id="visit-count" class="visit-count" role="status" aria-live="polite">Aucun lieu choisi (2 à 6)</p>
+      <ul id="visit-list" class="visit-list" aria-label="Lieux à visiter"></ul>
+      <div class="visit-actions">
+        <label class="visit-return"><input id="visit-return" type="checkbox" /> <span>Revenir au départ</span></label>
+        <button id="btn-visit-plan" class="action-btn btn-action-secondary" type="button" disabled>Calculer l’ordre</button>
+      </div>
+      <p id="visit-status" class="visit-status" role="status" aria-live="polite" hidden></p>
+      <ol id="visit-plan" class="visit-plan" aria-label="Ordre de la visite" hidden></ol>
+      <button id="btn-visit-start" class="action-btn btn-action-primary" type="button" hidden>Démarrer la visite</button>
+    </div>
   </section>
 
   <!-- ==================== Search panel ==================== -->

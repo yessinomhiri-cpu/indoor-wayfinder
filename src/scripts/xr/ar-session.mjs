@@ -1,12 +1,12 @@
 /**
  * ==========================================================================
- * Module       : ar.js
+ * Module       : xr/ar-session.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-11
- * Modified     : 2026-11-18
- * Version      : 3.3.0 (live turn-by-turn AR on WebGPU, floating guide arrow, fixed-distance fallback)
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (a new route is announced on arrival again: the next stop of a visit, the way out after an arrival; the guide arrow takes the shape of assets/models/arrow.gltf; setRoute may change the destination: the way out in an emergency; live turn-by-turn AR on WebGPU, floating guide arrow, fixed-distance fallback)
  * Description  : WebXR immersive-ar session rendered with Three.js
  *                WebGPURenderer (session feature 'webgpu', XRGPUBinding).
  *                Every frame, the ARCore camera pose is turned into a
@@ -35,6 +35,7 @@ import {
   GUIDE_ARROW, GUIDE_MODE, guideArrowMode, smoothAngle
 } from '../guidance/ar-guidance.mjs';
 import { bearingOf } from '../core/geometry.mjs';
+import { arrowShapes } from './arrow-model.mjs';
 
 /** Reference spaces in preference order; 'local' is always granted. */
 const REFERENCE_SPACE_TYPES = ['local-floor', 'local'];
@@ -277,10 +278,21 @@ export class ARGuide {
     if (camera) this.guidance.confirmLiftExit(camera.position);
   }
 
-  /** New route after rerouting. */
-  setRoute(route) {
+  /**
+   * setRoute
+   * --------
+   * New route after rerouting, or to a new destination (« Sortie de
+   * secours »: the pin moves to the exit; the next stop of a visit). Its
+   * arrival is announced again (onArrive).
+   *
+   * @param {Object} route – Router result.
+   * @param {Object} [destination] – New destination place (default: the same).
+   */
+  setRoute(route, destination = this.destination) {
     this.route = route;
+    this.destination = destination;
     this.guidance.setRoute(route);
+    this.arrivedNotified = false;
   }
 
   #sessionOptions(mode) {
@@ -421,11 +433,14 @@ export class ARGuide {
     this.destinationPin.visible = false;
     this.planInner.add(this.destinationPin);
 
-    // Floating guide arrow, in AR world coordinates (follows the phone)
-    this.guideArrow = createGuideArrow();
+    // Floating guide arrow, in AR world coordinates (follows the phone);
+    // the shape of assets/models/arrow.gltf once loaded
+    const guideArrow = createGuideArrow();
+    this.guideArrow = guideArrow;
     this.guideArrow.visible = false;
     this.guideArrowPose = null;
     this.scene.add(this.guideArrow);
+    arrowShapes.applyTo(guideArrow, () => this.guideArrow === guideArrow);
   }
 
   /**
@@ -767,7 +782,9 @@ export function createTurnArrow() {
  * everything (no depth test) so walls and occluders never hide it.
  * userData.setMode(mode, time, turnDeg) fades colour / transparency, sets
  * the tilt, leans into the turn, and plays the pop-in and the pulse; a soft
- * shadow floats under it.
+ * shadow floats under it. userData.setShape(geometry) gives it the shape of
+ * the arrow model (xr/arrow-model.mjs), same materials and animation;
+ * userData.shape says which one it has ('built-in' or 'model').
  *
  * @returns {THREE.Group}
  */
@@ -852,6 +869,24 @@ export function createGuideArrow() {
 
   /** Next setMode() starts the "pop" animation again (new guidance). */
   group.userData.appear = () => { appearAt = null; };
+
+  /**
+   * The shape of the arrow model (its own copy): the body and the white rim
+   * take it; the built-in shape is released.
+   *
+   * @param {THREE.BufferGeometry} shape
+   * @returns {boolean} True when the arrow changed shape.
+   */
+  group.userData.shape = 'built-in';
+  group.userData.setShape = (shape) => {
+    if (!shape || !shape.getAttribute || !shape.getAttribute('position')) return false;
+    const previous = body.geometry;
+    body.geometry = shape;
+    rim.geometry = shape;
+    if (previous !== shape) previous.dispose();
+    group.userData.shape = 'model';
+    return true;
+  };
 
   /**
    * @param {string} mode – GUIDE_MODE value.

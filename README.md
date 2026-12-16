@@ -3,9 +3,10 @@
 **Walk the real SUP'COM building in 3D, or let your phone guide you there.**
 Pick any room on any of the four floors; walk to it yourself in first person
 (keyboard, mouse or touch), or follow a 3D arrow on the camera image or in
-augmented reality. WebGPU only, works offline, nothing to install.
+augmented reality. WebGPU only, works offline, nothing to install (it can
+be added to the home screen from its menu).
 
-[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v4.7.1` ·
+[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v5.0.0` ·
 [Changelog](CHANGELOG.md) · [Attribution](ATTRIBUTION.md)
 
 | | |
@@ -47,6 +48,20 @@ Direct links: [Accueil → B2-05 (two floors up)](https://indoor-wayfinder-lyart
   `npm run import-plans`).
 - **Routes** — Dijkstra on a 25 cm grid over the four floors, through doors,
   stairs and lifts; *Sans escaliers* uses lifts only; French turn-by-turn steps.
+- **Emergency exit** — the red button (map, camera mode, AR, linked phone,
+  home-screen shortcut): the nearest exit on foot, by the stairs, never the
+  lift. With no known position the Scanner opens first.
+- **Visit of several places** — menu ☰ → *Visite de plusieurs lieux*: 2 to 6
+  places in the shortest order from the start; each stop reached leads to
+  the next.
+- **Undo / redo** — ↶ / ↷ (Ctrl+Z / Ctrl+Y) for the start, destination and
+  options chosen.
+- **QR cards** — the route card names the next card to scan, the camera mode
+  reads the cards on the way, and menu ☰ → *Cartes QR à imprimer* prints
+  them, 6 per A4 page.
+- **Picks up where you were** — the last position stays on the device for
+  12 h: *Continuer* or *Rescanner*.
+- **Forgiving search** — `b205`, `B2 05`, `amfi`, `khaldon`, `amphi khal`…
 - **Doors, lifts and stairs have a state** — menu ☰ → *État du bâtiment*:
   entrances open, closed or on opening hours; lifts and stairs out of service;
   closed rooms. Routes adapt at once.
@@ -68,7 +83,23 @@ Direct links: [Accueil → B2-05 (two floors up)](https://indoor-wayfinder-lyart
   AR session and shows every WebXR Device API feature at work on the phone
   (hit test, anchors, depth, planes, image tracking, light, camera access…),
   then a verdict per feature.
-- **Offline PWA** — module Service Worker caching the app and the building.
+- **Installable, offline PWA** — module Service Worker caching the app and
+  the building (the cache is named after a hash of the files); menu ☰ →
+  *Installer l'application*; home-screen shortcuts *Sortie de secours* and
+  *Scanner*; a « Hors ligne » tag, and an offline page for a page that is
+  not kept on the device.
+
+## Design patterns of the report
+
+| Pattern | Where |
+|---|---|
+| **Observer** — `subscribe` / `notify`; a failing subscriber never stops the others | `src/scripts/core/observable.mjs`, extended by the compass, GPS, scanner, access states, phone link, wake lock, `NavigationService`, `CommandHistory` |
+| **Strategy** — the cost of stairs and lifts | `src/scripts/core/strategies.mjs`: shortest, no stairs, evacuation (stairs only) |
+| **Facade** — start, destination, route, distances, without the DOM | `src/scripts/app/navigation-service.mjs` (`NavigationService`) |
+| **Command** — undo / redo of the choices | `src/scripts/core/commands.mjs` (`CommandHistory`) |
+
+Route search: Dijkstra with a binary heap (`src/scripts/core/router.mjs`);
+A* only with `?astar`.
 
 ## Where the rendering and WebXR happen
 
@@ -87,22 +118,30 @@ Direct links: [Accueil → B2-05 (two floors up)](https://indoor-wayfinder-lyart
 
 ```
 project-root/
+├── .github/workflows/       pages.yml: tests, then GitHub Pages
 ├── docs/                    technical doc, user manual, design notebook, QR codes
 ├── src/
-│   ├── assets/              buildings/<id>/ (building.json, map.json), icons
+│   ├── assets/              buildings/<id>/ (building.json, map.json), icons,
+│   │                        models/arrow.gltf, screenshots
 │   ├── scripts/
 │   │   ├── main.mjs         entry point (short): checks WebGPU, starts the app
-│   │   ├── app/             controller
-│   │   ├── core/            building, loader, router, access states, stairwells, room types
+│   │   ├── app/             controller, NavigationService (facade), PWA, offline page
+│   │   ├── core/            building, loader, router, strategies, access states,
+│   │   │                    observable, commands, evacuation, QR checkpoints,
+│   │   │                    visit planner, search ranking, session store…
 │   │   ├── render/          animation loop, WebGPU, map view, building/, immersive/
 │   │   ├── xr/              WebXR AR session, camera mode, feature lab, phone companion
-│   │   ├── link/            phone ↔ PC real-time link (MQTT over WebSocket)
+│   │   ├── link/            phone ↔ PC real-time link (MQTT over WebSocket), quality
 │   │   ├── guidance/        localisation, route path, voice
-│   │   ├── sensors/ · ui/ · diagnostic/
-│   │   ├── tools/           plan import, precache list (Node)
+│   │   ├── sensors/         compass, GPS, QR, plaques, vibration, wake lock
+│   │   ├── ui/              one module per screen: search, menu, route card, visit…
+│   │   ├── diagnostic/
+│   │   ├── tools/           plan import, precache list, header and release checks,
+│   │   │                    arrow model (Node)
 │   │   └── tests/           Node tests
 │   ├── styles/*.css
 │   ├── index.html           module scripts in <head>
+│   ├── phone.html · xr-lab.html · diagnostic.html · qr-cards.html · offline.html
 │   ├── sw.mjs               Service Worker
 │   └── manifest.webmanifest
 ├── ATTRIBUTION.md · CHANGELOG.md · README.md · package.json
@@ -112,23 +151,42 @@ project-root/
 
 ```bash
 npm run serve          # http://localhost:8000 (serves src/)
-npm test               # 115 Node tests, no browser needed
+npm test               # 344 Node tests, no browser needed (about 3 min)
 npm run import-plans   # re-import the plans into src/assets/buildings/supcom/map.json
-npm run precache       # refresh the Service Worker's file list
+npm run precache       # refresh the Service Worker's file list and cache name
+npm run check-headers  # every file of src/ opens with its full header
+npm run check-release  # one version everywhere, CHANGELOG, document links
 ```
 
-Deploy: `npx vercel --prod --yes` (`vercel.json` serves `src/`). After changing a
-cached file, bump `CACHE_NAME` in `src/sw.mjs` and run `npm run precache`.
+After changing a file of `src/`, run `npm run precache`: the cache name
+follows a hash of the files, so phones get the new version (a test fails
+while it is stale).
 
-**On a phone** the camera and AR need HTTPS (use the live demo). AR mode on the
-Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu ☰ →
-*Diagnostic AR* checks everything ([setup guide](docs/demo-phone-setup.md)).
+Deploy: `npx vercel --prod --yes` (`vercel.json` serves `src/`). GitHub Pages:
+`.github/workflows/pages.yml` runs the tests, then publishes `src/`, on each
+push to `main`, once *Settings → Pages → Source* is set to *GitHub Actions*.
+
+**On a phone** the camera and AR need HTTPS: open an HTTPS deployment (the
+live demo, or your own `npx vercel deploy --prod`), not `npm run serve`.
+A QR made on `http://localhost:8000` holds a localhost link that the phone
+cannot open, and a plain `http://<PC address>:8000` page gets no WebGPU and
+no AR in Chrome. On HTTPS the PC and the phone only need Internet, each its
+own (the link goes through the public relay), so the phone can walk
+anywhere. AR mode on the Samsung S23 also needs
+`chrome://flags/#webxr-webgpu-binding` enabled — menu ☰ → *Diagnostic AR*
+checks everything ([setup guide](docs/demo-phone-setup.md)).
 
 ## Verified
 
-- **115 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab, phone ↔ PC link and calibration,
+- **344 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab, phone ↔ PC link and calibration,
   walkability (routes never inside a wall, room entries by doorways),
-  stairwells, AR guidance, camera mode, voice, diagnostic, QR decoding.
+  stairwells, AR guidance, camera mode, voice, diagnostic, QR decoding;
+  since 5.0.0 also the design patterns, the emergency exit, QR cards,
+  visit planner, search, the screens (on a fake DOM), the real Service
+  Worker (offline, offline page), installation, headers and release.
+- **5.0.0 in Chrome** (WebGPU): emergency exit, visit of several places,
+  QR cards and their print page, installation offered, network cut and
+  server stopped (offline tag, offline page, app opened from the cache).
 - **Simulated player, 30 routes on all floors** (every frame of the walk, from
   the entrance and the reception): 29/29 destinations reached, stairs climbed
   flight by flight, lift-only routes included; two independent QA agents'
@@ -143,6 +201,12 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
   disconnection. Measured in the page: 3.000 m walked → 3.000 m in 3D,
   3 m + 90° turn + 2 m within 2 cm and 0.4°, walker 6–9 cm behind at 1 m/s.
   Plan scale checked on the stairs: treads 0.309 m (standard 0.28–0.32 m).
+- **Real phone, 16 December 2026** (Android, Chrome, HTTPS test deployment of
+  5.0.0, outside SUP'COM): the QR of *Relier un téléphone (AR)* opened on the
+  phone, PC and phone linked through the relay (about 0.7 s), AR started and
+  the figure on the PC followed the phone. Same day, two separate Chromes
+  (one as the PC, one as an Android phone) on that deployment: pairing
+  through the real relay, calibration, 4 m of AR poses → 4.28 m in the walk.
 
 ## Known limits
 
@@ -160,6 +224,15 @@ Samsung S23 also needs `chrome://flags/#webxr-webgpu-binding` enabled — menu �
 - Room numbers come from the plan import (numbered clockwise around each
   block), not all checked on site: check that the door named in the app is
   the real one before a field test.
+- 5.0.0 was tried on a real phone outside SUP'COM only: a walk inside the
+  building, installation, offline use, the *Scanner* shortcut and reopening
+  the camera mode after *Quitter* (headless Chrome's fake camera cannot) are
+  still to try there. The GitHub Pages workflow had not run before this push.
+- Relay start: the app waits 6 s for a relay, and the public relays sometimes
+  take longer (HiveMQ answered in 6–13 s, EMQX in 1–7.5 s on 16 December):
+  the PC then shows « Relais injoignable » — click *Relier un téléphone (AR)*
+  again. A phone that misses the PC's relay in time may join the other one
+  and stay on « En attente du PC… »: reload the phone page.
 
 ## QR codes
 
@@ -169,3 +242,6 @@ ready-made cards in [`docs/qr-codes/`](docs/qr-codes/), a printable board in
 `?depart=…&destination=…`. **In the app (v4.5.0)**: choose any start, then
 **QR** in the start chip shows that place's QR code (a link
 `?depart=…[&destination=…]`), to scan with the phone or print for the door.
+**Since v5.0.0**: menu ☰ → *Cartes QR à imprimer* (`src/qr-cards.html`)
+prints the building's 15 cards, 6 per A4 page, each with its link
+`?depart=ID`; the route card names the next card to scan on the way.

@@ -1,37 +1,51 @@
 /**
  * ==========================================================================
- * Module       : survey.js
+ * Module       : core/survey-store.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-12
- * Modified     : 2026-11-12
- * Version      : 3.0.0 (survey mode)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (Observer base class, storage injected for the Node tests; survey mode)
  * Description  : On-site survey store. The SUP'COM CAD plans give the walls,
  *                doors and rooms but not the room names, and a few doorways
  *                are missing. While walking the building, the team names
  *                rooms and records missing passages; entries are kept in
  *                localStorage and exported in the assets/campus/
  *                corrections.json format consumed by scripts/build-campus.mjs
- *                (Command pattern: each edit is an undoable entry).
+ *                (Command pattern: each edit is an undoable entry;
+ *                Observer pattern: subscribe(() => …) after every change).
  * ==========================================================================
  */
 
+import { Observable } from './observable.mjs';
+
 const STORAGE_KEY = 'indoor-wayfinder.survey.v1';
 
-export class SurveyStore {
-  constructor() {
+export { STORAGE_KEY as SURVEY_STORAGE_KEY };
+
+/** localStorage, or null where the browser refuses it (private mode, sandboxed frame). */
+function browserStorage() {
+  try {
+    return globalThis.localStorage || null;
+  } catch {
+    return null;
+  }
+}
+
+export class SurveyStore extends Observable {
+  /**
+   * @param {Object} [options]
+   * @param {Storage|null} [options.storage] – Where the entries are kept
+   *        (localStorage in the browser, a stand-in in the Node tests).
+   */
+  constructor({ storage = browserStorage() } = {}) {
+    super('survey');
+    this.storage = storage || null;
     this.names = {};
     this.passages = [];
     this.history = [];
-    this.listeners = new Set();
     this.#load();
-  }
-
-  /** @param {Function} listener – () on every change. */
-  subscribe(listener) {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
   }
 
   /** @returns {number} Number of surveyed entries. */
@@ -110,9 +124,9 @@ export class SurveyStore {
 
   #load() {
     try {
-      const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      this.names = data.names || {};
-      this.passages = data.passages || [];
+      const data = JSON.parse((this.storage && this.storage.getItem(STORAGE_KEY)) || '{}');
+      this.names = data.names && typeof data.names === 'object' ? data.names : {};
+      this.passages = Array.isArray(data.passages) ? data.passages : [];
     } catch (error) {
       this.names = {};
       this.passages = [];
@@ -121,11 +135,11 @@ export class SurveyStore {
 
   #save() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ names: this.names, passages: this.passages }));
+      if (this.storage) this.storage.setItem(STORAGE_KEY, JSON.stringify({ names: this.names, passages: this.passages }));
     } catch (error) {
       // Private mode / storage full: keep the in-memory copy
     }
-    for (const listener of this.listeners) listener();
+    this.notify();
   }
 }
 

@@ -1,18 +1,27 @@
 /**
  * ==========================================================================
- * Module       : scanner.js
+ * Module       : sensors/qr-scanner.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-11-18
- * Version      : 3.5.1 (QR camera reader, camera retries, explained errors)
+ * Modified     : 2026-12-15
+ * Version      : 5.0.0 (watch: QR codes read on a camera image already open — the camera guidance — without a second camera; Observer base class, several observers, repeat filter tested in Node; a photo missed by the native detector is tried with jsQR; QR camera reader, camera retries, explained errors)
  * Description  : Reads QR codes from the device camera. Uses the native
  *                BarcodeDetector API when available (Chrome Android 83+),
  *                and falls back to the jsQR library loaded from jsDelivr.
- *                Emits detected QR data via a callback (Observer-style).
+ *                Observer pattern (core/observable.mjs): subscribe(fn) for
+ *                every code read; onDetect(fn) keeps its v4 meaning (one
+ *                callback, replaced by the next call). The same code seen
+ *                again within 2 s is reported once (DetectionFilter).
+ *                watch(video, canvas) reads the codes of a video another
+ *                module opened (the camera guidance shows the QR cards on
+ *                the way): no getUserMedia, a slower pace and smaller
+ *                frames, and stop() leaves that camera running.
  * ==========================================================================
  */
+
+import { Observable } from '../core/observable.mjs';
 
 // ---------------------------------------------------------------------------
 // jsQR fallback – loaded from the import map in index.html
@@ -44,6 +53,17 @@ async function loadJsQR() {
     throw new Error('Cannot load QR scanner library');
   }
 }
+
+// ===========================================================================
+// Pace of the reading
+// ===========================================================================
+
+/** ms between two reads on the scan screen (≈ 6–7 per second). */
+export const SCAN_INTERVAL_MS = 150;
+/** ms between two reads of the camera guidance's image (its 3D arrow comes first). */
+export const WATCH_INTERVAL_MS = 400;
+/** Longest side (px) of a frame read while watching: a card held 1–2 m away stays readable. */
+export const WATCH_MAX_SIDE = 960;
 
 // ===========================================================================
 // Camera start: settings to try, and what to tell the user when it fails
@@ -129,6 +149,51 @@ export function describeCameraError(name) {
 }
 
 // ===========================================================================
+// Repeat filter: the camera sees the same code on many frames in a row
+// ===========================================================================
+
+/**
+ * DetectionFilter
+ * ---------------
+ * Lets a code through once, then ignores it while it stays in view: the
+ * same value seen again within `cooldownMs` of its last report is dropped.
+ * A different code always goes through.
+ */
+export class DetectionFilter {
+  /**
+   * @param {Object} [options]
+   * @param {number} [options.cooldownMs=2000] – Minimum ms between two reports of the same value.
+   * @param {Function} [options.now=Date.now] – Clock (ms), injected by the tests.
+   */
+  constructor({ cooldownMs = 2000, now = Date.now } = {}) {
+    this.cooldownMs = cooldownMs;
+    this.now = now;
+    this.reset();
+  }
+
+  /** Forgets the last value (a new scan session starts). */
+  reset() {
+    this.lastValue = null;
+    this.lastTime = -Infinity;
+  }
+
+  /**
+   * accept
+   * ------
+   * @param {string} value – Raw content of the code read.
+   * @returns {boolean} True when the value must be reported.
+   */
+  accept(value) {
+    if (typeof value !== 'string' || value === '') return false;
+    const time = this.now();
+    if (value === this.lastValue && time - this.lastTime < this.cooldownMs) return false;
+    this.lastValue = value;
+    this.lastTime = time;
+    return true;
+  }
+}
+
+// ===========================================================================
 // QrScanner class
 // ===========================================================================
 
@@ -139,14 +204,14 @@ export function describeCameraError(name) {
  *
  * Usage:
  *   const scanner = new QrScanner();
- *   scanner.onDetect((qrData) => console.log('Scanned:', qrData));
- *   await scanner.start();   // opens camera, begins scanning
- *   scanner.stop();           // releases camera
+ *   scanner.subscribe((qrData) => console.log('Scanned:', qrData));
+ *   await scanner.start(video, canvas);   // opens camera, begins scanning
+ *   scanner.stop();                       // releases camera
  *
  * The scanner avoids reporting the same QR code twice in a row by
- * keeping a short cooldown per code value.
+ * keeping a short cooldown per code value (DetectionFilter).
  */
-export class QrScanner {
+export class QrScanner extends Observable {
   // --- DOM elements ---
   /** @type {HTMLVideoElement} Live camera feed (created internally) */
   #videoElement = null;
@@ -174,17 +239,11 @@ export class QrScanner {
   /** @type {MediaStream|null} Active camera MediaStream */
   #mediaStream = null;
 
-  /** @type {Function|null} Callback invoked when a QR code is read */
-  #onDetectCallback = null;
+  /** @type {Function|null} Unsubscribes the callback given to onDetect() */
+  #onDetectUnsubscribe = null;
 
-  /** @type {string|null} Last detected QR value (de-duplication) */
-  #lastDetectedValue = null;
-
-  /** @type {number} Timestamp of the last detection (ms) */
-  #lastDetectedTime = 0;
-
-  /** @type {number} Minimum ms between two identical detections */
-  #cooldownMs = 2000;
+  /** @type {DetectionFilter} Same code within 2 s → reported once */
+  #filter = new DetectionFilter({ cooldownMs: 2000 });
 
   /** @type {Promise<void>|null} Backend probe, awaited before start */
   #backendReady = null;
@@ -198,6 +257,15 @@ export class QrScanner {
   /** @type {number} Generation token used to cancel a pending start */
   #startGeneration = 0;
 
+  /** @type {boolean} False while watching a video another module opened */
+  #ownsStream = true;
+
+  /** @type {number} ms between two detection attempts */
+  #intervalMs = SCAN_INTERVAL_MS;
+
+  /** @type {number} Longest side (px) of the frames read */
+  #maxSide = Infinity;
+
   // -----------------------------------------------------------------------
   // Constructor
   // -----------------------------------------------------------------------
@@ -209,6 +277,7 @@ export class QrScanner {
    * appropriate scanning back-end.
    */
   constructor() {
+    super('qr-scanner');
     this.#backendReady = this.#detectBackend();
   }
 
@@ -224,11 +293,13 @@ export class QrScanner {
    * does not support the 'qr_code' format.
    */
   async #detectBackend() {
-    if ('BarcodeDetector' in window) {
+    // globalThis, not window: no ReferenceError where there is no window
+    const Detector = globalThis.BarcodeDetector;
+    if (typeof Detector === 'function') {
       try {
-        const formats = await BarcodeDetector.getSupportedFormats();
+        const formats = await Detector.getSupportedFormats();
         if (formats.includes('qr_code')) {
-          this.#nativeDetector = new BarcodeDetector({
+          this.#nativeDetector = new Detector({
             formats: ['qr_code']
           });
           console.log('[scanner] Using native BarcodeDetector');
@@ -250,12 +321,17 @@ export class QrScanner {
   /**
    * onDetect
    * --------
-   * Registers a callback that fires every time a QR code is read.
+   * Registers THE callback that fires every time a QR code is read: a new
+   * call replaces the previous callback (v4 behaviour). Use subscribe() to
+   * add observers next to it.
    *
-   * @param {Function} callback – fn(qrDataString)
+   * @param {Function|null} callback – fn(qrDataString); null removes it.
+   * @returns {Function} unsubscribe
    */
   onDetect(callback) {
-    this.#onDetectCallback = callback;
+    if (this.#onDetectUnsubscribe) this.#onDetectUnsubscribe();
+    this.#onDetectUnsubscribe = typeof callback === 'function' ? this.subscribe(callback) : null;
+    return this.#onDetectUnsubscribe || (() => false);
   }
 
   /**
@@ -287,8 +363,19 @@ export class QrScanner {
     if (typeof bitmap.close === 'function') bitmap.close();
 
     if (!this.#useJsQrFallback && this.#nativeDetector) {
-      const barcodes = await this.#nativeDetector.detect(canvas);
-      return barcodes.length > 0 ? barcodes[0].rawValue : null;
+      try {
+        const barcodes = await this.#nativeDetector.detect(canvas);
+        if (barcodes.length > 0) return barcodes[0].rawValue;
+      } catch (error) {
+        console.warn('[scanner] Native detection failed on the photo:', error);
+      }
+      // A small, tilted or pale code missed by the native detector: jsQR
+      // tries too (one photo, so the extra time does not matter)
+      try {
+        await loadJsQR();
+      } catch {
+        return null; // offline and never loaded: the native answer stands
+      }
     }
 
     if (!jsQRFunction) return null;
@@ -313,6 +400,9 @@ export class QrScanner {
     if (this.#isScanning) return; // already running
 
     const generation = ++this.#startGeneration;
+    this.#ownsStream = true;
+    this.#intervalMs = SCAN_INTERVAL_MS;
+    this.#maxSide = Infinity;
 
     this.#videoElement = videoElement;
     this.#canvasElement = canvasElement;
@@ -389,16 +479,65 @@ export class QrScanner {
 
     // Start scan loop
     this.#isScanning = true;
-    this.#lastDetectedValue = null;
+    this.#filter.reset();
     this.#lastDetectionAt = 0;
     console.log('[scanner] Scanning started');
     this.#scanLoop();
   }
 
   /**
+   * watch
+   * -----
+   * Reads the QR codes of a video another module opened and plays (the
+   * camera guidance): no second getUserMedia — a phone gives the rear
+   * camera to one stream at a time. Reads are slower and frames smaller,
+   * so the 3D arrow drawn over the same image keeps its frame rate.
+   * stop() ends the reading and leaves that camera running.
+   *
+   * @param {HTMLVideoElement} videoElement – A playing camera preview.
+   * @param {HTMLCanvasElement} canvasElement – Canvas to grab the frames
+   *        (may be off-screen).
+   * @param {Object} [options]
+   * @param {number} [options.intervalMs=WATCH_INTERVAL_MS] – ms between two reads.
+   * @param {number} [options.maxSide=WATCH_MAX_SIDE] – Longest side of a frame read (px).
+   * @returns {Promise<boolean>} True when the reading started; false when
+   *          the scanner is busy, the canvas has no 2D context, the decoder
+   *          cannot load, or stop() came first.
+   */
+  async watch(videoElement, canvasElement, { intervalMs = WATCH_INTERVAL_MS, maxSide = WATCH_MAX_SIDE } = {}) {
+    if (this.#isScanning || !videoElement || !canvasElement) return false;
+    const generation = ++this.#startGeneration;
+    const context = canvasElement.getContext('2d', { willReadFrequently: true });
+    if (!context) return false;
+
+    await this.#backendReady;
+    if (this.#useJsQrFallback) {
+      try {
+        await loadJsQR();
+      } catch {
+        return false;
+      }
+    }
+    if (generation !== this.#startGeneration || this.#isScanning) return false;
+
+    this.#videoElement = videoElement;
+    this.#canvasElement = canvasElement;
+    this.#canvasContext = context;
+    this.#ownsStream = false;
+    this.#intervalMs = intervalMs;
+    this.#maxSide = maxSide;
+    this.#isScanning = true;
+    this.#filter.reset();
+    this.#lastDetectionAt = 0;
+    console.log('[scanner] Watching the camera guidance image');
+    this.#scanLoop();
+    return true;
+  }
+
+  /**
    * stop
    * ----
-   * Stops the scan loop and releases the camera.
+   * Stops the scan loop and releases the camera (not a watched one).
    */
   stop() {
     this.#startGeneration++;
@@ -421,6 +560,7 @@ export class QrScanner {
    * Stops every camera track and detaches the video source.
    */
   #releaseMediaStream() {
+    if (!this.#ownsStream) return; // watching: the camera belongs to its opener
     if (this.#mediaStream) {
       this.#mediaStream.getTracks().forEach((track) => track.stop());
       this.#mediaStream = null;
@@ -463,21 +603,26 @@ export class QrScanner {
     const videoHeight = this.#videoElement.videoHeight;
     if (!videoWidth || !videoHeight) return;
 
-    // Detect at ~6-7 fps, not on every display frame
+    // Detect at the reading pace (≈ 6-7 fps on the scan screen), not on
+    // every display frame
     const now = performance.now();
-    if (this.#isDetecting || now - this.#lastDetectionAt < 150) {
+    if (this.#isDetecting || now - this.#lastDetectionAt < this.#intervalMs) {
       return;
     }
     this.#lastDetectionAt = now;
 
-    // Draw the current video frame onto the hidden canvas
-    if (this.#canvasElement.width !== videoWidth) {
-      this.#canvasElement.width = videoWidth;
+    // Draw the current video frame onto the hidden canvas (scaled down
+    // while watching the camera guidance)
+    const scale = Math.min(1, this.#maxSide / Math.max(videoWidth, videoHeight));
+    const width = Math.round(videoWidth * scale);
+    const height = Math.round(videoHeight * scale);
+    if (this.#canvasElement.width !== width) {
+      this.#canvasElement.width = width;
     }
-    if (this.#canvasElement.height !== videoHeight) {
-      this.#canvasElement.height = videoHeight;
+    if (this.#canvasElement.height !== height) {
+      this.#canvasElement.height = height;
     }
-    this.#canvasContext.drawImage(this.#videoElement, 0, 0);
+    this.#canvasContext.drawImage(this.#videoElement, 0, 0, width, height);
 
     this.#detectQrCode();
   }
@@ -538,30 +683,15 @@ export class QrScanner {
   /**
    * #handleDetection  (private)
    * ----------------------------
-   * Handles a newly detected QR value. Applies a cooldown to avoid
-   * firing the callback dozens of times for the same code.
+   * Handles a newly detected QR value. The repeat filter avoids notifying
+   * the observers dozens of times for the same code.
    *
    * @param {string} value – The raw QR code content.
    */
   #handleDetection(value) {
-    const now = Date.now();
-
-    // De-duplicate: ignore if same value was detected recently
-    if (
-      value === this.#lastDetectedValue &&
-      now - this.#lastDetectedTime < this.#cooldownMs
-    ) {
-      return;
-    }
-
-    this.#lastDetectedValue = value;
-    this.#lastDetectedTime = now;
-
+    if (!this.#filter.accept(value)) return;
     console.log('[scanner] QR detected:', value);
-
-    if (this.#onDetectCallback) {
-      this.#onDetectCallback(value);
-    }
+    this.notify(value);
   }
 }
 

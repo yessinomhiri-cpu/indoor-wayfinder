@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : interior.js
+ * Module       : render/building/interior.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-26
- * Modified     : 2026-12-03
+ * Modified     : 2026-12-16
  * Version      : 4.3.0 (staircases, openings over the stairwells; furniture, doors and name plates, tiled floors, LED ceilings for the walk; exact room regions from the plans)
  * Description  : Daylight interior of each SUP'COM floor for the cut-away
  *                3D view, generated from assets/campus/supcom.json:

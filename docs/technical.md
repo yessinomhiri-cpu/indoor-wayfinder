@@ -1,6 +1,6 @@
 # Documentation technique — Indoor Wayfinder
 
-**Version :** 4.3.0 — escaliers praticables, portes ajustées aux murs ; portes fermées qui s'ouvrent à l'approche, arrivée à la porte, navigation fiabilisée ; arborescence du superviseur, boucle d'animation, bâtiments génériques, états des portes, visite 3D à la première personne, intérieurs meublés, interface reconstruite
+**Version :** 5.0.0 — patrons du cahier des charges dans le code (Observer, Façade `NavigationService`, Commande), sortie de secours, cartes QR du trajet et à imprimer, visite de plusieurs lieux, dernière position, PWA installable et hors ligne, recherche tolérante, en-têtes et version vérifiés (§ 13) ; 4.3.0 — escaliers praticables, portes ajustées aux murs ; portes fermées qui s'ouvrent à l'approche, arrivée à la porte, navigation fiabilisée ; arborescence du superviseur, boucle d'animation, bâtiments génériques, états des portes, visite 3D à la première personne, intérieurs meublés, interface reconstruite
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
 
@@ -21,8 +21,11 @@ augmentée WebXR orienté par la boussole.
 | Localisation | QR (`getUserMedia` + `BarcodeDetector` / jsQR 1.4.0), GPS extérieur (Geolocation) |
 | Orientation | DeviceOrientation absolu (`deviceorientationabsolute`) |
 | Données | `src/assets/buildings/<id>/` : profil `building.json` + plan `map.json` généré par `src/scripts/tools/import-plans.mjs` (`npm run import-plans`) |
-| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v4.3.1` |
-| Hébergement | HTTPS : Vercel (actif) ; GitHub Pages (à activer par le propriétaire du dépôt, accès admin requis) |
+| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v5.0.0-<empreinte>` (empreinte des fichiers, `npm run precache`), page `src/offline.html` |
+| Installation | Manifeste (raccourcis « Sortie de secours » et « Scanner »), `beforeinstallprompt` gardé pour le menu |
+| Stockage local | `localStorage` : dernière position (12 h au plus), voix, états du bâtiment, relevés |
+| Patrons | Observer (`core/observable.mjs`), Strategy (`core/strategies.mjs`), Façade (`app/navigation-service.mjs`), Commande (`core/commands.mjs`) |
+| Hébergement | HTTPS : Vercel (actif) ; GitHub Pages par le workflow `.github/workflows/pages.yml` (prêt ; le propriétaire du dépôt doit choisir « GitHub Actions » dans Settings → Pages) |
 
 Aucune ligne du code de l'application ne crée d'autre contexte que WebGPU : `src/scripts/render/webgpu.mjs`
 ne construit un `WebGPURenderer` que si `navigator.gpu.requestAdapter()`
@@ -33,18 +36,26 @@ backend WebGPU.
 
 ```
 project-root/
+├── .github/workflows/pages.yml   npm test, puis publication de src/ sur GitHub Pages
 ├── docs/                         documentation, QR codes, captures
 ├── src/
 │   ├── assets/
 │   │   ├── buildings/index.json  liste des bâtiments
-│   │   ├── buildings/supcom/     building.json (profil), map.json (plan généré), corrections.json
-│   │   └── icons/                icônes PWA
+│   │   ├── buildings/supcom/     building.json (profil, 15 cartes QR), map.json (plan généré), corrections.json
+│   │   ├── icons/                icônes PWA
+│   │   ├── models/arrow.gltf     flèche de guidage (produite par tools/make-arrow-model.mjs)
+│   │   └── screenshots/          captures du manifeste
 │   ├── scripts/
 │   │   ├── main.mjs              point d'entrée court : vérifie WebGPU, lance l'application
-│   │   ├── app/                  app.mjs (contrôleur / façade), boot-guard.mjs
+│   │   ├── app/                  app.mjs (contrôleur), navigation-service.mjs (façade),
+│   │   │                         pwa.mjs (mises à jour, installation, réseau), offline-page.mjs,
+│   │   │                         boot-guard.mjs
 │   │   ├── core/                 building.mjs (BuildingMap), building-loader.mjs, router.mjs,
 │   │   │                         strategies.mjs, route-steps.mjs, geometry.mjs, access.mjs,
-│   │   │                         room-types.mjs, survey-store.mjs
+│   │   │                         room-types.mjs, survey-store.mjs, stairwells.mjs, auto-locate.mjs,
+│   │   │                         place-link.mjs ; v5 : observable.mjs, commands.mjs,
+│   │   │                         evacuation.mjs, checkpoints.mjs, session-store.mjs,
+│   │   │                         visit-planner.mjs, qr-cards.mjs, search-rank.mjs
 │   │   ├── render/               animation-loop.mjs (boucle d'animation), webgpu.mjs (renderer),
 │   │   │   │                     map-view.mjs (vue 3D), labels.mjs
 │   │   │   ├── building/         exterior, interior, furniture, doorways, doors, textures,
@@ -52,21 +63,33 @@ project-root/
 │   │   │   └── immersive/        immersive-view (visite 3D), player-controls, route-ribbon
 │   │   ├── xr/                   ar-session.mjs (WebXR Device API), camera-guide.mjs,
 │   │   │                         feature-lab.mjs, xr-features.mjs, image-target.mjs,
-│   │   │                         phone-companion.mjs (téléphone relié)
-│   │   ├── link/                 mqtt-socket.mjs, phone-link.mjs (lien téléphone ↔ PC)
-│   │   ├── guidance/             ar-guidance, route-path, route-follower, nav-format, voice,
-│   │   │                         phone-pose (calage du téléphone sur le plan)
-│   │   ├── sensors/              geo.mjs (boussole, GPS), qr-scanner.mjs
-│   │   ├── ui/                   search-results, immersive-hud, access-panel, phone-pairing
+│   │   │                         phone-companion.mjs (téléphone relié), guide-renderer.mjs,
+│   │   │                         arrow-model.mjs (flèche glTF)
+│   │   ├── link/                 mqtt-socket.mjs, phone-link.mjs (lien téléphone ↔ PC),
+│   │   │                         link-quality.mjs, phone-requests.mjs
+│   │   ├── guidance/             ar-guidance, ar-guide, route-path, route-follower, nav-format,
+│   │   │                         voice, phone-pose (calage du téléphone sur le plan)
+│   │   ├── sensors/              geo.mjs (boussole, GPS), qr-scanner.mjs, plaque-reader.mjs,
+│   │   │                         haptics.mjs (vibrations), wake-lock.mjs (écran allumé)
+│   │   ├── ui/                   un module par écran : search-results, destination-sheet, menu,
+│   │   │                         route-panel, nav-card, minimap, scan-overlay, ar-hud, camera-hud,
+│   │   │                         visit-sheet, resume-banner, history-controls, toast, focus-trap,
+│   │   │                         survey-panel, immersive-hud, access-panel, phone-pairing,
+│   │   │                         place-qr, qr-cards-page
 │   │   ├── diagnostic/           diagnostic.mjs
-│   │   ├── tools/                import-plans.mjs, update-precache.mjs (Node, non chargés)
-│   │   └── tests/                *.test.mjs (node --test)
+│   │   ├── tools/                import-plans.mjs, update-precache.mjs, precache-list.mjs,
+│   │   │                         check-headers.mjs, check-release.mjs, make-arrow-model.mjs,
+│   │   │                         image-size.mjs (Node, non chargés)
+│   │   └── tests/                *.test.mjs (node --test), fake-dom.mjs (faux DOM)
 │   ├── styles/                   tokens, base, controls, shell, route-card, search, walk,
-│   │                             guidance, camera, scan, access, fallback, accessibility, diagnostic
+│   │                             guidance, camera, scan, access, fallback, accessibility, diagnostic,
+│   │                             pair, phone, xr-lab, visit, qr-cards, offline
 │   ├── index.html                scripts `type="module"` dans le <head>, import map
-│   ├── diagnostic.html
+│   ├── phone.html · xr-lab.html · diagnostic.html
+│   ├── qr-cards.html             cartes QR à imprimer
+│   ├── offline.html              page hors ligne
 │   ├── sw.mjs                    Service Worker module
-│   └── manifest.webmanifest
+│   └── manifest.webmanifest      raccourcis « Sortie de secours » et « Scanner »
 ├── ATTRIBUTION.md · CHANGELOG.md · README.md · package.json
 ```
 
@@ -140,10 +163,16 @@ alias QR ou point `{ level, x, y }` (toucher sur le plan, GPS).
 
 - Graphe : nœuds = cellules praticables des 4 niveaux, 8 voisins, coût =
   longueur × pénalité de proximité au mur ; arêtes verticales aux connecteurs.
-- **Dijkstra** avec tas binaire ; heuristique euclidienne admissible (A*)
-  activable (`useHeuristic`).
+- **Dijkstra** avec tas binaire, **par défaut** ; l'heuristique euclidienne
+  admissible (A*) n'est prise qu'avec `?astar` dans l'adresse. `Router.algorithm`
+  et chaque résultat nomment l'algorithme et le nombre de cellules
+  explorées ; un test vérifie que les deux donnent le même coût.
 - **Stratégies** : `ShortestPathStrategy` (escalier 7 m / niveau, ascenseur
-  15 m + 3 m / niveau) et `AvoidStairsStrategy` (ascenseurs seulement).
+  15 m + 3 m / niveau), `AvoidStairsStrategy` (ascenseurs seulement) et
+  `EvacuationStrategy` (escaliers seulement, jamais l'ascenseur, § 13.2).
+- `findNearest(from, candidates)` : le plus proche d'une liste de lieux en
+  une seule recherche (sortie de secours) ; `distancesTo(from, placeIds)` :
+  Dijkstra arrêté au dernier lieu atteint (visite de plusieurs lieux).
 - Lissage par visibilité, découpage par niveau, consignes : « Marchez 22 m
   vers le Sud-Ouest », « Prenez l'escalier (Bloc A) jusqu'à l'étage 3 ».
 - `distancesFrom(from)` : une seule passe vers tous les lieux (≈ 0,3 s) pour la
@@ -202,7 +231,7 @@ revient à la vue 3D (`onViewModeChange` met à jour la barre d'outils).
 
 Le bouton **3D** et les onglets d'étage montrent la même maquette de jour,
 coupée : le bâtiment extérieur est un `ClippingGroup` (plan de coupe WebGPU,
-ombres coupées aussi) coupé à `niveau × 3,6 m + 2,2 m`, et `CampusInterior`
+ombres coupées aussi) coupé à `niveau × 3,6 m + 2,2 m`, et `BuildingInterior`
 (`src/scripts/render/building/interior.mjs`) affiche l'intérieur de l'étage choisi. « Tous » empile les
 quatre intérieurs sans l'enveloppe ; « Plan » garde le plan de nuit vu de
 dessus. Chaque étage est construit à son premier affichage.
@@ -597,16 +626,31 @@ escalier une fois, demi-tour au plus toutes les 8 s, arrivée une fois) ;
 
 ### 7.3 Budget d'images de la vue 3D
 
-`CampusView3D.#frameInterval` : pleine vitesse si l'utilisateur touche la
+`MapView.frameInterval()` : pleine vitesse si l'utilisateur touche la
 carte ou si la caméra bouge (> 1 cm), 30 images/s pour les animations de
 l'itinéraire, 4 images/s sinon. Mesuré : 720 → 144 images en 5 s (carte
 immobile avec itinéraire), 720 → 20 (sans itinéraire).
 
 ### 7.4 Service Worker
 
-`activate` ne recharge plus les onglets (`client.navigate` supprimé) : la
-page se recharge une seule fois après une mise à jour, et attend la fin
-d'un guidage en cours (`registerServiceWorker` dans `app/app.mjs`, `type: 'module'`).
+- **Nom du cache** : `indoor-wayfinder-v<version>-<empreinte>`. `npm run
+  precache` (`tools/update-precache.mjs`, liste de `tools/precache-list.mjs`)
+  écrit la liste `APP_SHELL` et l'empreinte des fichiers dans `src/sw.mjs` :
+  tout fichier modifié nomme un nouveau cache, une mise à jour ne mélange
+  jamais deux déploiements ; un test échoue tant que la liste est périmée.
+- **Installation** : chaque fichier est relu sur le réseau
+  (`cache: 'reload'`), puis l'ancien cache est supprimé à l'activation.
+- **Requêtes** : navigation network-first ; sans réseau, la page gardée
+  (chaque page sous son propre chemin), sinon une redirection vers
+  `offline.html?page=<chemin>` (jamais pour `offline.html` elle-même, jamais
+  hors du site) ; ressources cache-first.
+- **Côté page** (`AppUpdates`, `app/pwa.mjs`, Service Worker `type: 'module'`) :
+  `activate` ne recharge pas les onglets ; la page se recharge une seule
+  fois quand un nouveau Service Worker prend la main, et attend la fin d'un
+  guidage en cours. À la première visite, « Application gardée sur
+  l'appareil » s'affiche quand tout est en cache.
+- Testé sur le vrai `sw.mjs`, exécuté dans un contexte `vm` avec un faux
+  cache et un faux réseau (`tests/service-worker.test.mjs`).
 
 ## 8. Boussole et GPS
 
@@ -622,7 +666,7 @@ d'un guidage en cours (`registerServiceWorker` dans `app/app.mjs`, `type: 'modul
 Bouton **Relevé** : toucher une salle → saisir le nom de la plaque ;
 **Passage manquant** : deux touchers de part et d'autre d'une porte absente du
 plan. Stockage local, annulation, **Exporter** → `corrections.json` à fusionner
-dans `assets/campus/`, puis relancer l'import.
+dans `src/assets/buildings/supcom/`, puis relancer l'import.
 
 ## 10. QR codes
 
@@ -637,14 +681,26 @@ du lieu, les modules sont entiers pour un décodage fiable. La planche
 `docs/qr-codes.html` interroge QuickChart pour imprimer toutes les salles d'un
 étage. Détail des fichiers : `docs/qr-codes/README.md`.
 
+**Dans l'application (v5.0.0).** `building.json` liste les 15 cartes du
+bâtiment (`qrCodes`). `core/checkpoints.mjs` raconte le trajet par ses
+cartes et donne la prochaine à scanner, en mètres de marche ; le mode
+caméra lit les cartes sur sa propre image. `src/qr-cards.html`
+(`core/qr-cards.mjs`, `ui/qr-cards-page.mjs`) les imprime, 6 par page A4,
+chacune avec le lien `…/?depart=ID` ; `?lieux=ID,ID` pour des lieux
+choisis. Le QR est dessiné par qrcode-generator 1.4.4 (déjà épinglé), sans
+service externe, et la page est gardée hors ligne.
+
 ## 11. Installation et vérifications
 
 ```bash
 git clone https://github.com/yessinomhiri-cpu/indoor-wayfinder.git
 cd indoor-wayfinder
 # aucune dépendance npm : Three.js et jsQR sont chargés depuis le CDN épinglé
-npm test                                    # 90 tests : routage, états d'accès, guidage AR, mode caméra, voix, diagnostic, extérieur
+npm test                                    # 344 tests (≈ 3 min) : routage, états d'accès, guidage AR, mode caméra, voix, diagnostic, extérieur, patrons, sortie de secours, visite, écrans, Service Worker, en-têtes, version
 npm run serve                               # sert src/ sur http://localhost:8000
+npm run precache                            # après toute modification de src/ : liste et nom du cache
+npm run check-headers                       # en-tête complet de chaque fichier de src/
+npm run check-release                       # une seule version partout, CHANGELOG, liens des documents
 ```
 
 **Sur le téléphone de démo :** `src/diagnostic.html` (menu → **Diagnostic AR**) vérifie HTTPS, Chrome Android, adaptateur WebGPU
@@ -660,7 +716,12 @@ de détection du sol et ancre. Procédure complète :
 ## 12. Déploiement
 
 HTTPS obligatoire (caméra, WebXR, WebGPU, Service Worker). Après une
-modification d'un fichier mis en cache, augmenter `CACHE_NAME` dans `src/sw.mjs` puis lancer `npm run precache`.
+modification d'un fichier de `src/`, lancer `npm run precache` : le nom du
+cache suit la version et l'empreinte des fichiers (§ 7.4), il n'y a plus
+de `CACHE_NAME` à changer à la main. Avant une nouvelle version : changer
+la version dans `package.json`, `app/app.mjs`, `sw.mjs`,
+`diagnostic/diagnostic.mjs`, le README, le CHANGELOG, les documents et
+`ATTRIBUTION.md`, puis `npm run check-release`.
 
 Déploiement actif (Vercel) :
 
@@ -670,10 +731,129 @@ vercel --prod --yes
 
 Adresse : <https://indoor-wayfinder-lyart.vercel.app>.
 
-GitHub Pages est demandé par le cahier des charges, mais le site
-`github.io/indoor-wayfinder` est encore en 404 : seul le propriétaire du
-dépôt (accès admin) peut l'activer dans **Settings → Pages → Deploy from a
-branch** ou, le site étant le dossier `src/`, par une action GitHub Pages qui
-publie `src/`. Une fois activé, le même site statique est servi en HTTPS ;
-aucun serveur applicatif n'est nécessaire. Sur Vercel, le dossier de sortie
-est `src/`.
+GitHub Pages est demandé par le cahier des charges. Le site étant le
+dossier `src/`, le workflow `.github/workflows/pages.yml` le publie : à
+chaque push sur `main` (ou à la demande), un premier job lance `npm test`
+(Node 26), puis un second publie `src/` tel quel
+(`actions/upload-pages-artifact`, `actions/deploy-pages`). Il reste au
+propriétaire du dépôt (accès admin) à choisir **GitHub Actions** dans
+**Settings → Pages → Source** ; le workflow n'a pas encore tourné. Une
+fois activé, le même site statique est servi en HTTPS ; aucun serveur
+applicatif n'est nécessaire. Sur Vercel, le dossier de sortie est `src/`.
+
+## 13. Nouveautés 5.0.0 (sprints 8 à 13)
+
+Toutes avec les technologies du cahier des charges (PWA, Service Worker,
+`localStorage`, WebXR, Vibration, Screen Wake Lock, BarcodeDetector et
+jsQR, modules ES6, Dijkstra, patrons) ; aucune nouvelle bibliothèque : le
+chargeur glTF est celui de Three.js r187.
+
+### 13.1 Patrons Observer, Façade et Commande
+
+- **Observer** — `Observable` (`core/observable.mjs`) : `subscribe`,
+  `unsubscribe`, `once`, `notify` ; l'erreur d'un abonné (synchrone ou
+  asynchrone) est signalée sans empêcher les autres d'être prévenus.
+  L'étendent `Compass`, `GpsTracker`, `QrScanner`, `SurveyStore`,
+  `AccessControl`, `LinkChannel`, `ScreenWakeLock`, `NavigationService`,
+  `CommandHistory` et `InstallPrompt`.
+- **Façade** — `NavigationService` (`app/navigation-service.mjs`) : départ,
+  destination, stratégie, itinéraire, phrase de la carte, distances en
+  cache, instantanés (`snapshot` / `restore`) ; aucun accès au DOM, testée
+  sur le vrai bâtiment. Ses changements sont notifiés (`NAV_CHANGE`).
+- **Commande** — `CommandHistory` (`core/commands.mjs`) :
+  `SelectDestinationCommand`, `SetStartCommand`, `ChangeStrategyCommand`,
+  `CancelRouteCommand`, `EvacuateCommand` ; chaque commande garde
+  l'instantané d'avant et s'annule en une étape. Boutons ↶ / ↷
+  (`ui/history-controls.mjs`), Ctrl+Z / Ctrl+Y jamais dans un champ de
+  texte ni pendant un guidage ; une annulation ne touche pas la position
+  suivie par l'AR ou le GPS.
+- `app.mjs` ne garde plus d'état de navigation : les écrans sont des
+  modules de `ui/`, testés sur un faux DOM (`tests/fake-dom.mjs`).
+
+### 13.2 Sortie de secours
+
+`core/evacuation.mjs` : la sortie la plus proche à pied, en une recherche
+(`Router.findNearest`), par les escaliers, jamais l'ascenseur
+(`EvacuationStrategy`). Les sorties sont les ouvertures des portes du plan
+vers l'air libre (`BuildingMap.exits` : 74 ouvertures, 36 portes ; une cour
+intérieure fermée par le bâtiment n'en est pas une) ; pendant une
+évacuation, les portes sur horaires s'ouvrent de l'intérieur, sur
+l'itinéraire comme dans la vue 3D. Points d'entrée : bouton rouge du plan,
+mode caméra, AR, téléphone relié (deux appuis en 4 s, `ConfirmTap`),
+raccourci de l'écran d'accueil (`?urgence=1`). Sans position, l'écran de
+scan s'ouvre et la sortie suit le QR lu ou le départ choisi (2 min) ; une
+position exacte de moins de 15 min sert de départ. Un départ corrigé
+pendant l'évacuation (carte QR, plaque, liste, plan) relance la recherche.
+
+### 13.3 Cartes QR du trajet
+
+`core/checkpoints.mjs` : les cartes de `building.json` (`qrCodes`) le
+long de l'itinéraire, la prochaine à scanner (« Prochain QR : …, dans
+14 m », en mètres de marche : `RoutePath.walked()` ne compte pas la volée
+de marches), jamais celle où l'on se trouve. Le mode caméra lit les cartes
+sur sa propre image (BarcodeDetector, sinon jsQR ; toutes les 400 ms,
+images de 960 px au plus) et repart de la carte lue par la même commande
+annulable qu'un scan.
+
+### 13.4 Dernière position
+
+`core/session-store.mjs` (`localStorage`) : la position, sa source et son
+heure, pour ce bâtiment seulement ; oubliée après 12 h. À l'ouverture
+suivante sans départ, `ui/resume-banner.mjs` propose « Continuer » ou
+« Rescanner » ; pour une position ancienne ou estimée (podomètre, AR, GPS),
+« Scanner le QR » passe en premier.
+
+### 13.5 Visite de plusieurs lieux
+
+`core/visit-planner.mjs` : 2 à 6 lieux ; matrice des coûts de marche
+orientés mesurée par Dijkstra (`Router.distancesTo`), puis tous les ordres
+essayés (720 au plus) : l'ordre le plus court est exact. « Revenir au
+départ » réordonne sans nouveau calcul. `VisitTour` enchaîne les étapes ;
+`ui/visit-sheet.mjs` est la feuille du menu.
+
+### 13.6 PWA : installation et hors ligne
+
+`app/pwa.mjs` : `InstallPrompt` garde `beforeinstallprompt` pour l'entrée
+du menu (la fenêtre s'ouvre dans le geste), suit `appinstalled` et le
+mode autonome ; sur iPhone, la marche à suivre. `watchNetworkStatus` :
+étiquette « Hors ligne » et messages. `withoutLaunchParams` retire
+`?depart`, `?destination`, `?urgence` et `?scan` de l'adresse une fois
+appliqués. `app/offline-page.mjs` : la page hors ligne n'ouvre que la page
+demandée du même site, et seulement au retour du réseau.
+
+### 13.7 Recherche
+
+`core/search-rank.mjs` (recherche et visite) : texte sans accents, codes
+comparés sans tiret ni espace (« b205 » = « B2-05 »), début de mot,
+plusieurs mots, fautes de frappe (distance de Damerau-Levenshtein
+restreinte : 1 faute dès 5 lettres, 2 dès 8) et sons du français (« ph »
+→ « f », « th » → « t », lettres doublées) ; aucune bibliothèque. Une
+recherche de code ne remonte pas de salles au hasard.
+
+### 13.8 Liaison téléphone
+
+`link/link-quality.mjs` : ping / pong toutes les 3 s, aller-retour lissé,
+pings perdus, liaison « muette » après 8 s ; une connexion MQTT muette
+depuis 50 s est fermée puis rouverte. `link/phone-requests.mjs` : sur le
+relais public (QoS 0), une requête est renvoyée toutes les 2,5 s jusqu'à
+la réponse (3 essais) et une répétition reçoit la même réponse sans
+refaire le travail. Le téléphone n'envoie que sa famille d'appareil.
+
+### 13.9 Capteurs et flèche glTF
+
+`sensors/wake-lock.mjs` (`ScreenWakeLock`) : écran gardé allumé pendant
+l'AR, le mode caméra et la liaison, repris après que la page a été
+masquée. `sensors/haptics.mjs` : motifs de vibration nommés, aucun avant le
+premier toucher. `src/assets/models/arrow.gltf` (240 sommets, produit par
+`tools/make-arrow-model.mjs`) est chargé à la demande par le `GLTFLoader`
+de Three.js r187 (`xr/arrow-model.mjs`) ; la forme intégrée reste en
+secours.
+
+### 13.10 Qualité du code
+
+`tools/check-headers.mjs` (`npm run check-headers`) : l'en-tête de chaque
+fichier de `src/` (Module = son chemin, dates réelles, version x.y.z).
+`tools/check-release.mjs` (`npm run check-release`) : la même version
+dans `package.json`, le code, le README, le CHANGELOG, les documents et
+`ATTRIBUTION.md`, et des liens de documents vers des fichiers qui
+existent. Les deux sont aussi des tests.

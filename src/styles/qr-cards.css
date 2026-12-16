@@ -1,0 +1,208 @@
+/**
+ * ==========================================================================
+ * Module       : styles/qr-cards.css
+ * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Team         : SUP'COM SIA – Indoor Wayfinder
+ * Authors      : Amin, Yassine, Oussema
+ * Created      : 2026-12-16
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0
+ * Description  : « Cartes QR à imprimer » (qr-cards.html): A4 pages of
+ *                2 × 3 cards of 90 × 88 mm with dashed cut lines; on screen
+ *                the same pages on a grey desk, one column on a phone; in
+ *                print the pages alone, one per sheet.
+ * ==========================================================================
+ */
+
+@page {
+  size: A4;
+  margin: 10mm;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #e5e7eb;
+  color: #0f172a;
+}
+
+/* ----- Header (screen only) ----- */
+
+.qr-cards-head {
+  max-width: 190mm;
+  margin: 0 auto;
+  padding: 20px 16px 8px;
+}
+
+.qr-cards-back {
+  color: #0369a1;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.qr-cards-head h1 {
+  margin: 10px 0 4px;
+  font-size: 1.5rem;
+}
+
+.qr-cards-summary {
+  margin: 0;
+  font-weight: 700;
+  color: #334155;
+}
+
+.qr-cards-warning {
+  margin: 8px 0 0;
+  font-weight: 700;
+  color: #b45309;
+}
+
+.qr-cards-warning[hidden] {
+  display: none;
+}
+
+.qr-cards-steps {
+  margin: 10px 0 12px;
+  padding-left: 1.3rem;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.qr-cards-print {
+  padding: 0.7rem 1.4rem;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #00d2ff 0%, #0077ff 100%);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qr-cards-print:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.qr-cards-print:focus-visible,
+.qr-cards-back:focus-visible {
+  outline: 3px solid #0ea5e9;
+  outline-offset: 3px;
+}
+
+/* ----- Pages and cards ----- */
+
+.qr-cards {
+  padding: 8px 0 32px;
+}
+
+.qr-page {
+  display: grid;
+  grid-template-columns: repeat(2, 90mm);
+  grid-auto-rows: 88mm;
+  gap: 4mm;
+  justify-content: center;
+  width: 190mm;
+  margin: 0 auto 10mm;
+  padding: 6mm 0;
+  background: #fff;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.18);
+}
+
+.qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4mm 5mm;
+  border: 1px dashed #94a3b8;
+  text-align: center;
+  break-inside: avoid;
+}
+
+.qr-card-brand {
+  margin: 0;
+  font-size: 8pt;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #0369a1;
+}
+
+.qr-card-code {
+  width: 44mm;
+  height: 44mm;
+}
+
+.qr-card-code svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.qr-card-name {
+  margin: 0;
+  font-size: 15pt;
+  line-height: 1.15;
+}
+
+.qr-card-level {
+  margin: 0;
+  font-size: 10pt;
+  font-weight: 700;
+  color: #334155;
+}
+
+.qr-card-hint {
+  margin: 0;
+  font-size: 8pt;
+  line-height: 1.3;
+  color: #334155;
+}
+
+.qr-card-id {
+  margin: 0;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 7pt;
+  color: #64748b;
+}
+
+/* A phone: one card per row, the pages as long as needed */
+@media screen and (max-width: 760px) {
+  .qr-page {
+    grid-template-columns: 90mm;
+    width: auto;
+    max-width: 100%;
+  }
+}
+
+/* ----- Print: the pages alone, one per sheet ----- */
+
+@media print {
+  body {
+    background: #fff;
+  }
+
+  .qr-cards-head {
+    display: none;
+  }
+
+  .qr-cards {
+    padding: 0;
+  }
+
+  .qr-page {
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    break-after: page;
+  }
+
+  .qr-page:last-child {
+    break-after: auto;
+  }
+}

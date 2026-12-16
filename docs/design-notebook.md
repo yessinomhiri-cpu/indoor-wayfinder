@@ -1,8 +1,9 @@
 # Design notebook — Indoor Wayfinder
 
-**Version :** 4.1.0
-**Mise à jour :** 28 novembre 2026
+**Version :** 5.0.0
+**Mise à jour :** 16 décembre 2026
 **Cahier des charges :** v1.0 — 24 octobre 2026 (périmètre élargi à la demande du superviseur : campus SUP'COM complet, plusieurs étages, boussole, GPS extérieur, rendu WebGPU ; v4 : visite 3D immersive pilotée par l'utilisateur, arborescence imposée, boucle d'animation explicite, code générique pour tout bâtiment, états des portes et des ascenseurs)
+**v5 (sprints 8 à 13, améliorations de l'équipe avec les seules technologies du cahier des charges) :** patrons Observer, Façade et Commande dans le code, sortie de secours, cartes QR du trajet et à imprimer, visite de plusieurs lieux, dernière position, PWA installable et hors ligne, recherche tolérante, en-têtes et version vérifiés ; aucune décision du superviseur n'est changée
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 
 ## 1. Concept et acteurs
@@ -35,7 +36,12 @@ flowchart LR
     V --> U4[Guidage AR : flèche + chevrons]
     V --> U5[Activer le GPS à l'extérieur]
     V --> U6[Itinéraire sans escaliers]
+    V --> U8[Sortie de secours : la plus proche, par les escaliers]
+    V --> U9[Visiter plusieurs lieux dans l'ordre le plus court]
+    V --> U10[Annuler / rétablir un choix]
+    V --> U11[Installer l'application, l'utiliser hors ligne]
     E[Équipe] --> U7[Mode relevé : nommer une salle, signaler un passage]
+    E --> U12[Imprimer les cartes QR du bâtiment]
     U1 --> S[Système]
     U2 --> S
     U3 --> S
@@ -43,6 +49,11 @@ flowchart LR
     U5 --> S
     U6 --> S
     U7 --> S
+    U8 --> S
+    U9 --> S
+    U10 --> S
+    U11 --> S
+    U12 --> S
     S --> D[(src/assets/buildings/supcom/map.json)]
 ```
 
@@ -53,7 +64,16 @@ flowchart TB
     subgraph Browser["Chrome — HTTPS"]
         UI[src/index.html + styles/*.css<br/>UI + accessibilité]
         MAIN[scripts/main.mjs<br/>point d'entrée]
-        APP[app/app.mjs<br/>contrôleur / façade]
+        APP[app/app.mjs<br/>contrôleur]
+        NAVS[app/navigation-service.mjs<br/>NavigationService — façade]
+        CMD[core/commands.mjs<br/>CommandHistory — commande]
+        OBS[core/observable.mjs<br/>Observable — base des sujets observés]
+        EVAC[core/evacuation.mjs + checkpoints.mjs<br/>sortie de secours, cartes QR du trajet]
+        VISIT[core/visit-planner.mjs<br/>visite de plusieurs lieux]
+        STORE[core/session-store.mjs<br/>dernière position — localStorage]
+        PWA[app/pwa.mjs<br/>mises à jour, installation, réseau]
+        LINK[link/*<br/>liaison téléphone — MQTT]
+        OFFLINE[offline.html<br/>page hors ligne]
         LOADER[core/building-loader.mjs<br/>bâtiment générique]
         NAV[core/building.mjs + router.mjs + strategies.mjs<br/>BuildingMap + Router Dijkstra]
         ACCESS[core/access.mjs<br/>portes, ascenseurs, horaires]
@@ -64,6 +84,7 @@ flowchart TB
         WALK[render/immersive/immersive-view.mjs<br/>visite 3D première personne]
         HUD[ui/immersive-hud.mjs<br/>consigne, mini-carte, étages]
         SEARCH[ui/search-results.mjs<br/>recherche]
+        RANK[core/search-rank.mjs<br/>classement tolérant aux fautes]
         XRS[xr/ar-session.mjs<br/>WebXR Device API]
         CAM[xr/camera-guide.mjs<br/>mode caméra]
         GUIDE[guidance/*<br/>localisation, carte, voix]
@@ -71,7 +92,7 @@ flowchart TB
         DIAG[diagnostic.html<br/>diagnostic AR WebGPU]
         SW[sw.mjs<br/>cache hors ligne]
     end
-    CDN[jsDelivr<br/>Three.js r187 WebGPU + jsQR]
+    CDN[jsDelivr, versions figées<br/>Three.js r187 WebGPU + GLTFLoader, jsQR,<br/>qrcode-generator, Tesseract.js]
     DATA[assets/buildings/&lt;id&gt;/<br/>building.json + map.json]
     BUILD[tools/import-plans.mjs]
     ARCGIS[(ArcGIS Online<br/>plans SUP'COM)]
@@ -80,7 +101,19 @@ flowchart TB
 
     UI --> MAIN --> APP
     APP --> LOADER --> DATA
-    APP --> NAV --> ACCESS
+    APP --> NAVS --> NAV --> ACCESS
+    APP --> CMD --> NAVS
+    NAVS --> EVAC --> NAV
+    APP --> VISIT --> NAV
+    APP --> STORE
+    APP --> PWA --> SW
+    SW -.-> OFFLINE
+    APP --> LINK
+    SEARCH --> RANK
+    OBS -.-> NAVS
+    OBS -.-> CMD
+    OBS -.-> SENS
+    OBS -.-> LINK
     APP --> VIEW --> LOOP --> GPU
     VIEW --> BLD
     APP --> HUD --> WALK --> LOOP
@@ -105,7 +138,7 @@ flowchart TB
 sequenceDiagram
     actor Visiteur
     participant UI
-    participant Main as main.js
+    participant Main as app.mjs + NavigationService
     participant Scanner
     participant Router as Router
     participant View as MapView
@@ -163,8 +196,11 @@ classDiagram
     }
     class Router {
         -RouteStrategy strategy
+        +algorithm
         +findRoute(from, to)
         +distancesFrom(from)
+        +distancesTo(from, placeIds)
+        +findNearest(from, candidates)
         +setStrategy(strategy)
     }
     class RouteStrategy {
@@ -173,6 +209,34 @@ classDiagram
     }
     class ShortestPathStrategy
     class AvoidStairsStrategy
+    class EvacuationStrategy
+    class Observable {
+        +subscribe(listener)
+        +once(listener)
+        +notify(args)
+    }
+    class NavigationService {
+        +position
+        +route
+        +setPlace(id, source)
+        +selectDestination(id)
+        +setStrategy(id)
+        +snapshot()
+        +restore(snapshot)
+    }
+    class CommandHistory {
+        +canUndo
+        +canRedo
+        +execute(command)
+        +undo()
+        +redo()
+    }
+    class Command {
+        <<abstract>>
+        +execute()
+        +undo()
+        +redo()
+    }
     class MapView {
         +init() WebGPU
         +setFloor(level)
@@ -241,6 +305,17 @@ classDiagram
     Router --> RouteStrategy
     RouteStrategy <|-- ShortestPathStrategy
     RouteStrategy <|-- AvoidStairsStrategy
+    RouteStrategy <|-- EvacuationStrategy
+    Observable <|-- NavigationService
+    Observable <|-- CommandHistory
+    Observable <|-- Compass
+    Observable <|-- GpsTracker
+    Observable <|-- SurveyStore
+    Observable <|-- AccessControl
+    NavigationService --> Router
+    NavigationService --> BuildingMap
+    CommandHistory o-- Command
+    Command ..> NavigationService
     MapView --> BuildingMap
     MapView *-- BuildingExterior
     MapView *-- BuildingInterior
@@ -267,7 +342,7 @@ flowchart LR
     DEV["«device» Poste équipe"] -->|npm run import-plans| DATA["«artifact» src/assets/buildings/supcom/map.json"]
     DEV -->|git push + PR| GH["«node» GitHub main"]
     GH -->|vercel --prod| VERCEL["«node» HTTPS Vercel — actif"]
-    GH -.->|Settings → Pages| PAGES["«node» GitHub Pages — à activer / 404"]
+    GH -.->|GitHub Actions : npm test puis src/| PAGES["«node» GitHub Pages — workflow prêt, à activer"]
     VERCEL --> PHONE["«device» Chrome Android"]
     PAGES -.-> PHONE
     PHONE --> ARCore["«device» ARCore + WebXR/WebGPU"]
@@ -275,16 +350,21 @@ flowchart LR
 ```
 
 Vercel est le déploiement actif. GitHub Pages est demandé par le cahier des
-charges mais reste à activer par le propriétaire du dépôt (accès admin).
+charges : le workflow `.github/workflows/pages.yml` lance `npm test` puis
+publie `src/` tel quel à chaque push sur `main`. Il reste au propriétaire
+du dépôt (accès admin) à choisir **GitHub Actions** dans Settings → Pages ;
+le workflow n'a pas encore tourné. Le cache hors ligne porte la version et
+une empreinte des fichiers (`npm run precache`) : un déploiement ne mélange
+jamais deux versions.
 
 ## 7. Patrons de conception
 
 | Patron | Usage |
 |---|---|
-| **Observer** | `QrScanner.onDetect`, `Compass.subscribe`, `GpsTracker.subscribe`, `SurveyStore.subscribe` notifient `main.js` ; chaque changement de position rafraîchit l'itinéraire, la vue 3D et les distances |
-| **Strategy** | `ShortestPathStrategy` / `AvoidStairsStrategy` fixent le coût des escaliers et ascenseurs |
-| **Facade** | `main.js` (NavigationService) masque scanner, campus, routeur, vue 3D et AR ; `ARGuide` masque WebXR ; `gpu.js` masque la création WebGPU |
-| **Command** | Actions du mode relevé annulables (`SurveyStore.undo`) ; actions UI : destination, rescanner, AR |
+| **Observer** | `Observable` (`core/observable.mjs`) : `subscribe`, `once`, `notify` ; une erreur d'un abonné, synchrone ou asynchrone, n'empêche pas les autres d'être prévenus. L'étendent `Compass`, `GpsTracker`, `QrScanner`, `SurveyStore`, `AccessControl`, `LinkChannel`, `ScreenWakeLock`, `NavigationService`, `CommandHistory` et `InstallPrompt` ; chaque changement de position rafraîchit l'itinéraire, la vue 3D et les distances |
+| **Strategy** | `RouteStrategy` : `ShortestPathStrategy`, `AvoidStairsStrategy` (ascenseurs seulement) et `EvacuationStrategy` (escaliers seulement, jamais l'ascenseur) fixent le coût des escaliers et des ascenseurs (`core/strategies.mjs`) |
+| **Facade** | `NavigationService` (`app/navigation-service.mjs`) masque le bâtiment, le routeur et sa stratégie : départ, destination, itinéraire, phrase de la carte, distances en cache, instantanés ; sans DOM, testée sur le vrai bâtiment. `ARGuide` masque WebXR ; `render/webgpu.mjs` masque la création WebGPU |
+| **Command** | `CommandHistory` (`core/commands.mjs`) : choix annulables — destination, départ, stratégie, itinéraire effacé, sortie de secours (`EvacuateCommand`) — par les boutons ↶ / ↷ et Ctrl+Z / Ctrl+Y ; actions du mode relevé annulables (`SurveyStore.undo`) |
 
 ## 8. Choix techniques
 
@@ -305,24 +385,45 @@ charges mais reste à activer par le propriétaire du dépôt (accès admin).
   et chevrons selon le cap réel du couloir.
 - **GPS seulement dehors** : précision 5–30 m, inutilisable entre deux
   couloirs ; à l'intérieur, les QR codes restent la référence.
-- **Cache-first pour les assets, network-first pour la navigation**.
+- **Cache-first pour les assets, network-first pour la navigation** ; hors
+  ligne, une page non gardée mène à `offline.html` (redirection du Service
+  Worker) au lieu de l'accueil.
+- **Dijkstra par défaut** (A* seulement avec `?astar`), comme ci-dessus.
+- **Sortie de secours** : la sortie la plus proche à pied en une seule
+  recherche (`Router.findNearest`), par les escaliers, jamais l'ascenseur
+  (`EvacuationStrategy`) ; les sorties sont les ouvertures des portes du
+  plan vers l'extérieur.
+- **Visite de plusieurs lieux** : tous les ordres sont essayés (720 pour 6
+  lieux) sur des distances de marche mesurées par Dijkstra
+  (`Router.distancesTo`) : l'ordre est exact, pas une approximation.
+- **Recherche tolérante sans bibliothèque** (`core/search-rank.mjs`) :
+  accents retirés, distance de frappe, sons du français, codes sans tiret.
+- **Dernière position** dans `localStorage` (12 h au plus), jamais envoyée.
 
 ## 9. Plan de test
 
 | Test | Attendu |
 |---|---|
-| Campus + routage | 68 tests Node (`npm test`) : données, amphis ≈ 310 m², alias QR, GPS, toutes les paires de lieux, sans escaliers |
+| Campus + routage | 344 tests Node au total (`npm test`, `src/scripts/tests/`) ; campus et routage : données, amphis ≈ 310 m², alias QR, GPS, toutes les paires de lieux, sans escaliers ; Dijkstra par défaut, A* de même coût en explorant moins (`router-algorithms.test.mjs`) |
 | AR (simulateur) | session `webgpu` + `hit-test`, images rendues, ancre, sortie |
-| Guidage AR | 12 marches simulées (`scripts/test-guidance.mjs`) : erreur moyenne < 0,6 m malgré une boussole faussée de ±15°, escaliers, recalcul, demi-tour |
-| Mode caméra | pas (0,7 m) simulés (`test-camera-guide.mjs`), marche Entrée → Amphi IBN KHALDOUN, escalier jusqu'à l'étage 3 ; clavier dans Chrome |
+| Guidage AR | 12 marches simulées (`guidance.test.mjs`) : erreur moyenne < 0,6 m malgré une boussole faussée de ±15°, escaliers, recalcul, demi-tour |
+| Mode caméra | pas (0,7 m) simulés (`camera-guide.test.mjs`), marche Entrée → Amphi IBN KHALDOUN, escalier jusqu'à l'étage 3 ; clavier dans Chrome |
 | Boussole | cap téléphone debout nord/est, téléphone à plat ; filtre et déclinaison |
 | QR | 15 cartes décodées par l'application (`scanImage`) |
 | Vue 3D | coupe de jour de chaque étage (salles, murs coupés, escaliers, ascenseurs, 4 amphithéâtres avec gradins), « Tous » empilé, vue Plan de nuit, toucher = position |
-| Vue Campus | maquette de jour d'après la vidéo officielle SUP'COM (tours, aile vitrée, arche, enseigne, drapeaux, parvis, ombres) ; contours testés (`test-exterior.mjs`) ; aucun asset externe chargé |
+| Vue Campus | maquette de jour d'après la vidéo officielle SUP'COM (tours, aile vitrée, arche, enseigne, drapeaux, parvis, ombres) ; contours testés (`exterior.test.mjs`) ; aucun asset externe chargé |
 | Voix | une annonce par virage (12 m puis 3 m), escalier et arrivée une fois, demi-tour au plus toutes les 8 s |
-| Diagnostic | verdicts `test-diagnostic.mjs` : HTTPS, WebGPU, WebXR, XRGPUBinding, caméra, boussole |
+| Diagnostic | verdicts `diagnostic.test.mjs` : HTTPS, WebGPU, WebXR, XRGPUBinding, caméra, boussole |
 | AR (téléphone) | Samsung S23, Chrome + ARCore + flag WebXR/WebGPU — **à valider** |
-| Hors ligne | shell, plan du campus et Three.js r187 après un premier chargement |
+| Hors ligne | shell, plan du campus et Three.js r187 après un premier chargement ; le vrai `sw.mjs` exécuté dans un contexte `vm` (`service-worker.test.mjs`) : installation, activation, pages en ligne et hors ligne, page hors ligne ; Chrome : réseau coupé, serveur arrêté |
+| Patrons | `observable.test.mjs`, `navigation-service.test.mjs` (façade sur le vrai bâtiment), `commands.test.mjs` (annuler / rétablir, sortie de secours annulée en une étape) |
+| Sortie de secours | `exits.test.mjs` (ouvertures vers l'air libre, pas les cours intérieures), `evacuation.test.mjs` (la plus proche par les escaliers, déjà dehors, sans position) |
+| Cartes QR, visite, dernière position | `landmarks.test.mjs` (trajet raconté par ses cartes), `qr-cards.test.mjs` (6 par page A4), `visit-planner.test.mjs` (comparé aux 720 ordres de 6 lieux), `visit-sheet.test.mjs`, `session-store.test.mjs` |
+| Écrans | `ui-dialogs.test.mjs`, `ui-guidance.test.mjs` sur un faux DOM (`fake-dom.mjs`) |
+| Liaison téléphone | `phone-link.test.mjs`, `phone-pairing.test.mjs`, `link-quality.test.mjs`, `phone-requests.test.mjs` : relais en mémoire, minuteries simulées |
+| PWA | `pwa.test.mjs` (installation, réseau, paramètres de lancement), `manifest.test.mjs` (raccourcis, captures, publication) |
+| Recherche | `search-rank.test.mjs` : « b205 », « amfi », « amphi khal » sur le vrai bâtiment |
+| En-têtes et version | `headers.test.mjs` (en-tête complet de chaque fichier de `src/`), `release.test.mjs` (une seule version, CHANGELOG, liens des documents) |
 
 ## 10. Risques et mitigation
 
@@ -334,6 +435,10 @@ charges mais reste à activer par le propriétaire du dépôt (accès admin).
 | Boussole perturbée (acier, électronique) | Filtre, indicateur de fiabilité, conseil « faire un 8 », rescanner un QR |
 | `BarcodeDetector` absent | Fallback jsQR |
 | Performance mobile | Géométrie fusionnée par étage, rendu suspendu hors écran, pixel ratio ≤ 2 |
+| Pas de réseau dans le bâtiment | Application gardée sur l'appareil (Service Worker) ; étiquette « Hors ligne » ; page hors ligne pour une page non gardée ; la liaison téléphone le dit au lieu d'attendre |
+| Évacuation sans position connue | L'écran de scan s'ouvre ; la sortie part du QR lu ou du départ choisi ; dernière position exacte de moins de 15 min |
+| Mise à jour pendant un guidage | Rechargement différé à la fin du guidage ; cache nommé par la version et une empreinte des fichiers |
+| Relais MQTT public qui perd des messages (QoS 0) | Requêtes renvoyées toutes les 2,5 s (3 essais), réponse répétée sans refaire le travail ; ping toutes les 3 s, liaison « muette » signalée |
 
 ## 11. Répartition et planning
 
@@ -344,18 +449,29 @@ charges mais reste à activer par le propriétaire du dépôt (accès admin).
 | 3 | Destinations, itinéraire, distances | ✅ |
 | 4 | Session `immersive-ar`, hit test, flèche | ✅ code, 🟡 test S23 |
 | 5 | Campus SUP'COM réel, multi-étages, boussole, GPS, WebGPU | ✅ code, 🟡 relevé des noms sur place |
-| 6 | Calibration sur site, docs, vidéo, soutenance | 🟡 docs v4.1.0 ; S23 + vidéo à faire |
+| 6 | Calibration sur site, docs, vidéo, soutenance | 🟡 docs v5.0.0 ; S23 + vidéo à faire |
 | 7 | Retours du superviseur : visite 3D immersive, arborescence, boucle d'animation, bâtiments génériques, états des portes | ✅ code v4.1.0, 🟡 performances S23 |
+| 8 | Corrections : écran gardé allumé, Dijkstra par défaut, lien téléphone, cache nommé par empreinte, vibrations | ✅ 142 tests |
+| 9 | Patrons du cahier des charges dans le code : Observer, Façade (`NavigationService`), Commande (annuler / rétablir) ; `app.mjs` découpé en modules `ui/` | ✅ 218 tests |
+| 10 | Téléphone relié : cartes QR du parcours, sortie de secours, qualité de liaison | ✅ 253 tests, 🟡 essai sur le téléphone |
+| 11 | Sortie de secours partout, cartes QR du trajet et à imprimer, dernière position, flèche glTF, visite de plusieurs lieux | ✅ 311 tests, 🟡 essai sur le téléphone |
+| 12 | PWA : installation, page hors ligne, raccourci « Scanner » ; recherche tolérante ; en-têtes vérifiés ; workflow GitHub Pages | ✅ 338 tests, 🟡 essai sur le téléphone, workflow à lancer |
+| 13 | Documents à jour, version 5.0.0, contrôle de version (`npm run check-release`) | ✅ 344 tests |
 
 ## 12. Livrables
 
 - Code sur `main`, selon l'arborescence du superviseur : `src/index.html`,
   `src/styles/*.css`, `src/scripts/main.mjs` et les modules `app/`, `core/`,
   `render/` (dont `animation-loop.mjs`, `webgpu.mjs`, `building/`,
-  `immersive/`), `xr/`, `guidance/`, `sensors/`, `ui/`, `diagnostic/`,
-  `tools/`, `tests/` ; `src/sw.mjs`, `src/manifest.webmanifest`,
-  `src/assets/`, `package.json`.
+  `immersive/`), `xr/`, `link/`, `guidance/`, `sensors/`, `ui/`,
+  `diagnostic/`, `tools/`, `tests/` ; `src/sw.mjs`,
+  `src/manifest.webmanifest`, `src/assets/`, `package.json`.
 - `docs/technical.md`, `docs/user-manual.md`, `docs/demo-phone-setup.md`,
-  ce design notebook.
-- `ATTRIBUTION.md` à jour (v2.4) et `CHANGELOG.md`.
+  `docs/demo-session.md`, ce design notebook.
+- Pages : `src/index.html`, `src/phone.html`, `src/xr-lab.html`,
+  `src/diagnostic.html`, `src/qr-cards.html` (cartes QR à imprimer),
+  `src/offline.html` (page hors ligne) ; `.github/workflows/pages.yml`
+  (tests puis GitHub Pages).
+- `ATTRIBUTION.md` à jour (v2.8, sprints 8 à 13 déclarés) et `CHANGELOG.md`
+  (entrée 5.0.0).
 - Vidéo de démonstration de 5 minutes — **à enregistrer**.

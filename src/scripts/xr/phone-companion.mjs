@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-10
- * Version      : 4.7.1 (the AR start never stalls: automatic start after 3 s, calibration resent until the PC answers, waits explained)
+ * Modified     : 2026-12-13
+ * Version      : 5.0.0 (QR cards of the route scanned between two AR sessions, « Sortie de secours » in two taps, link quality, screen kept on; the AR start never stalls: automatic start after 3 s, calibration resent until the PC answers, waits explained)
  * Description  : Phone side of the phone ↔ PC link (phone.html, opened by
  *                scanning the QR code shown on the PC). It joins the PC's
  *                room, then one explicit button « Démarrer la réalité
@@ -34,10 +34,29 @@
  *                awaited 2.5 s at most, 6 s at most in all) and happens by
  *                itself after a 3 s countdown; the calibration is resent
  *                until the PC answers, and every wait says what it waits for.
+ *                v5.0.0: between two AR sessions « Scanner une carte QR »
+ *                reads the QR card posted at a place of the route (camera,
+ *                BarcodeDetector or jsQR): the PC puts the walk there and
+ *                the AR restarts from the card (QR codes stay the indoor
+ *                reference, design notebook). « Sortie de secours », on the
+ *                page and over the camera, asks the PC for the nearest exit
+ *                (stairs only) after a second tap; both requests are resent
+ *                until the PC answers (link/phone-requests.mjs). The next
+ *                card along the route, the link quality (ping / pong) are
+ *                shown, and the screen stays on while the PC is linked.
  * ==========================================================================
  */
 
-import { LinkChannel, isRoomCode, poseMessage } from '../link/phone-link.mjs';
+import { LinkChannel, isRoomCode, poseMessage, helloMessage } from '../link/phone-link.mjs';
+import { qualityText } from '../link/link-quality.mjs';
+import {
+  RequestRetry, ConfirmTap, CONFIRM_WITHIN_MS, checkpointMessage, checkpointReplyText, giveUpText, requestKind
+} from '../link/phone-requests.mjs';
+import { evacuationText } from '../core/evacuation.mjs';
+import { nextQrText } from '../core/checkpoints.mjs';
+import { QrScanner, describeCameraError } from '../sensors/qr-scanner.mjs';
+import { ScreenWakeLock, WAKE_REASON } from '../sensors/wake-lock.mjs';
+import { vibrate, HAPTIC } from '../sensors/haptics.mjs';
 import { Compass } from '../sensors/geo.mjs';
 import { headingOfQuaternion } from '../guidance/phone-pose.mjs';
 import { guideInstances } from '../guidance/ar-guide.mjs';
@@ -62,6 +81,12 @@ const NEXT_STEP = {
   lift: (d) => `⇅ Ensuite : ascenseur dans ${d} m`,
   arrive: (d) => `◎ Destination dans ${d} m`
 };
+/** The emergency buttons: [label, label once armed (tap again to confirm)]. */
+const EMERGENCY_LABELS = {
+  'btn-phone-emergency': ['🚨 Sortie de secours', '🚨 Touchez encore pour confirmer'],
+  'btn-xr-emergency': ['🚨 Sortie', '🚨 Confirmer ?']
+};
+const NEXT_QR_DEFAULT = 'Une carte QR scannée en chemin recale votre position sur le PC.';
 const $ = (id) => document.getElementById(id);
 
 class PhoneCompanion {
@@ -77,6 +102,12 @@ class PhoneCompanion {
     this.sensors = { floor: false, walls: 0, depth: null, light: null };
     this.guide = null;      // route ahead in AR coordinates, steps (from the PC)
     this.floorY = null;     // floor height (hit test)
+    this.wakeLock = new ScreenWakeLock();
+    this.requests = null;   // checkpoint / emergency requests (RequestRetry), once linked
+    this.emergencyTap = new ConfirmTap();
+    this.scanner = null;    // QR card reader, created on the first scan
+    this.scanning = false;
+    this.quality = null;    // last link quality measured
   }
 
   async prepare() {
@@ -85,15 +116,21 @@ class PhoneCompanion {
       return;
     }
     $('phone-room').textContent = this.room;
+    this.roomOk = true;
+    this.updateButton(); // « Sortie de secours » works even before the PC answers
     this.compass.start();
     // Link first: the PC answers with the start and the destination
     this.link = new LinkChannel(this.room, 'phone');
     this.link.subscribe((message) => this.onMessage(message));
+    this.requests = new RequestRetry({
+      send: (message) => this.link.send(message),
+      onGiveUp: (request) => this.onGiveUp(request)
+    });
     try {
       await this.link.open(this.broker);
-      this.link.send({ t: 'hello', ua: navigator.userAgent });
+      this.link.send(helloMessage(navigator.userAgent));
       this.say('Relié au relais. En attente du PC…');
-      this.helloTimer = setInterval(() => { if (!this.ready) this.link.send({ t: 'hello', ua: navigator.userAgent }); }, 2000);
+      this.helloTimer = setInterval(() => { if (!this.ready) this.link.send(helloMessage(navigator.userAgent)); }, 2000);
     } catch (error) {
       this.say(`Relais injoignable : ${error.message}. Vérifiez la connexion Internet.`, 'fail');
       return;
@@ -123,10 +160,17 @@ class PhoneCompanion {
       $('phone-destination').textContent = message.destination ? message.destination.name : '—';
       if (this.problem) this.say(`PC relié ✓ — mais ${this.problem}`, 'fail');
       else this.say('PC relié ✓ — touchez « Démarrer la réalité augmentée ».', 'ok');
+      // Linked: the screen stays on, and the link is measured
+      this.wakeLock.acquire(WAKE_REASON.PHONE);
+      if (!this.pinging) {
+        this.pinging = true;
+        this.link.startPinging();
+      }
       this.updateButton();
     } else if (message.t === 'anchor') {
       this.anchor = message;
       this.showAnchor();
+      this.showNextQr(message.nextQr);
     } else if (message.t === 'calibrated') {
       clearTimeout(this.calibrateTimer);
       this.calibrating = null;
@@ -140,6 +184,15 @@ class PhoneCompanion {
       const step = message.guide && message.guide.step;
       $('xr-place').textContent = [message.room, message.levelName, message.remaining != null ? `${Math.round(message.remaining)} m restants` : null, step ? `étape ${Math.min(step.done + 1, step.total)}/${step.total}` : null].filter(Boolean).join(' · ');
       if (message.guide) this.onGuide(message.guide, message);
+      this.showNextQr(message.nextQr);
+    } else if (message.t === 'checkpoint-ok' || message.t === 'checkpoint-unknown') {
+      this.onCheckpointReply(message);
+    } else if (message.t === 'emergency-route' || message.t === 'emergency-none') {
+      if (!this.requests.answered(message)) return; // a repeat, or an older request
+      this.showAlert(evacuationText(message));
+      vibrate(HAPTIC.WARNING);
+    } else if (message.t === 'link-quality') {
+      this.showQuality(message);
     } else if (message.t === 'link-lost') {
       // Shown in the AR overlay too (the page behind it is hidden)
       this.say('Lien perdu avec le relais — reconnexion…', 'fail');
@@ -147,11 +200,147 @@ class PhoneCompanion {
     } else if (message.t === 'link-back') {
       this.say(this.ready ? 'PC relié ✓ (lien rétabli)' : 'Relié au relais. En attente du PC…', 'ok');
       $('xr-note').textContent = 'Lien avec le PC rétabli ✓';
-      if (!this.ready) this.link.send({ t: 'hello', ua: navigator.userAgent });
+      if (!this.ready) this.link.send(helloMessage(navigator.userAgent));
     } else if (message.t === 'bye') {
       this.say('Le PC a fermé le lien. Rescannez son QR code.', 'fail');
       $('xr-note').textContent = '⚠ Le PC a fermé le lien.';
+      this.ready = false;
+      this.pinging = false;
+      this.link.stopPinging();
+      this.requests.cancelAll();
+      this.wakeLock.release(WAKE_REASON.PHONE);
+      this.updateButton();
     }
+  }
+
+  // ------------------------------------------------- QR cards of the route
+
+  /**
+   * « Scanner une carte QR » (between two AR sessions: the camera belongs to
+   * the AR session while it runs).
+   */
+  async startScan() {
+    if (this.session || this.scanning || !this.ready) return;
+    this.scanner ||= new QrScanner();
+    this.scanning = true;
+    $('phone-scanner').hidden = false;
+    this.updateButton();
+    this.scanResult('Visez la carte QR posée au lieu, à 20–40 cm.');
+    this.scanner.onDetect((text) => this.onScanned(text));
+    try {
+      await this.scanner.start($('phone-scan-video'), $('phone-scan-canvas'));
+    } catch (error) {
+      const why = describeCameraError(error && error.name);
+      this.stopScan();
+      this.scanResult(`${why.title} — ${why.text}`, 'fail');
+    }
+  }
+
+  stopScan() {
+    if (this.scanner) this.scanner.stop();
+    this.scanning = false;
+    $('phone-scanner').hidden = true;
+    this.updateButton();
+  }
+
+  /** A QR code read: a place card goes to the PC (resent until answered). */
+  onScanned(text) {
+    const message = checkpointMessage(text);
+    if (!message) {
+      this.scanResult('Ce QR n’est pas une carte de lieu (lien web, QR du PC…) : visez la carte du lieu.', 'fail');
+      return; // the camera keeps reading
+    }
+    this.stopScan();
+    vibrate(HAPTIC.SCAN);
+    this.requests.start(message);
+    this.scanResult(`Carte « ${message.code} » lue — envoi au PC…`);
+  }
+
+  /** The PC placed the walk at the card (or does not know it). */
+  onCheckpointReply(reply) {
+    if (!this.requests.answered(reply)) return; // a repeat, or an older scan
+    const ok = reply.t === 'checkpoint-ok';
+    this.scanResult(checkpointReplyText(reply), ok ? 'ok' : 'fail');
+    if (!ok) return;
+    vibrate(HAPTIC.CHECKPOINT);
+    this.say(`Position recalée : ${reply.name}. Touchez « Démarrer la réalité augmentée » et placez-vous comme le personnage, à la carte.`, 'ok');
+  }
+
+  /** No answer from the PC after the last try. */
+  onGiveUp(request) {
+    const text = giveUpText(request);
+    if (requestKind(request) === 'emergency') {
+      this.showAlert(text);
+      vibrate(HAPTIC.WARNING);
+    } else {
+      this.scanResult(text, 'fail');
+    }
+  }
+
+  scanResult(text, kind = '') {
+    const line = $('phone-scan-result');
+    line.textContent = text;
+    line.className = `scan-result ${kind ? `is-${kind}` : ''}`;
+  }
+
+  /** « Prochain QR : … » on the page and over the camera. */
+  showNextQr(facts) {
+    const text = nextQrText(facts);
+    $('xr-next-qr').textContent = text;
+    $('phone-next-qr').textContent = text || NEXT_QR_DEFAULT;
+  }
+
+  // ------------------------------------------------------------ emergency
+
+  /**
+   * « Sortie de secours »: the first tap arms the button, a second tap
+   * within 4 s asks the PC (never a tap in a pocket). Without the PC, the
+   * standing instructions at once.
+   */
+  emergencyTapped() {
+    if (this.emergencyTap.tap() === 'armed') {
+      this.armEmergency(true);
+      clearTimeout(this.emergencyTimer);
+      this.emergencyTimer = setTimeout(() => this.armEmergency(false), CONFIRM_WITHIN_MS);
+      return;
+    }
+    clearTimeout(this.emergencyTimer);
+    this.armEmergency(false);
+    if (!this.ready || !this.requests) {
+      this.showAlert(giveUpText({ t: 'emergency' }));
+      vibrate(HAPTIC.WARNING);
+      return;
+    }
+    this.requests.start({ t: 'emergency' });
+    this.showAlert('🚨 Sortie de secours demandée au PC…');
+    vibrate(HAPTIC.TICK);
+  }
+
+  armEmergency(armed) {
+    if (!armed) this.emergencyTap.reset();
+    for (const [id, [label, confirm]] of Object.entries(EMERGENCY_LABELS)) {
+      const button = $(id);
+      button.classList.toggle('is-armed', armed);
+      button.textContent = armed ? confirm : label;
+    }
+  }
+
+  /** The red banner, on the page and over the camera. */
+  showAlert(text) {
+    for (const id of ['phone-alert', 'xr-alert']) {
+      const box = $(id);
+      box.textContent = text;
+      box.hidden = !text;
+    }
+  }
+
+  // ---------------------------------------------------------- link quality
+
+  showQuality(state) {
+    this.quality = state;
+    const line = $('phone-quality');
+    line.textContent = qualityText(state);
+    line.dataset.level = state.level;
   }
 
   /** The route ahead and the steps: a step just reached is shown and felt. */
@@ -176,7 +365,7 @@ class PhoneCompanion {
     banner.hidden = false;
     clearTimeout(this.flashTimer);
     this.flashTimer = setTimeout(() => { banner.hidden = true; }, arrived ? 5000 : 2200);
-    if (navigator.vibrate) navigator.vibrate(arrived ? [120, 80, 120, 80, 260] : 90);
+    vibrate(arrived ? HAPTIC.ARRIVED_SHORT : HAPTIC.STEP);
   }
 
   say(text, kind = '') {
@@ -208,6 +397,8 @@ class PhoneCompanion {
 
   updateButton() {
     $('btn-phone-ar').disabled = !(this.arPossible && this.ready);
+    $('btn-phone-scan').disabled = !this.ready || Boolean(this.session) || this.scanning;
+    $('btn-phone-emergency').disabled = !this.roomOk;
   }
 
   // ------------------------------------------------------------ AR session
@@ -215,6 +406,7 @@ class PhoneCompanion {
   /** requestSession() is the first asynchronous call of the tap. */
   async startAr() {
     if (this.session || !this.device) return;
+    if (this.scanning) this.stopScan(); // the camera goes to the AR session (synchronous: still inside the tap)
     let session;
     try {
       session = await navigator.xr.requestSession('immersive-ar', {
@@ -228,6 +420,7 @@ class PhoneCompanion {
       return;
     }
     this.session = session;
+    this.updateButton();
     document.body.classList.add('is-xr');
     $('xr-overlay').classList.add('is-active');
     if (this.anchor) this.showAnchor();
@@ -335,7 +528,8 @@ class PhoneCompanion {
           `murs : ${s.walls}`,
           s.depth ? `devant : ${s.depth.toFixed(1)} m` : null,
           s.light != null ? 'lumière estimée ✓' : null,
-          this.compass.heading != null ? `boussole : ${Math.round(this.compass.heading)}°` : null
+          this.compass.heading != null ? `boussole : ${Math.round(this.compass.heading)}°` : null,
+          this.quality ? qualityText(this.quality) : null
         ].filter(Boolean).join(' · ');
       }
     };
@@ -438,14 +632,27 @@ class PhoneCompanion {
     $('xr-step').hidden = true;
     this.guide = null;
     this.link.send({ t: 'ar-ended' });
-    this.say('Session AR terminée. Touchez le bouton pour recommencer.');
+    this.say('Session AR terminée. Touchez le bouton pour recommencer, ou scannez la carte QR du lieu où vous êtes.');
+    this.updateButton();
   }
 
   bind() {
     // No await before requestSession(): it stays inside the tap
     $('btn-phone-ar').addEventListener('click', () => { this.startAr(); });
+    $('btn-phone-scan').addEventListener('click', () => { this.startScan(); });
+    $('btn-phone-scan-cancel').addEventListener('click', () => {
+      this.stopScan();
+      this.scanResult('');
+    });
+    $('btn-phone-emergency').addEventListener('click', () => this.emergencyTapped());
+    $('btn-xr-emergency').addEventListener('click', () => this.emergencyTapped());
     $('xr-overlay').addEventListener('beforexrselect', (event) => event.preventDefault());
-    window.addEventListener('pagehide', () => this.link && this.link.close());
+    window.addEventListener('pagehide', () => {
+      if (this.scanning) this.stopScan();
+      if (this.requests) this.requests.cancelAll();
+      this.wakeLock.releaseAll();
+      if (this.link) this.link.close();
+    });
   }
 }
 

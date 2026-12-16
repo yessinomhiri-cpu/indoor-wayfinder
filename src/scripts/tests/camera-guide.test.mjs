@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : test-camera-guide.mjs
+ * Module       : tests/camera-guide.test.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-18
- * Modified     : 2026-11-18
+ * Modified     : 2026-12-16
  * Version      : 3.4.0
  * Description  : Node tests of the camera guidance mode logic
  *                (src/route-follower.js): step counting from simulated

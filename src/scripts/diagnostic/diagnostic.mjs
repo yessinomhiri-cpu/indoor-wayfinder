@@ -1,12 +1,12 @@
 /**
  * ==========================================================================
- * Module       : diagnostic.js
+ * Module       : diagnostic/diagnostic.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-17
- * Modified     : 2026-12-03
- * Version      : 3.6.0 (WebGPU AR readiness diagnostic)
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (the report names the app version 5.0.0; shared vibration patterns; WebGPU AR readiness diagnostic)
  * Description  : Checks, on the demo phone itself, every link of the WebGPU
  *                AR chain used by the app:
  *                HTTPS → Chrome Android → WebGPU adapter (xrCompatible) →
@@ -24,7 +24,9 @@
  * ==========================================================================
  */
 
-export const APP_VERSION = '4.7.1';
+import { vibrate, HAPTIC } from '../sensors/haptics.mjs';
+
+export const APP_VERSION = '5.0.0';
 
 /** Check outcomes. */
 export const STATUS = Object.freeze({
@@ -597,7 +599,7 @@ class DiagnosticPage {
       if (value) {
         const seconds = ((performance.now() - started) / 1000).toFixed(1);
         this.stopCamera();
-        if (navigator.vibrate) navigator.vibrate(80);
+        vibrate(HAPTIC.TICK);
         this.set('camera-live', ok(`caméra ${resolution}${facing} · QR lu en ${seconds} s par ${engine} : « ${value.slice(0, 60)} »`));
         return;
       }

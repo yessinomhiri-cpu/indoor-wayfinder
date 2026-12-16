@@ -5,22 +5,26 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-11-28
- * Version      : 4.1.0
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (the ranking moved to core/search-rank.mjs, shared with the visit sheet: codes typed without their dash, every word of a query, spelling slips; each matched word highlighted)
  * Description  : Results of the search panel:
  *                  - type filters (Tout, Amphis, Salles, Labos, Bureaux,
  *                    Services, Accès) from the room types;
- *                  - ranking: exact code, start of the name, start of a word,
- *                    anywhere, letters in order (typos like "amfi");
- *                    then official places, then walking distance;
+ *                  - ranking by core/search-rank.mjs: exact name or code
+ *                    (« b205 » for « B2-05 »), start of the code, of the
+ *                    name, of a word, every word of the query, anywhere,
+ *                    written as it sounds or with a slip (« amfi »,
+ *                    « khaldon »), letters in order; then official
+ *                    places, then walking distance;
  *                  - without a query: recent destinations, main places, then
- *                    every floor; with a query: best matches first, matched
- *                    letters highlighted;
+ *                    every floor; with a query: best matches first, the
+ *                    matched part of each name highlighted;
  *                  - keyboard: ↑ ↓ to move, Entrée to choose.
  * ==========================================================================
  */
 
 import { roomTypeOf, ROOM_TYPE_LABEL } from '../core/room-types.mjs';
+import { normalizeSearch, searchScore, matchRanges, compareMatches } from '../core/search-rank.mjs';
 
 const FILTERS = [
   ['all', 'Tout'],
@@ -40,8 +44,6 @@ const ICONS = {
 const RECENT_KEY = 'iw.recent';
 const MAX_RECENT = 5;
 
-const normalize = (text) => (text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-
 /** Category of a place for the filters and the icon. */
 function categoryOf(place, profileTypes) {
   if (place.kind === 'stairs' || place.kind === 'lift') return { filter: 'access', icon: place.kind, label: place.kind === 'lift' ? 'Ascenseur' : 'Escalier' };
@@ -55,30 +57,31 @@ function categoryOf(place, profileTypes) {
   return { filter, icon: type, label: ROOM_TYPE_LABEL[type] || 'Salle' };
 }
 
-/** @returns {number} Relevance of a place for a query (0 = no match). */
-function score(place, query) {
-  if (!query) return 1;
-  const name = normalize(place.name);
-  const code = normalize(place.code || place.id);
-  if (code === query || name === query) return 100;
-  if (code.startsWith(query)) return 90;
-  if (name.startsWith(query)) return 80;
-  if (name.split(/[\s'’\-_]+/).some((word) => word.startsWith(query))) return 65;
-  if (name.includes(query)) return 50;
-  if (code.includes(query)) return 45;
-  // Letters in order (amfi → amphi is not; "kldn" → "ibn khaldoun" is)
-  let i = 0;
-  for (const ch of name) if (ch === query[i]) i++;
-  return i === query.length && query.length >= 3 ? 15 : 0;
-}
-
-/** Wraps the matched part of the name in <mark>. */
-function highlight(element, text, query) {
-  const index = query ? normalize(text).indexOf(query) : -1;
-  if (index < 0) { element.textContent = text; return; }
-  const mark = document.createElement('mark');
-  mark.textContent = text.slice(index, index + query.length);
-  element.append(text.slice(0, index), mark, text.slice(index + query.length));
+/**
+ * highlight
+ * ---------
+ * Wraps the matched parts of the name in <mark> (matchRanges(): the query
+ * itself, or the start of each word the query's words begin).
+ *
+ * @param {HTMLElement} element
+ * @param {string} text – The name.
+ * @param {string} query – Normalised.
+ * @param {Document} [doc]
+ */
+export function highlight(element, text, query, doc = globalThis.document) {
+  const ranges = matchRanges(text, query);
+  if (!ranges.length) { element.textContent = text; return; }
+  const parts = [];
+  let last = 0;
+  for (const [start, end] of ranges) {
+    if (start > last) parts.push(text.slice(last, start));
+    const mark = doc.createElement('mark');
+    mark.textContent = text.slice(start, end);
+    parts.push(mark);
+    last = end;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  element.append(...parts);
 }
 
 export class SearchResults {
@@ -118,7 +121,7 @@ export class SearchResults {
   }
 
   setQuery(query) {
-    this.query = normalize(query.trim());
+    this.query = normalizeSearch(query.trim());
     this.active = -1;
     this.render();
   }
@@ -150,12 +153,11 @@ export class SearchResults {
     for (const place of map.getPlaces()) {
       const category = categoryOf(place, profileTypes);
       if (this.filter !== 'all' && category.filter !== this.filter) continue;
-      const relevance = score(place, query);
+      const relevance = searchScore(place, query);
       if (!relevance) continue;
       entries.push({ place, category, relevance, info: this.describe(place) });
     }
-    const byRank = (a, b) => b.relevance - a.relevance
-      || (b.place.official || b.place.surveyed ? 1 : 0) - (a.place.official || a.place.surveyed ? 1 : 0)
+    const byRank = (a, b) => compareMatches(a, b)
       || (a.info.distance ?? 1e9) - (b.info.distance ?? 1e9)
       || a.place.level - b.place.level
       || String(a.place.code || a.place.name).localeCompare(String(b.place.code || b.place.name), 'fr', { numeric: true });

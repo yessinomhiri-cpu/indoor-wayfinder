@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : build-campus.mjs
+ * Module       : tools/import-plans.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-12
- * Modified     : 2026-11-26
+ * Modified     : 2026-12-16
  * Version      : 4.0.0 (any building from its profile; outside doors; room regions; outlines)
  * Description  : Builds assets/buildings/<id>/map.json for any building
  *                whose floor plans are published as an ArcGIS feature

@@ -1,7 +1,12 @@
 /**
  * ==========================================================================
- * File         : styles/pair.css
+ * Module       : styles/pair.css
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Team         : SUP'COM SIA – Indoor Wayfinder
+ * Authors      : Amin, Yassine, Oussema
+ * Created      : 2026-12-10
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (full header)
  * Description  : « Relier un téléphone » sheet (phone ↔ PC link): QR code,
  *                room code and the pairing steps. « QR du départ » sheet
  *                (v4.5.0): the QR of the chosen start, printable.

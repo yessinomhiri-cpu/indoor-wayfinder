@@ -1,12 +1,14 @@
 {
   "name": "indoor-wayfinder",
-  "version": "4.7.1",
+  "version": "5.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test \"src/scripts/tests/*.test.mjs\"",
     "import-plans": "node src/scripts/tools/import-plans.mjs",
     "precache": "node src/scripts/tools/update-precache.mjs",
-    "serve": "python -m http.server 8000 --directory src"
+    "serve": "python -m http.server 8000 --directory src",
+    "check-headers": "node src/scripts/tools/check-headers.mjs",
+    "check-release": "node src/scripts/tools/check-release.mjs"
   }
 }

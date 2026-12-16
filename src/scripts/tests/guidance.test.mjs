@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : test-guidance.mjs
+ * Module       : tests/guidance.test.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-12
- * Modified     : 2026-11-12
+ * Modified     : 2026-12-16
  * Version      : 3.1.0 (live AR guidance)
  * Description  : Simulated walks through the real SUP'COM plan. The "truth"
  *                is a route walked at a steady pace; the AR world is rotated

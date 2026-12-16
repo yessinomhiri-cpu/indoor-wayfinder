@@ -1,7 +1,12 @@
 /**
  * ==========================================================================
- * File         : styles/xr-lab.css
+ * Module       : styles/xr-lab.css
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Team         : SUP'COM SIA – Indoor Wayfinder
+ * Authors      : Amin, Yassine, Oussema
+ * Created      : 2026-12-10
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (full header)
  * Description  : WebXR feature lab (xr-lab.html): launch button,
  *                prerequisites, image repère, results, and the live panel
  *                shown over the camera during the AR session.

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<!--
+  ==========================================================================
+  Module       : qr-cards.html
+  Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+  Team         : SUP'COM SIA – Indoor Wayfinder
+  Authors      : Amin, Yassine, Oussema
+  Created      : 2026-12-16
+  Modified     : 2026-12-16
+  Version      : 5.0.0
+  Description  : « Cartes QR à imprimer »: the building's QR cards (the
+                 indoor reference of the design notebook) on A4 pages, 6 per
+                 page, to cut out and post at each place. Each QR holds the
+                 link `…/?depart=ID`: the phone's camera opens the app
+                 already placed there, and the app's scanner reads it too.
+                 `?lieux=ID,ID` prints chosen places. Logic in
+                 scripts/ui/qr-cards-page.mjs and scripts/core/qr-cards.mjs.
+  ==========================================================================
+-->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#070913" />
+  <title>Cartes QR à imprimer · Indoor Wayfinder</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+
+  <!-- ==================== Import Map – qrcode-generator (pinned, same as the app) ==================== -->
+  <script type="importmap">
+  {
+    "imports": {
+      "qrcode-generator": "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm"
+    }
+  }
+  </script>
+
+  <link rel="stylesheet" href="styles/qr-cards.css" />
+  <script type="module" src="scripts/ui/qr-cards-page.mjs"></script>
+</head>
+<body>
+  <header class="qr-cards-head">
+    <a class="qr-cards-back" href="./">← Retour à l’application</a>
+    <h1>Cartes QR à imprimer</h1>
+    <p id="qr-cards-summary" class="qr-cards-summary" role="status" aria-live="polite">Chargement du plan du bâtiment…</p>
+    <p id="qr-cards-warning" class="qr-cards-warning" role="alert" hidden></p>
+    <ol class="qr-cards-steps">
+      <li>Imprimez en A4, à l’échelle 100 % (sans « ajuster à la page »).</li>
+      <li>Découpez chaque carte le long des pointillés.</li>
+      <li>Collez-la à hauteur d’yeux, à l’endroit qu’elle nomme (à la porte pour un local, au pied des marches pour un escalier).</li>
+      <li>Vérifiez avec le téléphone : « Vous êtes ici : … » doit s’afficher.</li>
+    </ol>
+    <button id="btn-print-cards" class="qr-cards-print" type="button" disabled>Imprimer les cartes</button>
+  </header>
+  <main id="qr-cards" class="qr-cards" aria-label="Cartes QR, page par page"></main>
+</body>
+</html>

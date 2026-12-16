@@ -1,0 +1,59 @@
+# ==========================================================================
+# Workflow     : .github/workflows/pages.yml
+# Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+# Team         : SUP'COM SIA – Indoor Wayfinder
+# Authors      : Amin, Yassine, Oussema
+# Created      : 2026-12-16
+# Modified     : 2026-12-16
+# Version      : 5.0.0
+# Description  : Publishes the app on GitHub Pages (HTTPS, which WebXR, the
+#                camera and the Service Worker require), beside Vercel, as
+#                the design notebook asks. On each push to main, or by
+#                hand: the tests run first (npm test: the routes, the
+#                precache list of sw.mjs and the file headers included),
+#                then src/ is published as it is: no build step (ES
+#                modules, libraries from jsDelivr at pinned versions).
+#                To enable once: Settings → Pages → Source « GitHub Actions ».
+# ==========================================================================
+
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One publication at a time; a newer push waits for the one running
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: src
+      - id: deployment
+        uses: actions/deploy-pages@v4
