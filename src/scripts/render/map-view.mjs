@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : view3d.js
+ * Module       : render/map-view.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-12
- * Modified     : 2026-12-13
+ * Modified     : 2026-12-16
  * Version      : 5.0.0 (doors drawn open from inside during an evacuation; first-person walk support, indoor light; camera: zoom to cursor, inertia, twist, keyboard; clearer labels; daylight cut-away 3D view of each floor)
  * Description  : Real-time WebGPU view of the SUP'COM campus generated from
  *                assets/campus/supcom.json: the main building with its four

@@ -1,7 +1,12 @@
 /**
  * ==========================================================================
- * File         : styles/phone.css
+ * Module       : styles/phone.css
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Team         : SUP'COM SIA – Indoor Wayfinder
+ * Authors      : Amin, Yassine, Oussema
+ * Created      : 2026-12-10
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (link quality, QR cards of the route, the emergency alert; full header)
  * Description  : Phone side of the phone ↔ PC link (phone.html): pairing
  *                status, trip, start button, and the cards shown over the
  *                camera during the AR session. v5.0.0: link quality, QR

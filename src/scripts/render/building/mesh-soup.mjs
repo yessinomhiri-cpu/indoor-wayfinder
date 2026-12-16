@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : mesh-soup.js
+ * Module       : render/building/mesh-soup.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-26
- * Modified     : 2026-11-26
+ * Modified     : 2026-12-16
  * Version      : 3.8.0 (shared by the exterior and interior models)
  * Description  : Growing triangle soup used to build merged meshes (one
  *                draw call per material) for the procedural SUP'COM models:

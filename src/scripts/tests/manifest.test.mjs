@@ -5,16 +5,20 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-14
- * Version      : 5.0.0 (the « Sortie de secours » shortcut)
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (the « Sortie de secours » and « Scanner » shortcuts, applied once; the install entry and the « Hors ligne » tag hidden by default; GitHub Pages and Vercel)
  * Description  : Node tests of the PWA installation files: the web app
  *                manifest (required members, every icon and screenshot
  *                present at its declared size and type, screenshots fit for
- *                Chrome's install dialog, the home-screen shortcuts), and
+ *                Chrome's install dialog, the home-screen shortcuts and
+ *                their parameters applied once), the install entry and the
+ *                « Hors ligne » tag hidden until needed, and
  *                the Service Worker's
  *                precache list (every file exists, every runtime module is
  *                listed, nothing from tests/, tools/ or screenshots/, the
- *                cache named after the files' hash) and its strategies.
+ *                cache named after the files' hash) and its strategies;
+ *                the two hosts (GitHub Pages, Vercel) publish src/ as it
+ *                is, the tests first.
  * ==========================================================================
  */
 
@@ -24,6 +28,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { imageSize, parseSizes } from '../tools/image-size.mjs';
 import { WEB_ROOT, listAppFiles, shellHash, readPrecache } from '../tools/precache-list.mjs';
+import { LAUNCH_PARAMS } from '../app/pwa.mjs';
 const manifest = JSON.parse(readFileSync(join(WEB_ROOT, 'manifest.webmanifest'), 'utf8'));
 
 /** Reads a file named relative to src/. */
@@ -118,10 +123,41 @@ test('manifest: the « Sortie de secours » shortcut opens the way out (?urgence
   assert.match(readWebFile('scripts/app/app.mjs').toString('utf8'), /params\.has\('urgence'\)/);
 });
 
+test('manifest: the « Scanner » shortcut opens the scanner (?scan=1); each shortcut parameter is applied once', () => {
+  const shortcuts = manifest.shortcuts || [];
+  const scanner = shortcuts.find((shortcut) => /[?&]scan=1\b/.test(shortcut.url));
+  assert.ok(scanner, 'a long press on the icon offers the scanner');
+  assert.equal(scanner.short_name, 'Scanner');
+  assert.ok(scanner.description && scanner.icons && scanner.icons.length);
+  assert.equal(new Set(shortcuts.map((shortcut) => shortcut.url)).size, shortcuts.length, 'one address per shortcut');
+  const base = 'https://example.org/app/';
+  for (const shortcut of shortcuts) {
+    for (const key of new URL(shortcut.url, base).searchParams.keys()) {
+      assert.ok(LAUNCH_PARAMS.includes(key), `${shortcut.url}: ${key} leaves the address once applied (a reload repeats nothing)`);
+    }
+  }
+  const app = readWebFile('scripts/app/app.mjs').toString('utf8');
+  assert.match(app, /params\.has\('scan'\)\) openScan\(\)/);
+  assert.match(app, /withoutLaunchParams\(window\.location\.href\)/);
+  assert.match(app, /window\.history\.replaceState/, 'the browser history, not the CommandHistory');
+});
+
+test('pages: the install entry and the « Hors ligne » tag start hidden, and the CSS keeps them hidden', () => {
+  const html = readWebFile('index.html').toString('utf8');
+  assert.match(html, /<button id="btn-install" class="menu-item"[^>]*\bhidden>/);
+  assert.match(html, /id="install-label"/);
+  assert.match(html, /id="install-hint"/);
+  assert.match(html, /<span id="network-offline-tag" class="offline-tag"[^>]*\bhidden>Hors ligne<\/span>/);
+  // .menu-item sets display: flex, which beats the browser's own [hidden]
+  const css = readWebFile('styles/shell.css').toString('utf8');
+  assert.match(css, /\.menu-item\[hidden\]\s*\{\s*display: none;/);
+  assert.match(css, /\.offline-tag\[hidden\]\s*\{\s*display: none;/);
+});
+
 test('pages: the app links the manifest; every page has the theme colour and a mobile viewport', () => {
   // phone.html is opened once from a room QR code: it is not an install entry point
   assert.match(readWebFile('index.html').toString('utf8'), /<link rel="manifest" href="manifest\.webmanifest"/);
-  for (const page of ['index.html', 'phone.html', 'diagnostic.html', 'xr-lab.html']) {
+  for (const page of ['index.html', 'phone.html', 'diagnostic.html', 'xr-lab.html', 'qr-cards.html']) {
     const html = readWebFile(page).toString('utf8');
     assert.match(html, new RegExp(`<meta name="theme-color" content="${manifest.theme_color}"`), page);
     assert.match(html, /<meta name="viewport" content="width=device-width/, page);
@@ -151,4 +187,21 @@ test('service worker: cache-first assets, network-first pages (design notebook)'
   assert.match(source, /async function handleAsset[\s\S]*?caches\.match\(request\)[\s\S]*?await fetch\(request\)/);
   // Old caches go on activation
   assert.match(source, /cacheName !== CACHE_NAME[\s\S]*caches\.delete/);
+});
+
+test('publishing: GitHub Pages and Vercel serve src/ as it is (HTTPS), GitHub Pages after the tests', () => {
+  const repository = join(WEB_ROOT, '..');
+  const vercel = JSON.parse(readFileSync(join(repository, 'vercel.json'), 'utf8'));
+  assert.equal(vercel.outputDirectory, 'src', 'Vercel: the same folder, no build');
+  const workflow = readFileSync(join(repository, '.github', 'workflows', 'pages.yml'), 'utf8');
+  assert.match(workflow, /on:\s*\n\s*push:\s*\n\s*branches: \[main\]/, 'on each push to main');
+  assert.match(workflow, /pages: write/);
+  assert.match(workflow, /id-token: write/);
+  assert.match(workflow, /- run: npm test/, 'the tests run first');
+  assert.match(workflow, /deploy:\s*\n\s*needs: test/, 'nothing published when a test fails');
+  assert.match(workflow, /upload-pages-artifact@v\d+\s*\n\s*with:\s*\n\s*path: src\s*$/m, 'src/ published as it is');
+  const actions = [...workflow.matchAll(/uses: ([\w-]+\/[\w-]+)@(\S+)/g)];
+  assert.ok(actions.length >= 5);
+  for (const [, name, version] of actions) assert.match(version, /^v\d+$/, `${name}: a pinned major version`);
+  assert.ok(!/npm (ci|install)/.test(workflow), 'no dependency to install: the libraries come from jsDelivr');
 });

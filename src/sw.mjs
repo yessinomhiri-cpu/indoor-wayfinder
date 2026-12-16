@@ -6,21 +6,23 @@
  * Author       : Oussema Harrabi
  * Created      : 2026-11-05
  * Modified     : 2026-12-16
- * Version      : 5.0.0 (the printable QR cards page and the visit of several places kept offline; the glTF loader of the guide arrow model kept offline; cache named after a hash of the files, fresh files on install; place QR modules; each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
+ * Version      : 5.0.0 (offline.html for a page not kept on the device, by a redirect, with the page asked for, never a loop; the printable QR cards page and the visit of several places kept offline; the glTF loader of the guide arrow model kept offline; cache named after a hash of the files, fresh files on install; place QR modules; each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
  * Description  : Service Worker for the Indoor Wayfinder PWA. Precaches the
  *                app shell, the SUP'COM campus data and the pinned Three.js
  *                WebGPU build, serves navigations
- *                network-first with an offline fallback, and serves static
- *                assets cache-first.
+ *                network-first (offline: the page kept, else offline.html),
+ *                and serves static assets cache-first.
  * ==========================================================================
  */
 
 const APP_VERSION = '4.7.1';
 /** Hash of the app-shell files, written by `npm run precache`: any changed
  *  file names a new cache, so an update never mixes two deployments. */
-const SHELL_VERSION = 'f6d242c22e';
+const SHELL_VERSION = '3eecad76c5';
 const CACHE_NAME = `indoor-wayfinder-v${APP_VERSION}-${SHELL_VERSION}`;
 const SCOPE_URL = self.registration.scope;
+/** Shown without network for a page that is not kept on the device. */
+const OFFLINE_URL = new URL('offline.html', SCOPE_URL).href;
 
 /** Application files required to boot the shell offline. */
 const APP_SHELL = [
@@ -37,11 +39,13 @@ const APP_SHELL = [
   new URL('diagnostic.html', SCOPE_URL).href,
   new URL('index.html', SCOPE_URL).href,
   new URL('manifest.webmanifest', SCOPE_URL).href,
+  new URL('offline.html', SCOPE_URL).href,
   new URL('phone.html', SCOPE_URL).href,
   new URL('qr-cards.html', SCOPE_URL).href,
   new URL('scripts/app/app.mjs', SCOPE_URL).href,
   new URL('scripts/app/boot-guard.mjs', SCOPE_URL).href,
   new URL('scripts/app/navigation-service.mjs', SCOPE_URL).href,
+  new URL('scripts/app/offline-page.mjs', SCOPE_URL).href,
   new URL('scripts/app/pwa.mjs', SCOPE_URL).href,
   new URL('scripts/core/access.mjs', SCOPE_URL).href,
   new URL('scripts/core/auto-locate.mjs', SCOPE_URL).href,
@@ -57,6 +61,7 @@ const APP_SHELL = [
   new URL('scripts/core/room-types.mjs', SCOPE_URL).href,
   new URL('scripts/core/route-steps.mjs', SCOPE_URL).href,
   new URL('scripts/core/router.mjs', SCOPE_URL).href,
+  new URL('scripts/core/search-rank.mjs', SCOPE_URL).href,
   new URL('scripts/core/session-store.mjs', SCOPE_URL).href,
   new URL('scripts/core/stairwells.mjs', SCOPE_URL).href,
   new URL('scripts/core/strategies.mjs', SCOPE_URL).href,
@@ -134,6 +139,7 @@ const APP_SHELL = [
   new URL('styles/diagnostic.css', SCOPE_URL).href,
   new URL('styles/fallback.css', SCOPE_URL).href,
   new URL('styles/guidance.css', SCOPE_URL).href,
+  new URL('styles/offline.css', SCOPE_URL).href,
   new URL('styles/pair.css', SCOPE_URL).href,
   new URL('styles/phone.css', SCOPE_URL).href,
   new URL('styles/qr-cards.css', SCOPE_URL).href,
@@ -186,7 +192,7 @@ self.addEventListener('install', (event) => {
  * Open tabs are NOT force-reloaded here: on a first visit that reloaded the
  * page ~10 s after opening (in the middle of a QR scan), and after a deploy
  * it interrupted AR / camera guidance. The page itself reloads once after an
- * update, when no guidance is running (registerServiceWorker in main.js).
+ * update, when no guidance is running (AppUpdates, scripts/app/pwa.mjs).
  */
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -203,7 +209,7 @@ self.addEventListener('activate', (event) => {
 /**
  * fetch
  * -----
- * Navigations: network-first, cached index fallback.
+ * Navigations: network-first; offline, the page kept, else offline.html.
  * Same-origin and jsDelivr assets: cache-first, then network + cache.
  */
 self.addEventListener('fetch', (event) => {
@@ -228,7 +234,7 @@ self.addEventListener('fetch', (event) => {
  * handleNavigation
  * ----------------
  * @param {Request} request – Navigation request.
- * @returns {Promise<Response>} Fresh page or cached shell.
+ * @returns {Promise<Response>} Fresh page, the page kept, or offlineFallback().
  */
 async function handleNavigation(request) {
   try {
@@ -241,13 +247,32 @@ async function handleNavigation(request) {
     }
     return response;
   } catch (error) {
-    return (
-      (await caches.match(pageKey(request))) ||
-      (await caches.match(new URL('index.html', SCOPE_URL).href)) ||
-      (await caches.match(SCOPE_URL)) ||
-      Response.error()
-    );
+    return (await caches.match(pageKey(request))) || offlineFallback(request);
   }
+}
+
+/**
+ * offlineFallback
+ * ---------------
+ * A page that is not kept on the device, without network: offline.html,
+ * by a redirect so that its links and styles resolve from the scope
+ * whatever the depth of the page asked for, which it gets in ?page= to
+ * open it once the network is back. Without offline.html (a cache of an
+ * older version): the app shell, as before; never a redirect loop.
+ *
+ * @param {Request} request – Navigation request.
+ * @returns {Promise<Response>}
+ */
+async function offlineFallback(request) {
+  const url = new URL(request.url);
+  if (pageKey(request) !== OFFLINE_URL && (await caches.match(OFFLINE_URL))) {
+    return Response.redirect(`${OFFLINE_URL}?page=${encodeURIComponent(url.pathname + url.search)}`, 302);
+  }
+  return (
+    (await caches.match(new URL('index.html', SCOPE_URL).href)) ||
+    (await caches.match(SCOPE_URL)) ||
+    Response.error()
+  );
 }
 
 /** Cache key of a page: its path without the query (`/` → index.html). */

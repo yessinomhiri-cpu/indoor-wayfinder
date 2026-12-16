@@ -7,6 +7,7 @@
     "test": "node --test \"src/scripts/tests/*.test.mjs\"",
     "import-plans": "node src/scripts/tools/import-plans.mjs",
     "precache": "node src/scripts/tools/update-precache.mjs",
-    "serve": "python -m http.server 8000 --directory src"
+    "serve": "python -m http.server 8000 --directory src",
+    "check-headers": "node src/scripts/tools/check-headers.mjs"
   }
 }

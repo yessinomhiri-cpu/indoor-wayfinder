@@ -1,0 +1,132 @@
+/**
+ * ==========================================================================
+ * Module       : styles/offline.css
+ * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Team         : SUP'COM SIA – Indoor Wayfinder
+ * Authors      : Amin, Yassine, Oussema
+ * Created      : 2026-12-16
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0
+ * Description  : offline.html, the page shown without network for a page
+ *                that is not kept on the device: one card on the app's dark
+ *                background (styles/tokens.css), the pages that still work
+ *                as large links, the « Réessayer » button.
+ * ==========================================================================
+ */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: radial-gradient(circle at 50% 0%, #10203b 0%, var(--color-bg-base, #070913) 70%);
+  color: var(--color-text-primary, #f8fafc);
+  font-family: var(--font-family-system, system-ui, sans-serif);
+  line-height: 1.45;
+}
+
+.offline-card {
+  width: min(100%, 440px);
+  padding: 24px 22px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 22px;
+  background: rgba(13, 18, 33, 0.86);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.offline-icon {
+  margin: 0;
+  font-size: 2.4rem;
+}
+
+.offline-card h1 {
+  margin: 4px 0 6px;
+  font-size: 1.5rem;
+}
+
+.offline-card h2 {
+  margin: 18px 0 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #94a3b8);
+}
+
+.offline-lead {
+  margin: 0;
+  color: #cbd5e1;
+}
+
+.offline-links,
+.offline-wait {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.offline-links li + li {
+  margin-top: 6px;
+}
+
+.offline-links a {
+  display: block;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(0, 210, 255, 0.08);
+  color: var(--color-text-primary, #f8fafc);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.offline-links a:hover,
+.offline-links a:focus-visible {
+  background: rgba(0, 210, 255, 0.18);
+  outline: 2px solid var(--color-accent-primary, #00d2ff);
+  outline-offset: 1px;
+}
+
+.offline-wait li {
+  padding: 4px 0 4px 22px;
+  position: relative;
+  color: #cbd5e1;
+  font-size: 0.92rem;
+}
+
+.offline-wait li::before {
+  content: '⏳';
+  position: absolute;
+  left: 0;
+}
+
+.offline-retry {
+  width: 100%;
+  margin-top: 20px;
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--color-accent-gradient, linear-gradient(135deg, #00d2ff 0%, #0077ff 100%));
+  color: #04121f;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.offline-retry:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.offline-status {
+  min-height: 1.4em;
+  margin: 10px 0 0;
+  color: #fbbf24;
+  font-size: 0.9rem;
+  text-align: center;
+}

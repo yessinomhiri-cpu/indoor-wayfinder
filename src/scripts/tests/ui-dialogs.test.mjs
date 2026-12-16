@@ -5,12 +5,13 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
+ * Modified     : 2026-12-16
  * Version      : 5.0.0
  * Description  : Node tests of the dialogs and controls split from app.mjs
  *                (fake DOM of tests/fake-dom.mjs, real SUP'COM building):
  *                - ui/focus-trap.mjs: Tab stays in the open dialog;
- *                - ui/menu.mjs: the ☰ menu and its arrow keys;
+ *                - ui/menu.mjs: the ☰ menu and its arrow keys, hidden
+ *                  entries skipped;
  *                - ui/history-controls.mjs: « Annuler » / « Rétablir » and
  *                  Ctrl+Z / Ctrl+Y over the CommandHistory;
  *                - ui/destination-sheet.mjs: search reset on reopening (bug
@@ -168,6 +169,34 @@ test('AppMenu: ☰ opens it with the focus on the first entry; arrows, Début, F
   fire(doc, 'keydown', { key: 'Escape' });
   assert.equal(doc.activeElement, focused, 'Échap with the menu closed changes nothing');
   assert.equal(appMenu.isOpen, false);
+});
+
+test('AppMenu: a hidden entry (« Installer l’application » before the offer) is never focused; shown, it joins the arrows', () => {
+  const doc = new FakeDocument();
+  const wrap = doc.createElement('div', { className: 'menu-wrap' });
+  const button = doc.createElement('button');
+  const menu = doc.createElement('div');
+  menu.hidden = true;
+  const install = doc.createElement('button', { id: 'btn-install', className: 'menu-item' });
+  install.hidden = true;
+  const items = ['btn-visit', 'btn-access'].map((id) => doc.createElement('button', { id, className: 'menu-item' }));
+  menu.append(install, ...items);
+  wrap.append(button, menu);
+  doc.body.append(wrap);
+  const appMenu = new AppMenu({ button, menu, document: doc });
+  assert.deepEqual(appMenu.items, items, 'the hidden entry is not listed');
+
+  fire(button, 'click');
+  assert.equal(doc.activeElement, items[0], 'the first entry shown gets the focus');
+  fire(items[0], 'keydown', { key: 'ArrowUp' });
+  assert.equal(doc.activeElement, items[1], 'wraps past the hidden entry');
+  fire(items[1], 'keydown', { key: 'Home' });
+  assert.equal(doc.activeElement, items[0]);
+
+  install.hidden = false;
+  assert.deepEqual(appMenu.items, [install, ...items]);
+  fire(items[0], 'keydown', { key: 'Home' });
+  assert.equal(doc.activeElement, install, 'shown: reached by the arrows');
 });
 
 // ===========================================================================

@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-16
  * Modified     : 2026-12-16
- * Version      : 5.0.0
+ * Version      : 5.0.0 (ranked by core/search-rank.mjs, as the destination list)
  * Description  : « Visite de plusieurs lieux » sheet (menu): the user ticks
  *                2 to 6 places (search ranked as in the destination list),
  *                « Calculer l’ordre » measures the walks between them
@@ -19,7 +19,7 @@
  */
 
 import { VISIT_LIMITS, isVisitable, reorderVisit, visitMinutes } from '../core/visit-planner.mjs';
-import { normalizeSearch, searchScore } from './search-results.mjs';
+import { normalizeSearch, searchScore, compareMatches } from '../core/search-rank.mjs';
 
 /** Places listed at most for a search (the ticked ones are always there). */
 export const VISIT_LIST_LIMIT = 30;
@@ -42,7 +42,8 @@ export function visitCountText(count) {
  * visitPlaces
  * -----------
  * The places listed for a query: the ticked ones first (in the order they
- * were ticked), then the best matches (official places first on a tie),
+ * were ticked), then the best matches (official or surveyed places first
+ * on a tie, then by name),
  * at most `limit` of them.
  *
  * @param {Object[]} places – Every place of the building.
@@ -65,8 +66,7 @@ export function visitPlaces(places, query, { selected = [], exclude = null, limi
     const relevance = searchScore(place, text);
     if (relevance > 0) matches.push({ place, relevance });
   }
-  matches.sort((a, b) => b.relevance - a.relevance
-    || Number(Boolean(b.place.official)) - Number(Boolean(a.place.official))
+  matches.sort((a, b) => compareMatches(a, b)
     || a.place.name.localeCompare(b.place.name, 'fr', { numeric: true }));
   return {
     places: [...ticked, ...matches.slice(0, limit).map((match) => match.place)],

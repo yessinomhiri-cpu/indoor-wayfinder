@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : route-follower.js
+ * Module       : guidance/route-follower.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-18
- * Modified     : 2026-11-18
+ * Modified     : 2026-12-16
  * Version      : 3.4.0 (camera mode: compass + step counter)
  * Description  : Pure logic of the camera guidance mode (no ARCore needed):
  *                - StepDetector: counts steps from the accelerometer

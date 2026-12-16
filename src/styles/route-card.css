@@ -1,7 +1,12 @@
 /**
  * ==========================================================================
- * File         : styles/route-card.css
+ * Module       : styles/route-card.css
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Team         : SUP'COM SIA – Indoor Wayfinder
+ * Authors      : Amin, Yassine, Oussema
+ * Created      : 2026-11-28
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (the way out in red, the route told by its QR cards, the next card to scan; full header)
  * Description  : Route card of the bottom dock: destination, distance and
  *                time, the route told by its QR cards and the next card,
  *                the two main actions (Visite 3D, Guidage) and the folded

@@ -1,3 +1,4 @@
+<!DOCTYPE html>
 <!--
   ==========================================================================
   Module       : index.html
@@ -6,7 +7,7 @@
   Authors      : Amin, Yassine, Oussema
   Created      : 2026-11-04
   Modified     : 2026-12-16
-  Version      : 5.0.0 (menu: « Visite de plusieurs lieux », 2 to 6 places in the shortest order, the route card shows the stage and the stops ahead; « Cartes QR à imprimer » (qr-cards.html); dock: the last position kept on the device, « Continuer » / « Rescanner »; route card: the route told by its QR cards and the next card to scan; camera mode: the next card, read by the camera itself; « Sortie de secours » on the map, in the camera mode and in AR; the phone's AR start never stalls; Scanner reads door plaques; phone link: AR guidance arrow; « QR du départ » sheet and icon button, phone link sheet; full-screen shell: search bar, map rail, bottom dock, first-person walk)
+  Version      : 5.0.0 (menu: « Installer l’application » once the browser offers it; the « Hors ligne » tag by the network dot; menu: « Visite de plusieurs lieux », 2 to 6 places in the shortest order, the route card shows the stage and the stops ahead; « Cartes QR à imprimer » (qr-cards.html); dock: the last position kept on the device, « Continuer » / « Rescanner »; route card: the route told by its QR cards and the next card to scan; camera mode: the next card, read by the camera itself; « Sortie de secours » on the map, in the camera mode and in AR; the phone's AR start never stalls; Scanner reads door plaques; phone link: AR guidance arrow; « QR du départ » sheet and icon button, phone link sheet; full-screen shell: search bar, map rail, bottom dock, first-person walk)
   Description  : Application shell. The WebGPU view fills the screen; the
                  interface floats over it and stays small:
                    - top: search bar ("Où allez-vous ?"), the red
@@ -20,7 +21,6 @@
                  styles live in styles/*.css.
   ==========================================================================
 -->
-<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
@@ -167,6 +167,10 @@
           <a id="btn-qr-cards" class="menu-item" href="qr-cards.html" role="menuitem">
             <span class="menu-icon" aria-hidden="true">🖨️</span><span>Cartes QR à imprimer<small>les repères du bâtiment, en A4</small></span>
           </a>
+          <!-- Shown once the browser offers the installation (app/pwa.mjs, InstallPrompt) -->
+          <button id="btn-install" class="menu-item" type="button" role="menuitem" hidden>
+            <span class="menu-icon" aria-hidden="true">📲</span><span><span id="install-label">Installer l’application</span><small id="install-hint">sur l’écran d’accueil, marche sans réseau</small></span>
+          </button>
           <a id="btn-xr-lab" class="menu-item" href="xr-lab.html" role="menuitem">
             <span class="menu-icon" aria-hidden="true">🥽</span><span>Laboratoire WebXR<small>démarrer l’AR, tester chaque fonction</small></span>
           </a>
@@ -180,6 +184,7 @@
     <!-- Building / floor / connectivity -->
     <div class="context-chip">
       <span id="network-status-badge" class="network-dot" role="status" aria-live="polite"><span id="network-status-label" class="visually-hidden">En ligne</span></span>
+      <span id="network-offline-tag" class="offline-tag" aria-hidden="true" hidden>Hors ligne</span>
       <strong id="map-title">Indoor Wayfinder</strong>
       <span id="map-eyebrow">Chargement…</span>
     </div>

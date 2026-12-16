@@ -1,7 +1,12 @@
 /**
  * ==========================================================================
- * File         : styles/shell.css
+ * Module       : styles/shell.css
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Team         : SUP'COM SIA – Indoor Wayfinder
+ * Authors      : Amin, Yassine, Oussema
+ * Created      : 2026-11-28
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (« Annuler » / « Rétablir », the last position banner, the install entry hidden until offered, the « Hors ligne » tag; full header)
  * Description  : Full-screen layout: the WebGPU view fills the screen and
  *                small floating pieces sit over it — search bar and menu
  *                (top), context chip, right rail (floors, view, zoom,
@@ -206,6 +211,12 @@
   cursor: pointer;
 }
 
+/* « Installer l’application » before the browser offers it: display: flex
+   above would show it anyway */
+.menu-item[hidden] {
+  display: none;
+}
+
 .menu-item small {
   display: block;
   font-size: 0.72rem;
@@ -274,6 +285,23 @@
 .network-dot.is-offline {
   background: #f59e0b;
   box-shadow: 0 0 6px #f59e0b;
+}
+
+/* « Hors ligne » in words by the dot (app/pwa.mjs, watchNetworkStatus);
+   the dot's own label is what screen readers hear */
+.offline-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.offline-tag[hidden] {
+  display: none;
 }
 
 /* ------------------------------------------------------------ right rail */

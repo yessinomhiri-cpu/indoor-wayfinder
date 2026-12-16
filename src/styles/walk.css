@@ -1,7 +1,12 @@
 /**
  * ==========================================================================
- * File         : styles/walk.css
+ * Module       : styles/walk.css
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Team         : SUP'COM SIA – Indoor Wayfinder
+ * Authors      : Amin, Yassine, Oussema
+ * Created      : 2026-11-28
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (full header)
  * Description  : First-person walk HUD ("Visite 3D"): instruction card,
  *                progress, waypoint arrow, crosshair, mini-map, stairs /
  *                lift prompt, key help, touch joystick, loop statistics.

@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : exterior-textures.js
+ * Module       : render/building/textures.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-26
- * Modified     : 2026-11-26
+ * Modified     : 2026-12-16
  * Version      : 4.0.0 (sign and flag from the building profile)
  * Description  : Procedural canvas textures for the SUP'COM exterior model:
  *                tower façade bay (white render + tall glazed curtain),

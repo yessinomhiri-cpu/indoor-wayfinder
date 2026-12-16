@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
- * Version      : 5.0.0
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (install entry, « prête hors ligne », the « Hors ligne » tag, launch parameters applied once)
  * Description  : Node tests of app/pwa.mjs (Progressive Web App side of the
  *                main page), with fake window / navigator / Service Worker
  *                container:
@@ -14,14 +14,22 @@
  *                  HTTP cache bypassed, and asked for an update;
  *                - a new deployment reloads the page once, never on a first
  *                  visit, and waits for the end of a guidance;
- *                - the online / offline dot follows the connection.
+ *                - « prête hors ligne » said once, on a first visit;
+ *                - the install entry: the browser's offer kept and used
+ *                  once, declined, failed, already installed, iPhone;
+ *                - the online / offline dot and « Hors ligne » tag follow
+ *                  the connection, its return is said;
+ *                - the launch parameters leave the address once applied.
  * ==========================================================================
  */
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeDocument, flush } from './fake-dom.mjs';
-import { AppUpdates, SERVICE_WORKER_URL, networkLabel, watchNetworkStatus } from '../app/pwa.mjs';
+import {
+  AppUpdates, SERVICE_WORKER_URL, networkLabel, watchNetworkStatus, NETWORK_TEXT,
+  InstallPrompt, INSTALL_STATE, installText, LAUNCH_PARAMS, withoutLaunchParams
+} from '../app/pwa.mjs';
 
 /** navigator.serviceWorker stand-in: records the registrations. */
 function serviceWorkerContainer({ controller = null, register } = {}) {
@@ -123,21 +131,30 @@ test('watchNetworkStatus: the dot and its label follow the connection; stop() en
   const win = new EventTarget();
   const nav = { onLine: true };
   let lost = 0;
-  const stop = watchNetworkStatus({ badge, label, onOffline: () => lost++, window: win, navigator: nav });
+  const tag = doc.createElement('span');
+  let back = 0;
+  const stop = watchNetworkStatus({ badge, label, tag, onOffline: () => lost++, onOnline: () => back++, window: win, navigator: nav });
   assert.equal(label.textContent, 'En ligne');
   assert.equal(badge.classList.contains('is-offline'), false);
+  assert.equal(tag.hidden, true, 'no « Hors ligne » tag online');
+  assert.equal(back, 0, 'online at start: nothing said');
 
   nav.onLine = false;
   win.dispatchEvent(new Event('offline'));
   assert.equal(label.textContent, 'Hors ligne');
   assert.ok(badge.classList.contains('is-offline'));
+  assert.equal(tag.hidden, false, 'the tag tells it in words');
   assert.equal(lost, 1);
 
   nav.onLine = true;
   win.dispatchEvent(new Event('online'));
   assert.equal(label.textContent, 'En ligne');
   assert.equal(badge.classList.contains('is-offline'), false);
+  assert.equal(tag.hidden, true);
   assert.equal(lost, 1);
+  assert.equal(back, 1, 'the return of the network is said');
+  win.dispatchEvent(new Event('online'));
+  assert.equal(back, 1, 'once');
 
   stop();
   nav.onLine = false;
@@ -152,4 +169,128 @@ test('watchNetworkStatus: the dot and its label follow the connection; stop() en
   const unknown = doc.createElement('span');
   watchNetworkStatus({ badge: null, label: unknown, window: new EventTarget(), navigator: {} })();
   assert.equal(unknown.textContent, 'En ligne', 'a browser that does not say counts as online');
+});
+
+test('AppUpdates: on a first visit, the worker taking over says once that the app works offline; an update does not', () => {
+  const firstVisit = serviceWorkerContainer();
+  let ready = 0;
+  let reloads = 0;
+  new AppUpdates({ isGuiding: () => false, onOfflineReady: () => ready++, reload: () => reloads++, navigator: { serviceWorker: firstVisit }, window: new EventTarget() }).register();
+  firstVisit.dispatchEvent(new Event('controllerchange'));
+  firstVisit.dispatchEvent(new Event('controllerchange'));
+  assert.equal(ready, 1, 'said once');
+  assert.equal(reloads, 0, 'and never a reload on a first visit');
+
+  const update = serviceWorkerContainer({ controller: {} });
+  let readyAgain = 0;
+  new AppUpdates({ isGuiding: () => false, onOfflineReady: () => readyAgain++, reload: () => {}, navigator: { serviceWorker: update }, window: new EventTarget() }).register();
+  update.dispatchEvent(new Event('controllerchange'));
+  assert.equal(readyAgain, 0, 'already kept on the device');
+  assert.match(NETWORK_TEXT.ready, /sans réseau/);
+  assert.match(NETWORK_TEXT.offline, /sortie de secours/);
+  assert.match(NETWORK_TEXT.phoneLink, /MQTT/);
+});
+
+/** A window as the browser gives it: events, and the display mode. */
+function installWindow({ standalone = false } = {}) {
+  const win = new EventTarget();
+  win.matchMedia = (query) => ({ matches: standalone && query === '(display-mode: standalone)', media: query });
+  return win;
+}
+
+/** The browser's install offer (beforeinstallprompt). */
+function installOffer({ outcome = 'accepted', fail = false } = {}) {
+  const offer = new Event('beforeinstallprompt', { cancelable: true });
+  offer.prompts = 0;
+  offer.prompt = () => {
+    offer.prompts++;
+    return fail ? Promise.reject(new DOMException('not allowed', 'NotAllowedError')) : Promise.resolve();
+  };
+  offer.userChoice = Promise.resolve({ outcome, platform: 'web' });
+  return offer;
+}
+
+test('InstallPrompt: the offer is kept for the menu entry, its dialog opened from the tap and used once', async () => {
+  const win = installWindow();
+  const prompt = new InstallPrompt({ window: win, navigator: {} });
+  const states = [];
+  prompt.subscribe((state) => states.push(state));
+  assert.equal(prompt.start(), prompt);
+  assert.equal(prompt.state, INSTALL_STATE.UNAVAILABLE);
+  assert.equal(prompt.canInstall, false, 'no entry before the offer');
+  assert.equal(await prompt.install(), 'unavailable');
+
+  const offer = installOffer();
+  win.dispatchEvent(offer);
+  assert.equal(offer.defaultPrevented, true, 'the menu entry instead of the browser bar');
+  assert.equal(prompt.state, INSTALL_STATE.AVAILABLE);
+  assert.equal(prompt.canInstall, true);
+
+  const pending = prompt.install();
+  assert.equal(offer.prompts, 1, 'the dialog opens before any await: the tap still counts');
+  assert.equal(await pending, 'accepted');
+  assert.equal(prompt.state, INSTALL_STATE.INSTALLED);
+  assert.equal(prompt.canInstall, false, 'the entry goes');
+  assert.equal(await prompt.install(), 'unavailable', 'an offer is used once');
+  win.dispatchEvent(new Event('appinstalled'));
+  assert.deepEqual(states, [INSTALL_STATE.AVAILABLE, INSTALL_STATE.INSTALLED], 'each change said once');
+  prompt.start();
+  win.dispatchEvent(installOffer());
+  assert.equal(states.length, 3, 'started once: one listener');
+});
+
+test('InstallPrompt: declined, failed, installed from the browser menu, already installed, iPhone', async (t) => {
+  const win = installWindow();
+  const prompt = new InstallPrompt({ window: win, navigator: {} }).start();
+  win.dispatchEvent(installOffer({ outcome: 'dismissed' }));
+  assert.equal(await prompt.install(), 'dismissed');
+  assert.equal(prompt.state, INSTALL_STATE.UNAVAILABLE, 'declined: the entry goes');
+  win.dispatchEvent(installOffer());
+  assert.equal(prompt.state, INSTALL_STATE.AVAILABLE, 'offered again later');
+  win.dispatchEvent(new Event('appinstalled'));
+  assert.equal(prompt.state, INSTALL_STATE.INSTALLED, 'installed from the browser menu');
+
+  const warn = t.mock.method(console, 'warn', () => {});
+  const failing = installWindow();
+  const refused = new InstallPrompt({ window: failing, navigator: {} }).start();
+  failing.dispatchEvent(installOffer({ fail: true }));
+  assert.equal(await refused.install(), 'failed');
+  assert.equal(refused.state, INSTALL_STATE.UNAVAILABLE);
+  assert.equal(warn.mock.callCount(), 1);
+
+  const app = installWindow({ standalone: true });
+  const installed = new InstallPrompt({ window: app, navigator: {} }).start();
+  assert.equal(installed.isStandalone, true);
+  assert.equal(installed.state, INSTALL_STATE.INSTALLED);
+  app.dispatchEvent(installOffer());
+  assert.equal(installed.state, INSTALL_STATE.INSTALLED, 'opened from the home screen: nothing offered');
+
+  const safari = new InstallPrompt({ window: installWindow(), navigator: { standalone: false } }).start();
+  assert.equal(safari.state, INSTALL_STATE.MANUAL, 'iPhone in a tab: the way to add it by hand');
+  assert.equal(safari.canInstall, true);
+  assert.equal(await safari.install(), 'manual');
+  const homeScreen = new InstallPrompt({ window: installWindow(), navigator: { standalone: true } }).start();
+  assert.equal(homeScreen.state, INSTALL_STATE.INSTALLED);
+  assert.equal(new InstallPrompt({ window: null, navigator: {} }).start().state, INSTALL_STATE.UNAVAILABLE, 'no window: nothing');
+
+  assert.match(installText('accepted'), /écran d’accueil/);
+  assert.match(installText('dismissed'), /annulée/);
+  assert.match(installText('manual'), /Partager/);
+  assert.match(installText('failed'), /menu du navigateur/);
+  assert.equal(installText('unavailable'), installText('failed'));
+});
+
+test('withoutLaunchParams: the launch parameters leave the address once applied; the others stay as written', () => {
+  const base = 'https://example.org/app/index.html';
+  assert.deepEqual(LAUNCH_PARAMS, ['depart', 'destination', 'urgence', 'scan']);
+  assert.equal(withoutLaunchParams(`${base}?depart=B2-05`), '/app/index.html');
+  assert.equal(withoutLaunchParams(`${base}?depart=A&destination=B`), '/app/index.html');
+  assert.equal(withoutLaunchParams(`${base}?debug&urgence=1#plan`), '/app/index.html?debug#plan', '?debug kept without « = »');
+  assert.equal(withoutLaunchParams(`${base}?building=supcom&scan=1&astar`), '/app/index.html?building=supcom&astar');
+  assert.equal(withoutLaunchParams(`${base}?%64epart=X`), '/app/index.html', 'an encoded name too');
+  assert.equal(withoutLaunchParams(`${base}?debug`), null, 'nothing to remove');
+  assert.equal(withoutLaunchParams(base), null);
+  assert.equal(withoutLaunchParams(`${base}?`), null);
+  assert.equal(withoutLaunchParams(`${base}?%E0%A4%A=1&scan=1`), '/app/index.html?%E0%A4%A=1', 'a malformed name is kept, no error');
+  assert.equal(withoutLaunchParams('https://example.org/app/?depart=X', ['depart']), '/app/');
 });

@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : nav-format.js
+ * Module       : guidance/nav-format.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-18
- * Modified     : 2026-11-18
+ * Modified     : 2026-12-16
  * Version      : 3.5.0 (guidance screen)
  * Description  : Presentation of a guidance instruction for the "Google
  *                Maps"-style card shared by the AR and camera modes:

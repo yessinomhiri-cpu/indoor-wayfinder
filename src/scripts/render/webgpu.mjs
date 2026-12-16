@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : gpu.js
+ * Module       : render/webgpu.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-12
- * Modified     : 2026-11-12
+ * Modified     : 2026-12-16
  * Version      : 3.0.0 (WebGPU rendering)
  * Description  : WebGPU capability checks and renderer factory. Every 3D
  *                view of the app (campus view and AR session) is rendered by

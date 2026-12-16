@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<!--
+  ==========================================================================
+  Module       : offline.html
+  Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+  Team         : SUP'COM SIA – Indoor Wayfinder
+  Authors      : Amin, Yassine, Oussema
+  Created      : 2026-12-16
+  Modified     : 2026-12-16
+  Version      : 5.0.0
+  Description  : Page the Service Worker (sw.mjs) shows, by a redirect, when
+                 a page that is not kept on the device is opened without
+                 network (the pages of the app are all kept). It says what
+                 still works offline, with links to those pages, what waits
+                 for the network, and opens the page asked for as soon as
+                 the network is back (scripts/app/offline-page.mjs).
+                 Precached like every page of the app.
+  ==========================================================================
+-->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070913" />
+  <meta name="robots" content="noindex" />
+  <title>Hors ligne – Indoor Wayfinder</title>
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/offline.css" />
+  <script type="module" src="scripts/app/offline-page.mjs"></script>
+</head>
+<body>
+  <main id="offline-card" class="offline-card" aria-labelledby="offline-title">
+    <p class="offline-icon" aria-hidden="true">📴</p>
+    <h1 id="offline-title">Hors ligne</h1>
+    <p id="offline-lead" class="offline-lead">Cette page n’est pas gardée sur l’appareil : elle s’ouvrira dès le retour du réseau.</p>
+
+    <h2>Marche sans réseau</h2>
+    <ul class="offline-links">
+      <li><a href="index.html">🗺️ Plan, itinéraires, visite et sortie de secours</a></li>
+      <li><a href="index.html?scan=1">📷 Scanner une carte QR</a></li>
+      <li><a href="qr-cards.html">🖨️ Cartes QR à imprimer</a></li>
+      <li><a href="diagnostic.html">🧪 Diagnostic AR</a></li>
+    </ul>
+
+    <h2>Attend le réseau</h2>
+    <ul class="offline-wait">
+      <li>La liaison avec le téléphone (relais MQTT sur Internet)</li>
+      <li>Les mises à jour de l’application</li>
+    </ul>
+
+    <button id="btn-offline-retry" class="offline-retry" type="button">Réessayer</button>
+    <p id="offline-status" class="offline-status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>

@@ -74,6 +74,19 @@
           "type": "image/png"
         }
       ]
+    },
+    {
+      "name": "Scanner un QR code",
+      "short_name": "Scanner",
+      "description": "Ouvre le scanner : la carte QR la plus proche vous place sur le plan",
+      "url": "./index.html?scan=1",
+      "icons": [
+        {
+          "src": "assets/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

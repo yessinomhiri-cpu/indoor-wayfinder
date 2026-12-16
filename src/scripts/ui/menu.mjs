@@ -5,13 +5,16 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
- * Version      : 5.0.0 (split from app/app.mjs; ↑ ↓ Début Fin move in the menu)
- * Description  : The ☰ menu of the top bar (building state, GPS, survey
- *                mode, WebXR lab, AR diagnostic). Opens on the button,
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0 (split from app/app.mjs; ↑ ↓ Début Fin move in the menu; hidden entries skipped)
+ * Description  : The ☰ menu of the top bar (visit of several places,
+ *                building state, GPS, survey mode, QR cards to print,
+ *                install, WebXR lab, AR diagnostic). Opens on the button,
  *                closes on a choice, a click outside or Échap (focus back
  *                on the button). As an ARIA menu, the arrow keys move from
- *                one entry to the next, Début / Fin to the first / last.
+ *                one entry to the next, Début / Fin to the first / last;
+ *                a hidden entry (« Installer l’application » before the
+ *                browser offers it) is never focused.
  * ==========================================================================
  */
 
@@ -57,9 +60,9 @@ export class AppMenu {
     return Boolean(this.menu) && !this.menu.hidden;
   }
 
-  /** @returns {HTMLElement[]} Entries of the menu. */
+  /** @returns {HTMLElement[]} Entries of the menu that are shown. */
   get items() {
-    return [...this.menu.querySelectorAll(this.itemSelector)];
+    return [...this.menu.querySelectorAll(this.itemSelector)].filter((item) => !item.hidden);
   }
 
   /**

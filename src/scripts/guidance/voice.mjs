@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : voice.js
+ * Module       : guidance/voice.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-18
- * Modified     : 2026-11-18
+ * Modified     : 2026-12-16
  * Version      : 3.5.0 (voice guidance)
  * Description  : Spoken French guidance (Web Speech API, speechSynthesis)
  *                and a vibration at each turn, for both the AR and the

@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : ar-guidance.js
+ * Module       : guidance/ar-guidance.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-12
- * Modified     : 2026-11-18
+ * Modified     : 2026-12-16
  * Version      : 3.3.0 (live AR guidance, floor fallback, guide arrow logic)
  * Description  : Real-time localization and turn-by-turn guidance during an
  *                immersive-ar session. Pure logic (no rendering):

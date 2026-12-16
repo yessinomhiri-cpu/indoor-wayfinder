@@ -1,8 +1,12 @@
 /**
  * ==========================================================================
- * File         : styles/visit.css
+ * Module       : styles/visit.css
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
+ * Team         : SUP'COM SIA – Indoor Wayfinder
+ * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-16
+ * Modified     : 2026-12-16
+ * Version      : 5.0.0
  * Description  : « Visite de plusieurs lieux » sheet (scripts/ui/visit-sheet.mjs):
  *                the places to tick, the order computed with the minutes of
  *                each walk; the visit line of the route card.

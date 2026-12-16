@@ -6,7 +6,7 @@
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
  * Modified     : 2026-12-16
- * Version      : 5.0.0 (« Visite de plusieurs lieux »: 2 to 6 places in the shortest order, each stop reached (QR card, AR or camera arrival) leads to the next one; the last position kept on the device: « Continuer » on the next visit, the way out from it; the route told by its QR cards on the route card; the camera mode reads the QR cards on the way and starts again from them; « Sortie de secours » on the map, from the home-screen shortcut (?urgence=1), in the camera mode, in AR and from the phone, by the nearest doorway; phone link: QR checkpoints and emergency exit from the phone, link quality, screen kept on while linked; NavigationService facade, Command pattern with « Annuler » / « Rétablir », Observer base class, screens split into ui/ modules; screen kept on again after the page was hidden; Dijkstra by default, ?astar for A*; start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
+ * Version      : 5.0.0 (« Installer l’application » in the menu, « prête hors ligne », the « Hors ligne » tag and the return of the network, « Scanner » home-screen shortcut (?scan=1), launch parameters applied once; « Visite de plusieurs lieux »: 2 to 6 places in the shortest order, each stop reached (QR card, AR or camera arrival) leads to the next one; the last position kept on the device: « Continuer » on the next visit, the way out from it; the route told by its QR cards on the route card; the camera mode reads the QR cards on the way and starts again from them; « Sortie de secours » on the map, from the home-screen shortcut (?urgence=1), in the camera mode, in AR and from the phone, by the nearest doorway; phone link: QR checkpoints and emergency exit from the phone, link quality, screen kept on while linked; NavigationService facade, Command pattern with « Annuler » / « Rétablir », Observer base class, screens split into ui/ modules; screen kept on again after the page was hidden; Dijkstra by default, ?astar for A*; start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
  * Description  : Application controller. It wires the parts together and
  *                keeps no navigation state of its own:
  *                - NavigationService (app/navigation-service.mjs), the
@@ -57,7 +57,7 @@ import { evacuationRoute, evacuationFacts, evacuationText } from '../core/evacua
 import { nextCheckpoint, checkpointFacts } from '../core/checkpoints.mjs';
 import { planVisit, VisitTour } from '../core/visit-planner.mjs';
 import { qualityText } from '../link/link-quality.mjs';
-import { AppUpdates, watchNetworkStatus } from './pwa.mjs';
+import { AppUpdates, watchNetworkStatus, InstallPrompt, INSTALL_STATE, installText, NETWORK_TEXT, withoutLaunchParams } from './pwa.mjs';
 import { StatusToast, showRenderFallback } from '../ui/toast.mjs';
 import { trapFocus } from '../ui/focus-trap.mjs';
 import { NavCard } from '../ui/nav-card.mjs';
@@ -354,8 +354,12 @@ new HistoryControls({
 
 const updates = new AppUpdates({
   isGuiding,
-  onDeferred: () => showStatusToast('Nouvelle version téléchargée : elle s’appliquera à la fin du guidage', 4000)
+  onDeferred: () => showStatusToast('Nouvelle version téléchargée : elle s’appliquera à la fin du guidage', 4000),
+  onOfflineReady: () => showStatusToast(NETWORK_TEXT.ready, 5000)
 });
+
+/** « Installer l’application » of the menu (the browser's offer, or the iPhone way). */
+const installPrompt = new InstallPrompt();
 
 // ===========================================================================
 // Navigation state → screens (Observer of the NavigationService)
@@ -1603,6 +1607,8 @@ function initUIEventListeners() {
   });
   $('btn-link-phone').addEventListener('click', () => {
     if (!phonePairing) { showStatusToast('WebGPU est requis pour la vue 3D synchronisée', 4000); return; }
+    // The relay is on the Internet: say it rather than wait for a timeout
+    if (navigator.onLine === false) { showStatusToast(NETWORK_TEXT.phoneLink, 5000); return; }
     phonePairing.open();
   });
   $('btn-immersive').addEventListener('click', () => {
@@ -1632,7 +1638,26 @@ function initUIEventListeners() {
   watchNetworkStatus({
     badge: $('network-status-badge'),
     label: $('network-status-label'),
-    onOffline: () => showStatusToast('Mode hors ligne actif', 3500)
+    tag: $('network-offline-tag'),
+    onOffline: () => showStatusToast(NETWORK_TEXT.offline, 6000),
+    onOnline: () => showStatusToast(NETWORK_TEXT.online, 2500)
+  });
+
+  // « Installer l’application »: shown once the browser offers it (or on an
+  // iPhone, the way to add it by hand), gone once installed
+  const installButton = $('btn-install');
+  const syncInstallEntry = (state) => {
+    const manual = state === INSTALL_STATE.MANUAL;
+    installButton.hidden = !installPrompt.canInstall;
+    $('install-label').textContent = manual ? 'Ajouter à l’écran d’accueil' : 'Installer l’application';
+    $('install-hint').textContent = manual ? 'Partager, puis « Sur l’écran d’accueil »' : 'sur l’écran d’accueil, marche sans réseau';
+  };
+  installPrompt.subscribe(syncInstallEntry);
+  installPrompt.start();
+  syncInstallEntry(installPrompt.state);
+  installButton.addEventListener('click', () => {
+    // install() opens the browser's dialog at once: inside the tap
+    installPrompt.install().then((outcome) => showStatusToast(installText(outcome), outcome === 'manual' ? 8000 : 5000));
   });
 }
 
@@ -1763,8 +1788,17 @@ async function init() {
   // « Sortie de secours » from the home-screen shortcut (?urgence=1), or
   // tapped while the plan was loading
   if (params.has('urgence') || Date.now() < emergencyWaitUntil) evacuateFromMap();
-  // Opened again without a start: the last position kept on the device
-  else if (!navigation.position) offerResume();
+  else {
+    // Opened again without a start: the last position kept on the device
+    // (still offered behind the scanner when the scan is cancelled)
+    if (!navigation.position) offerResume();
+    // « Scanner » home-screen shortcut (?scan=1): the QR code first
+    if (params.has('scan')) openScan();
+  }
+  // Applied once: a reload (pull to refresh, an update) must not place the
+  // user back at the printed card or start an evacuation again
+  const launchFree = withoutLaunchParams(window.location.href);
+  if (launchFree !== null) window.history.replaceState(window.history.state, '', launchFree);
   // Field tests: ?debug exposes the live state in the console
   if (params.has('debug')) {
     window.__iwDebug = {
@@ -1777,6 +1811,7 @@ async function init() {
       resumeBanner,
       visitSheet,
       get visitTour() { return visitTour; },
+      get install() { return installPrompt.state; },
       get pairing() { return phonePairing; },
       get wakeLock() { return screenWakeLock.state; }
     };

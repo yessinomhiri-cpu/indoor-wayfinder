@@ -1,11 +1,11 @@
 /**
  * ==========================================================================
- * Module       : test-exterior.mjs
+ * Module       : tests/exterior.test.mjs
  * Project      : Indoor Wayfinder – AR Indoor Navigation PWA
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-26
- * Modified     : 2026-11-26
+ * Modified     : 2026-12-16
  * Version      : 3.7.0
  * Description  : Node tests for the exterior data written by
  *                scripts/build-campus.mjs (floor outlines and forecourt)
