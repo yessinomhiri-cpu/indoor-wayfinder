@@ -216,6 +216,7 @@ test('publishing: GitHub Pages and Vercel serve src/ as it is (HTTPS), GitHub Pa
   assert.match(workflow, /id-token: write/);
   assert.match(workflow, /- run: npm test/, 'the tests run first');
   assert.match(workflow, /deploy:\s*\n\s*needs: test/, 'nothing published when a test fails');
+  assert.match(workflow, /if: needs\.test\.outputs\.pages == 'true'/, 'skipped, not failed, while GitHub Pages is off');
   assert.match(workflow, /upload-pages-artifact@v\d+\s*\n\s*with:\s*\n\s*path: src\s*$/m, 'src/ published as it is');
   const actions = [...workflow.matchAll(/uses: ([\w-]+\/[\w-]+)@(\S+)/g)];
   assert.ok(actions.length >= 5);

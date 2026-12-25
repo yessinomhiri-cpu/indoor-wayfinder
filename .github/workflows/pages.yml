@@ -4,8 +4,8 @@
 # Team         : SUP'COM SIA – Indoor Wayfinder
 # Authors      : Amin, Yassine, Oussema
 # Created      : 2026-12-16
-# Modified     : 2026-12-16
-# Version      : 5.0.0
+# Modified     : 2026-12-25
+# Version      : 5.1.0 (publishing skipped while GitHub Pages is off)
 # Description  : Publishes the app on GitHub Pages (HTTPS, which WebXR, the
 #                camera and the Service Worker require), beside Vercel, as
 #                the design notebook asks. On each push to main, or by
@@ -14,6 +14,7 @@
 #                then src/ is published as it is: no build step (ES
 #                modules, libraries from jsDelivr at pinned versions).
 #                To enable once: Settings → Pages → Source « GitHub Actions ».
+#                Until then the tests still run and publishing is skipped.
 # ==========================================================================
 
 name: GitHub Pages
@@ -36,15 +37,31 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      pages: ${{ steps.pages.outputs.enabled }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 26
       - run: npm test
+      # 200: Pages is on; 404: off, nothing to publish; anything else is an error
+      - id: pages
+        name: Is GitHub Pages on?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
+          case "$status" in
+            200) echo "enabled=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "enabled=false" >> "$GITHUB_OUTPUT"
+                 echo "::notice::GitHub Pages is off: not published. Settings > Pages > Source: GitHub Actions" ;;
+            *) echo "::error::GitHub Pages: unexpected answer $status"; exit 1 ;;
+          esac
 
   deploy:
     needs: test
+    if: needs.test.outputs.pages == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

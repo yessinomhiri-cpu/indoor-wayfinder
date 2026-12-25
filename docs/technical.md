@@ -750,8 +750,8 @@ chaque push sur `main` (ou à la demande), un premier job lance `npm test`
 (Node 26), puis un second publie `src/` tel quel
 (`actions/upload-pages-artifact`, `actions/deploy-pages`). Il reste au
 propriétaire du dépôt (accès admin) à choisir **GitHub Actions** dans
-**Settings → Pages → Source** ; le workflow n'a pas encore tourné. Une
-fois activé, le même site statique est servi en HTTPS ; aucun serveur
+**Settings → Pages → Source** ; d'ici là, les tests tournent et la
+publication est sautée. Une fois activé, le même site statique est servi en HTTPS ; aucun serveur
 applicatif n'est nécessaire. Sur Vercel, le dossier de sortie est `src/`.
 
 ## 13. Nouveautés 5.0.0 (sprints 8 à 13)

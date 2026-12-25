@@ -247,7 +247,8 @@ checks everything ([setup guide](docs/demo-phone-setup.md)).
 - 5.0.0 was tried on a real phone outside SUP'COM only, 5.1.0 not yet: a walk
   inside the building, installation, offline use, the *Scanner* shortcut and
   reopening the camera mode after *Quitter* (headless Chrome's fake camera
-  cannot) are still to try there. The GitHub Pages workflow has not run yet.
+  cannot) are still to try there. GitHub Pages is
+  not enabled yet: its workflow runs the tests and skips publishing.
 - Right after a deployment, a PC that keeps the app offline may open the
   version before once more: reload the page (Ctrl+F5) before showing the QR.
 

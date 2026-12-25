@@ -73,6 +73,9 @@ project's.
 - `npm test` could pass on one computer and fail on another with the same
   files: the name of the offline cache counted the line endings, which Git may
   change on Windows (`src/scripts/tools/precache-list.mjs`).
+- Each push to `main` was marked as failed while GitHub Pages is not enabled
+  in the repository's settings, though the tests passed. Publishing is now
+  skipped until it is enabled (`.github/workflows/pages.yml`).
 - Documents: 5.0.0 said that the figure on the PC followed the phone. The
   view did; the figure itself was hidden as soon as the walk began.
 
