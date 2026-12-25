@@ -5,17 +5,20 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
- * Version      : 5.0.0
- * Description  : The two requests the phone makes to the PC that must not be
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0
+ * Description  : The requests the phone makes to the PC that must not be
  *                lost on the public relay, and the PC's side of them:
+ *                - trip {start, destination, id}: the places chosen on the
+ *                  phone (link/phone-trip.mjs); the PC answers trip-ok;
  *                - checkpoint {code, id}: a place QR card scanned on the way
  *                  (core/checkpoints.mjs); the PC answers checkpoint-ok or
  *                  checkpoint-unknown;
  *                - emergency {id}: « Sortie de secours »; the PC answers
  *                  emergency-route or emergency-none (core/evacuation.mjs).
  *                MQTT QoS 0 may drop a message: RequestRetry sends again
- *                until the answer (same id) arrives, three tries at most,
+ *                until the answer (same id) arrives, three tries at most
+ *                (more for a trip: nothing works without it),
  *                and RepeatReplies lets the PC answer a repeat without doing
  *                the work twice. ConfirmTap: the emergency button acts on a
  *                second tap within 4 s, never on a tap in a pocket.
@@ -29,6 +32,8 @@ import { readPlaceQr } from '../core/place-link.mjs';
 export const RETRY_EVERY_MS = 2500;
 /** Tries of a request before giving up (the first one included). */
 export const RETRY_TRIES = 3;
+/** Tries of a trip chosen on the phone: 25 s, time for a relay to come back. */
+export const TRIP_TRIES = 10;
 /** The second tap of the emergency button must come within this (ms). */
 export const CONFIRM_WITHIN_MS = 4000;
 /** How long the PC keeps an answer for the repeats of a request (ms). */
@@ -57,11 +62,12 @@ export function checkpointMessage(qrText) {
  * requestKind
  * -----------
  * @param {Object} message – A request or its answer.
- * @returns {string|null} 'checkpoint' or 'emergency' (the request kind the
- *          message belongs to), null for other messages.
+ * @returns {string|null} 'trip', 'checkpoint' or 'emergency' (the request
+ *          kind the message belongs to), null for other messages.
  */
 export function requestKind(message) {
   const type = message && message.t;
+  if (type === 'trip' || type === 'trip-ok') return 'trip';
   if (type === 'checkpoint' || type === 'checkpoint-ok' || type === 'checkpoint-unknown') return 'checkpoint';
   if (type === 'emergency' || type === 'emergency-route' || type === 'emergency-none') return 'emergency';
   return null;
@@ -109,14 +115,16 @@ export class RequestRetry {
   /**
    * start
    * -----
-   * @param {Object} message – checkpointMessage() or {t:'emergency'}.
+   * @param {Object} message – checkpointMessage(), {t:'emergency'} or a trip.
+   * @param {Object} [options]
+   * @param {number} [options.tries] – Tries of this request (default: the constructor's).
    * @returns {Object} The message sent, with its id.
    */
-  start(message) {
+  start(message, { tries = this.tries } = {}) {
     const kind = requestKind(message) || message.t;
     const before = this.latest.get(kind);
     if (before) this.#stop(before, 'replaced');
-    const request = { kind, message: { ...message, id: this.nextId++ }, sent: 0, timer: null, state: 'pending' };
+    const request = { kind, message: { ...message, id: this.nextId++ }, tries, sent: 0, timer: null, state: 'pending' };
     this.latest.set(kind, request);
     this.#try(request);
     return request.message;
@@ -152,7 +160,7 @@ export class RequestRetry {
 
   #try(request) {
     if (request.state !== 'pending') return;
-    if (request.sent >= this.tries) {
+    if (request.sent >= request.tries) {
       request.timer = null;
       request.state = 'given-up';
       this.onGiveUp(request.message);
@@ -294,6 +302,9 @@ export function checkpointReplyText(reply) {
 export function giveUpText(request) {
   if (requestKind(request) === 'emergency') {
     return '🚨 Le PC ne répond pas : suivez les panneaux « Sortie » et les consignes du personnel. Jamais l’ascenseur.';
+  }
+  if (requestKind(request) === 'trip') {
+    return 'Le PC n’a pas répondu : gardez sa page ouverte et visible. Votre choix repart dès qu’il répond.';
   }
   return 'Le PC n’a pas répondu : vérifiez la liaison, puis scannez la carte à nouveau.';
 }

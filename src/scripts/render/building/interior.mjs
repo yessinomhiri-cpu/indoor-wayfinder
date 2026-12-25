@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-26
- * Modified     : 2026-12-16
- * Version      : 4.3.0 (staircases, openings over the stairwells; furniture, doors and name plates, tiled floors, LED ceilings for the walk; exact room regions from the plans)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (prepare(): a floor built before it is needed; ceilings computed about five times faster; staircases, openings over the stairwells; furniture, doors and name plates, tiled floors, LED ceilings for the walk; exact room regions from the plans)
  * Description  : Daylight interior of each SUP'COM floor for the cut-away
  *                3D view, generated from assets/campus/supcom.json:
  *                floor slab with each room's floor tinted (room regions of
@@ -152,6 +152,13 @@ export class BuildingInterior {
     return furniture ? clearFurnitureAlong(furniture, cells) : this.footprints.get(level) || null;
   }
 
+  /** Builds a floor without showing it: on the stairs it is needed at once. */
+  prepare(level) {
+    if (!this.buildingMap.levels.includes(level) || this.levels.has(level)) return;
+    this.#buildLevel(level);
+    this.levels.get(level).visible = false;
+  }
+
   /**
    * show
    * ----
@@ -244,35 +251,40 @@ export class BuildingInterior {
     // Roofed: indoor cells, and outdoor cells with the floor above over them
     // (covered galleries and porches between the blocks)
     const wellsUp = this.buildingMap.stairwells.filter((w) => w.level === level);
-    const inWell = (i) => {
-      if (!wellsUp.length) return false;
-      const [x, y] = this.buildingMap.cellCentre(i);
-      return wellsUp.some((w) => insideStairwell(w, x, y, -0.05));
-    };
+    const inWell = new Uint8Array(width * height);
+    if (wellsUp.length) {
+      for (let i = 0; i < inWell.length; i++) {
+        const [x, y] = this.buildingMap.cellCentre(i);
+        if (wellsUp.some((w) => insideStairwell(w, x, y, -0.05))) inWell[i] = 1;
+      }
+    }
     // Inside the floor's outline (the walls of the exterior model): roofed,
     // even where the plan marks the floor as outdoor (glazed halls)
     const inOutline = outlineMask(this.buildingMap, level);
-    const roofed = (i) => !inWell(i) && (indoor(cells[i]) || (cells[i] > 4 && (inOutline[i] || (above !== null && above[i] > 0))));
+    const roofed = new Uint8Array(width * height); // each cell is looked at many times below: decided once
+    for (let i = 0; i < roofed.length; i++) {
+      if (!inWell[i] && (indoor(cells[i]) || (cells[i] > 4 && (inOutline[i] || (above !== null && above[i] > 0))))) roofed[i] = 1;
+    }
     const covered = new Uint8Array(width * height);
     const GROW = 3;
     for (let cy = 0; cy < height; cy++) {
       for (let cx = 0; cx < width; cx++) {
         const i = cy * width + cx;
-        if (roofed(i)) { covered[i] = 1; continue; }
-        if (cells[i] !== 0 || inWell(i)) continue; // open outdoor: sky; stairwell: open to the floor above
+        if (roofed[i]) { covered[i] = 1; continue; }
+        if (cells[i] !== 0 || inWell[i]) continue; // open outdoor: sky; stairwell: open to the floor above
         search: for (let dy = -GROW; dy <= GROW; dy++) {
           const y = cy + dy;
           if (y < 0 || y >= height) continue;
           for (let dx = -GROW; dx <= GROW; dx++) {
             const x = cx + dx;
-            if (x >= 0 && x < width && roofed(y * width + x)) { covered[i] = 1; break search; }
+            if (x >= 0 && x < width && roofed[y * width + x]) { covered[i] = 1; break search; }
           }
         }
       }
     }
     // Close cracks and notches between roofed areas (≈ 1.5 m), never over a stairwell
     closeMask(covered, width, height, 3);
-    for (let i = 0; i < covered.length; i++) if (covered[i] && inWell(i)) covered[i] = 0;
+    for (let i = 0; i < covered.length; i++) if (inWell[i]) covered[i] = 0;
     const soup = new Soup();
     const y = base + FULL_HEIGHT - 0.03;
     for (let cy = 0; cy < height; cy++) {

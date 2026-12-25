@@ -5,12 +5,14 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-16
- * Version      : 5.0.0 (link quality, QR cards of the route, the emergency alert; full header)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (the two fields of the trip and the full-screen list of places; link quality, QR cards of the route, the emergency alert; full header)
  * Description  : Phone side of the phone ↔ PC link (phone.html): pairing
  *                status, trip, start button, and the cards shown over the
  *                camera during the AR session. v5.0.0: link quality, QR
- *                card scanner, emergency button and banner.
+ *                card scanner, emergency button and banner. v5.1.0: the
+ *                trip chosen on the phone; the rows and filters of the list
+ *                are those of the PC (styles/search.css).
  * ==========================================================================
  */
 
@@ -43,13 +45,32 @@ header h1 { flex: 1; margin: 0; font-size: 1.2rem; }
 .status { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); font-size: 0.9rem; line-height: 1.45; }
 .status.is-ok { border-color: rgba(16, 185, 129, 0.5); }
 .status.is-fail { border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
-.trip { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 16px; font-size: 0.92rem; }
-.trip dt { color: var(--muted); }
-.trip dd { margin: 0; font-weight: 600; }
 button { min-height: 44px; padding: 0.65rem 1rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 button.primary { border: none; background: var(--accent-gradient); color: var(--inverse); }
 button.big { width: 100%; min-height: 60px; font-size: 1.1rem; }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* v5.1.0: « Où êtes-vous ? » and « Où allez-vous ? » */
+.trip { display: grid; gap: 8px; margin: 0 0 16px; }
+.trip-field { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 14px; border-color: rgba(148, 163, 184, 0.3); border-radius: var(--radius); text-align: left; }
+.trip-field:not(:disabled):active { background: #1e293b; }
+.trip-text { flex: 1; min-width: 0; }
+.trip-label { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+.trip-text strong { display: block; overflow: hidden; font-size: 1.02rem; text-overflow: ellipsis; white-space: nowrap; }
+.trip-field.is-empty strong { color: var(--accent); }
+.trip-open { color: var(--muted); font-size: 1.4rem; line-height: 1; }
+.trip-route { margin: 0; color: #a5f3fc; font-size: 0.88rem; line-height: 1.45; }
+.trip-route:empty { display: none; }
+
+/* The list of places, over the whole page */
+.place-panel { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; padding-top: max(10px, env(safe-area-inset-top)); background: #080c18; }
+.place-panel[hidden] { display: none; }
+.place-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 14px 10px; }
+.place-panel-head h2 { margin: 0; font-size: 1.15rem; }
+.place-search { margin: 0 14px; padding: 12px 14px; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: var(--radius); background: rgba(30, 41, 59, 0.6); color: #fff; font: inherit; font-size: 1rem; }
+.place-search:focus { border-color: #22d3ee; outline: none; box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18); }
+.place-panel .destination-list-scroll { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+.place-panel .destination-item { padding: 12px 8px; }
 .howto { margin: 18px 0 0; padding-left: 20px; color: #cbd5e1; font-size: 0.88rem; line-height: 1.55; }
 
 /* Over the camera */

@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-16
- * Version      : 5.0.0 (« Annuler » / « Rétablir », the last position banner, the install entry hidden until offered, the « Hors ligne » tag; full header)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (the menu scrolls in a low window and the bottom dock steps aside; « Annuler » / « Rétablir », the last position banner, the install entry hidden until offered, the « Hors ligne » tag)
  * Description  : Full-screen layout: the WebGPU view fills the screen and
  *                small floating pieces sit over it — search bar and menu
  *                (top), context chip, right rail (floors, view, zoom,
@@ -180,6 +180,12 @@
   right: 0;
   top: 58px;
   width: 260px;
+  /* A low window (a laptop, a phone on its side): every entry within reach */
+  max-height: calc(100dvh - 58px - var(--top-safe) - var(--bottom-safe));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.5) transparent;
   padding: 6px;
   border: 1px solid rgba(148, 163, 184, 0.2);
   border-radius: 18px;
@@ -191,6 +197,11 @@
 
 .app-menu[hidden] {
   display: none;
+}
+
+/* …and not under the bottom dock (#ui-overlay is above the map and its bars) */
+body:has(.app-menu:not([hidden])) .dock {
+  visibility: hidden;
 }
 
 .menu-item {

@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-02
- * Modified     : 2026-12-02
- * Version      : 4.3.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0
  * Description  : Node tests of what makes a route walkable in the 3D visit:
  *                  - routes never cross a wall, not even diagonally between
  *                    two wall cells that only touch at a corner;
@@ -16,7 +16,9 @@
  *                    stretch of it (no jump between the two arms of a
  *                    hairpin round a thin wall end);
  *                  - every room with a doorway on the plan can be reached
- *                    and the route's last leg goes in by a doorway.
+ *                    and the route's last leg goes in by a doorway;
+ *                  - a staircase is entered and left by an end the walls of
+ *                    the plan leave open, when it has one.
  * ==========================================================================
  */
 
@@ -145,6 +147,43 @@ test('stairwells: found from the tread lines, flights rise one floor, U-shaped o
     assert.equal(down[0].h, buildingMap.floorHeight);
   }
   assert.ok(wells.some((w) => w.u), 'at least one U-shaped staircase');
+});
+
+test('a staircase faces the end the walls leave open, on both floors', async () => {
+  const { findStairwells } = await import('../core/stairwells.mjs');
+  // Treads of a U (4 m long, 3 m wide) along x, its middle wall, and a wall across the end at `x`
+  const treads = Array.from({ length: 9 }, (_, i) => [i * 0.5, 0, i * 0.5, 3]);
+  const plan = (x) => ({
+    stairs: treads,
+    walls: [[0.4, 1.5, 3.6, 1.5], ...(x === null ? [] : [[x, -0.2, x, 3.2]])]
+  });
+  const facing = (lower, upper, label) => {
+    const [well] = findStairwells({
+      connectors: [{ id: 'S', kind: 'stairs', levels: [0, 1], x: label, y: 1.5 }],
+      floorHeight: 3.6,
+      getFloor: (level) => (level ? upper : lower),
+      cellIndex: () => 0,
+      walkClass: () => 1
+    });
+    assert.ok(well.u);
+    return Math.round(well.bottom[0]);
+  };
+  // Nothing across the ends: the label's end, as the plans have it
+  assert.equal(facing(plan(null), plan(null), 1), 0);
+  assert.equal(facing(plan(null), plan(null), 3), 4);
+  // A wall across the label's end, on one floor or on both: the other end
+  assert.equal(facing(plan(0), plan(0), 1), 4);
+  assert.equal(facing(plan(null), plan(0), 1), 4);
+  assert.equal(facing(plan(4), plan(4), 3), 0);
+  // One wall across each end, on two floors: nothing to choose by but the label
+  assert.equal(facing(plan(0), plan(4), 1), 0);
+
+  // SUP'COM: these two have a wall across their label's end on floors 0 and 1
+  const far = (id) => {
+    const { bottom, connector } = buildingMap.stairwells.find((well) => well.id === id);
+    return Math.hypot(bottom[0] - connector.x, bottom[1] - connector.y);
+  };
+  for (const id of ['ESCALIER_A2:0', 'ESCALIER_B2:0']) assert.ok(far(id) > 3, `${id}: ${far(id).toFixed(1)} m from the label`);
 });
 
 test('stair halls and lift shafts are not part of any room (no furniture on the stairs)', () => {

@@ -1,9 +1,10 @@
 # Design notebook — Indoor Wayfinder
 
-**Version :** 5.0.0
-**Mise à jour :** 16 décembre 2026
+**Version :** 5.1.0
+**Mise à jour :** 25 décembre 2026
 **Cahier des charges :** v1.0 — 24 octobre 2026 (périmètre élargi à la demande du superviseur : campus SUP'COM complet, plusieurs étages, boussole, GPS extérieur, rendu WebGPU ; v4 : visite 3D immersive pilotée par l'utilisateur, arborescence imposée, boucle d'animation explicite, code générique pour tout bâtiment, états des portes et des ascenseurs)
 **v5 (sprints 8 à 13, améliorations de l'équipe avec les seules technologies du cahier des charges) :** patrons Observer, Façade et Commande dans le code, sortie de secours, cartes QR du trajet et à imprimer, visite de plusieurs lieux, dernière position, PWA installable et hors ligne, recherche tolérante, en-têtes et version vérifiés ; aucune décision du superviseur n'est changée
+**v5.1 (sprint 14, correction de la liaison téléphone ↔ PC, sans technologie nouvelle) :** QR d'abord, trajet choisi sur le téléphone, personnage qui marche et monte les escaliers dans la vue 3D du PC, les deux relais MQTT du projet à la fois
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 
 ## 1. Concept et acteurs
@@ -404,7 +405,7 @@ jamais deux versions.
 
 | Test | Attendu |
 |---|---|
-| Campus + routage | 344 tests Node au total (`npm test`, `src/scripts/tests/`) ; campus et routage : données, amphis ≈ 310 m², alias QR, GPS, toutes les paires de lieux, sans escaliers ; Dijkstra par défaut, A* de même coût en explorant moins (`router-algorithms.test.mjs`) |
+| Campus + routage | 400 tests Node au total (`npm test`, `src/scripts/tests/`) ; campus et routage : données, amphis ≈ 310 m², alias QR, GPS, toutes les paires de lieux, sans escaliers ; Dijkstra par défaut, A* de même coût en explorant moins (`router-algorithms.test.mjs`) |
 | AR (simulateur) | session `webgpu` + `hit-test`, images rendues, ancre, sortie |
 | Guidage AR | 12 marches simulées (`guidance.test.mjs`) : erreur moyenne < 0,6 m malgré une boussole faussée de ±15°, escaliers, recalcul, demi-tour |
 | Mode caméra | pas (0,7 m) simulés (`camera-guide.test.mjs`), marche Entrée → Amphi IBN KHALDOUN, escalier jusqu'à l'étage 3 ; clavier dans Chrome |
@@ -420,7 +421,8 @@ jamais deux versions.
 | Sortie de secours | `exits.test.mjs` (ouvertures vers l'air libre, pas les cours intérieures), `evacuation.test.mjs` (la plus proche par les escaliers, déjà dehors, sans position) |
 | Cartes QR, visite, dernière position | `landmarks.test.mjs` (trajet raconté par ses cartes), `qr-cards.test.mjs` (6 par page A4), `visit-planner.test.mjs` (comparé aux 720 ordres de 6 lieux), `visit-sheet.test.mjs`, `session-store.test.mjs` |
 | Écrans | `ui-dialogs.test.mjs`, `ui-guidance.test.mjs` sur un faux DOM (`fake-dom.mjs`) |
-| Liaison téléphone | `phone-link.test.mjs`, `phone-pairing.test.mjs`, `link-quality.test.mjs`, `phone-requests.test.mjs` : relais en mémoire, minuteries simulées |
+| Liaison téléphone | `phone-link.test.mjs`, `phone-pairing.test.mjs`, `link-quality.test.mjs`, `phone-requests.test.mjs`, `link-relays.test.mjs` (deux relais, copies et retards), `phone-trip.test.mjs` (trajet choisi sur le téléphone) : relais en mémoire, minuteries simulées ; scénario complet avec deux navigateurs et les vrais relais |
+| Personnage suivi | `figure-view.test.mjs` (caméra derrière lui sur des trajets entiers, marches montées), `stair-route.test.mjs` (l'itinéraire passe par la première et la dernière marche), `walkability.test.mjs` (sens des escaliers) |
 | PWA | `pwa.test.mjs` (installation, réseau, paramètres de lancement), `manifest.test.mjs` (raccourcis, captures, publication) |
 | Recherche | `search-rank.test.mjs` : « b205 », « amfi », « amphi khal » sur le vrai bâtiment |
 | En-têtes et version | `headers.test.mjs` (en-tête complet de chaque fichier de `src/`), `release.test.mjs` (une seule version, CHANGELOG, liens des documents) |
@@ -438,6 +440,8 @@ jamais deux versions.
 | Pas de réseau dans le bâtiment | Application gardée sur l'appareil (Service Worker) ; étiquette « Hors ligne » ; page hors ligne pour une page non gardée ; la liaison téléphone le dit au lieu d'attendre |
 | Évacuation sans position connue | L'écran de scan s'ouvre ; la sortie part du QR lu ou du départ choisi ; dernière position exacte de moins de 15 min |
 | Mise à jour pendant un guidage | Rechargement différé à la fin du guidage ; cache nommé par la version et une empreinte des fichiers |
+| Relais MQTT public dont les serveurs ne se parlent plus, ou qui tombe | Les deux relais du projet à la fois, chaque message lu une seule fois ; un seul suffit ; le téléphone réessaie tout seul |
+| Sens d'un escalier faux sur le plan | Bout ouvert déduit des murs des deux étages ; **à vérifier sur place** |
 | Relais MQTT public qui perd des messages (QoS 0) | Requêtes renvoyées toutes les 2,5 s (3 essais), réponse répétée sans refaire le travail ; ping toutes les 3 s, liaison « muette » signalée |
 
 ## 11. Répartition et planning
@@ -457,6 +461,7 @@ jamais deux versions.
 | 11 | Sortie de secours partout, cartes QR du trajet et à imprimer, dernière position, flèche glTF, visite de plusieurs lieux | ✅ 311 tests, 🟡 essai sur le téléphone |
 | 12 | PWA : installation, page hors ligne, raccourci « Scanner » ; recherche tolérante ; en-têtes vérifiés ; workflow GitHub Pages | ✅ 338 tests, 🟡 essai sur le téléphone, workflow à lancer |
 | 13 | Documents à jour, version 5.0.0, contrôle de version (`npm run check-release`) | ✅ 344 tests |
+| 14 | Version 5.1.0 : liaison par deux relais, QR d'abord, trajet choisi sur le téléphone, personnage qui marche et monte les escaliers, sens des escaliers | ✅ 400 tests, 🟡 essai sur le téléphone dans le bâtiment |
 
 ## 12. Livrables
 
@@ -472,6 +477,6 @@ jamais deux versions.
   `src/diagnostic.html`, `src/qr-cards.html` (cartes QR à imprimer),
   `src/offline.html` (page hors ligne) ; `.github/workflows/pages.yml`
   (tests puis GitHub Pages).
-- `ATTRIBUTION.md` à jour (v2.8, sprints 8 à 13 déclarés) et `CHANGELOG.md`
-  (entrée 5.0.0).
+- `ATTRIBUTION.md` à jour (v2.9, sprints 8 à 14 déclarés) et `CHANGELOG.md`
+  (entrée 5.1.0).
 - Vidéo de démonstration de 5 minutes — **à enregistrer**.

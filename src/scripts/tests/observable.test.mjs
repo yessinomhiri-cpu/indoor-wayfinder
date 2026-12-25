@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
- * Version      : 5.0.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0
  * Description  : Node tests of the Observer pattern (core/observable.mjs)
  *                and of the seven subjects built on it: Compass, GpsTracker,
  *                SurveyStore, AccessControl, LinkChannel, QrScanner and
@@ -303,14 +303,14 @@ class BrokerSocket {
 test('LinkChannel: a broken listener no longer drops the phone message for the others', async () => {
   const original = globalThis.WebSocket;
   globalThis.WebSocket = BrokerSocket;
+  const channel = new LinkChannel('ABCDEFGH', 'pc');
   try {
-    const channel = new LinkChannel('ABCDEFGH', 'pc');
     assert.ok(channel instanceof Observable);
+    const broker = await channel.open();
+    assert.match(broker, /^wss:\/\//);
     const messages = [];
     channel.subscribe(failing);
     channel.subscribe((message) => messages.push(message));
-    const broker = await channel.open(0);
-    assert.match(broker, /^wss:\/\//);
     const socket = BrokerSocket.last;
     const warnings = await captureWarnings(() => {
       socket.receive(publishPacket(topicsOf('ABCDEFGH').phone, JSON.stringify({ v: 1, t: 'hello', device: 'android' })));
@@ -321,6 +321,7 @@ test('LinkChannel: a broken listener no longer drops the phone message for the o
     channel.close();
     assert.equal(channel.connected, false);
   } finally {
+    channel.close(); // its timers would keep the test run alive after a failure
     globalThis.WebSocket = original;
   }
 });

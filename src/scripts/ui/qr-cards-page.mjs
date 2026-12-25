@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-16
- * Modified     : 2026-12-16
- * Version      : 5.0.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (the address of the cards can be given (tests))
  * Description  : « Cartes QR à imprimer » page (qr-cards.html): every QR
  *                card of the building on A4 pages, 6 per page, each with
  *                its QR code (qrcode-generator, pinned on jsDelivr, loaded
@@ -19,6 +19,7 @@
 
 import { loadBuilding } from '../core/building-loader.mjs';
 import { qrCards, cardPages, cardsSummary, QR_CARD_HINT } from '../core/qr-cards.mjs';
+import { addressWarning } from '../core/place-link.mjs';
 
 export class QrCardsPage {
   /**
@@ -43,14 +44,16 @@ export class QrCardsPage {
    * @param {Object[]} content.cards – qrCards().cards.
    * @param {string[]} [content.unknown] – Ids asked that are no place.
    * @param {string} content.buildingName
+   * @param {string} [content.address] – addressWarning(): cards printed from
+   *        « localhost » would lead a phone nowhere.
    */
-  render({ cards, unknown = [], buildingName }) {
+  render({ cards, unknown = [], buildingName, address = '' }) {
     const { root, summary, printButton, warning } = this.elements;
     const pages = cardPages(cards);
     summary.textContent = cardsSummary(cards.length, pages.length, buildingName);
     if (warning) {
-      warning.textContent = unknown.length ? `Lieux inconnus, ignorés : ${unknown.join(', ')}` : '';
-      warning.hidden = !unknown.length;
+      warning.textContent = [address, unknown.length ? `Lieux inconnus, ignorés : ${unknown.join(', ')}` : ''].filter(Boolean).join(' ');
+      warning.hidden = !warning.textContent;
     }
     root.replaceChildren(...pages.map((page, index) => this.#page(page, index, pages.length, buildingName)));
     printButton.disabled = !cards.length;
@@ -120,7 +123,7 @@ export async function startQrCardsPage() {
     const { cards, unknown } = qrCards(buildingMap, { base: location.href, ids });
     document.title = `Cartes QR à imprimer · ${buildingMap.name}`;
     const page = new QrCardsPage({ elements, qrSvg });
-    page.render({ cards, unknown, buildingName: buildingMap.name });
+    page.render({ cards, unknown, buildingName: buildingMap.name, address: addressWarning(location.href) });
     return page;
   } catch (error) {
     console.error('[qr-cards] page failed:', error);

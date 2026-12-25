@@ -6,12 +6,14 @@
   Team         : SUP'COM SIA – Indoor Wayfinder
   Authors      : Amin, Yassine, Oussema
   Created      : 2026-12-10
-  Modified     : 2026-12-13
-  Version      : 5.0.0 (QR cards of the route scanned between two AR sessions, « Sortie de secours », link quality, screen kept on)
+  Modified     : 2026-12-25
+  Version      : 5.1.0 (« Où êtes-vous ? » and « Où allez-vous ? » chosen here, with the PC's search; an old copy of the app's files replaced at once; QR cards of the route scanned between two AR sessions, « Sortie de secours », link quality, screen kept on)
   Description  : Phone side of the phone ↔ PC link, opened by scanning the QR
-                 code shown on the PC. One button starts the WebXR AR session
-                 (WebGPU); « Je suis au départ » calibrates; then the phone's
-                 movements drive the PC's 3D view, and the PC's guidance is
+                 code shown on the PC. The user chooses where they are and
+                 where they go; the PC computes the route and shows it. One
+                 button starts the WebXR AR session
+                 (WebGPU); « Je suis au départ » calibrates; then the figure
+                 in the PC's 3D view moves with the phone, and the PC's guidance is
                  shown over the camera. Between two AR sessions the camera
                  reads the QR cards posted on the way (BarcodeDetector, else
                  jsQR from the import map): the position is set again on
@@ -20,13 +22,14 @@
                  scripts/xr/phone-companion.mjs.
   ==========================================================================
 -->
-<html lang="fr">
+<html lang="fr" data-version="5.1.0">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#070913" />
   <title>Téléphone relié — Indoor Wayfinder</title>
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+  <link rel="stylesheet" href="styles/search.css" />
   <link rel="stylesheet" href="styles/phone.css" />
   <!-- Import map – jsQR (pinned), read only when the phone has no BarcodeDetector -->
   <script type="importmap">
@@ -37,6 +40,8 @@
   }
   </script>
   <script type="module" src="scripts/xr/phone-companion.mjs"></script>
+  <!-- After an update: the old modules kept on the phone are replaced at once -->
+  <script type="module" src="scripts/app/fresh-page.mjs"></script>
 </head>
 <body>
   <main>
@@ -48,10 +53,20 @@
     <p id="phone-quality" class="quality"></p>
     <div id="phone-alert" class="alert" role="alert" hidden></div>
 
-    <dl class="trip">
-      <dt>Départ</dt><dd id="phone-start">—</dd>
-      <dt>Destination</dt><dd id="phone-destination">—</dd>
-    </dl>
+    <!-- The trip: chosen here, or on the PC (ui/phone-trip-panel.mjs) -->
+    <section class="trip" aria-label="Votre trajet">
+      <button id="btn-phone-start" class="trip-field is-empty" type="button" aria-haspopup="dialog" aria-controls="place-panel" disabled>
+        <span class="field-dot from" aria-hidden="true"></span>
+        <span class="trip-text"><span class="trip-label">Où êtes-vous ?</span><strong id="phone-start">Chargement du plan…</strong></span>
+        <span class="trip-open" aria-hidden="true">›</span>
+      </button>
+      <button id="btn-phone-destination" class="trip-field is-empty" type="button" aria-haspopup="dialog" aria-controls="place-panel" disabled>
+        <span class="field-dot to" aria-hidden="true"></span>
+        <span class="trip-text"><span class="trip-label">Où allez-vous ?</span><strong id="phone-destination">Chargement du plan…</strong></span>
+        <span class="trip-open" aria-hidden="true">›</span>
+      </button>
+      <p id="phone-route" class="trip-route" aria-live="polite"></p>
+    </section>
 
     <button id="btn-phone-ar" class="primary big" type="button" disabled>Démarrer la réalité augmentée</button>
 
@@ -71,14 +86,28 @@
     <button id="btn-phone-emergency" class="emergency" type="button" disabled>🚨 Sortie de secours</button>
 
     <ol class="howto">
+      <li>Choisissez <strong>Où êtes-vous ?</strong> puis <strong>Où allez-vous ?</strong> : le PC affiche l’itinéraire et un personnage à votre place.</li>
       <li>Touchez <strong>Démarrer la réalité augmentée</strong> et autorisez la caméra.</li>
-      <li>Sur le PC, un <strong>personnage</strong> montre où vous placer et la <strong>flèche au sol</strong> le sens à regarder : mettez-vous exactement comme lui, puis touchez <strong>Je suis au départ</strong> (ou attendez : le départ se fait seul après 3 s).</li>
-      <li>Marchez en tenant le téléphone devant vous : une <strong>flèche 3D</strong> et des <strong>chevrons au sol</strong> montrent le chemin, chaque étape atteinte s’affiche (et vibre) ; sur le PC, la vue 3D de SUP’COM avance et tourne avec vous, avec la même flèche.</li>
+      <li>Sur le PC, le <strong>personnage</strong> montre où vous placer et la <strong>flèche au sol</strong> le sens à regarder : mettez-vous exactement comme lui, puis touchez <strong>Je suis au départ</strong> (ou attendez : le départ se fait seul après 3 s).</li>
+      <li>Marchez en tenant le téléphone devant vous : une <strong>flèche 3D</strong> et des <strong>chevrons au sol</strong> montrent le chemin, chaque étape atteinte s’affiche (et vibre) ; sur le PC, le personnage marche, tourne et monte les escaliers <strong>avec vous</strong>.</li>
       <li>Si la direction dérive, faites face au couloir et touchez <strong>Recaler</strong>.</li>
       <li>En chemin, une <strong>carte QR</strong> est affichée aux lieux du parcours : touchez <strong>Terminer</strong>, puis <strong>Scanner une carte QR</strong> ; le PC vous replace exactement là, et vous reprenez la réalité augmentée depuis la carte.</li>
       <li>En cas d’urgence, touchez deux fois <strong>Sortie de secours</strong> : le chemin le plus court vers la sortie, par les escaliers, jamais l’ascenseur.</li>
     </ol>
   </main>
+
+  <!-- ==================== List of places (ui/place-picker.mjs) ==================== -->
+  <section id="place-panel" class="place-panel" role="dialog" aria-modal="true" aria-labelledby="place-panel-title" hidden>
+    <div class="place-panel-head">
+      <h2 id="place-panel-title">Où êtes-vous ?</h2>
+      <button id="btn-close-places" type="button">Fermer</button>
+    </div>
+    <input id="place-search" class="place-search" type="search" placeholder="Salle, amphi, bureau…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-controls="place-list" />
+    <div id="place-filters" class="search-filters" role="group" aria-label="Type de lieu"></div>
+    <div id="place-list" class="destination-list-scroll" role="listbox" aria-label="Lieux">
+      <p id="place-empty" class="no-results-msg">Aucun lieu trouvé.</p>
+    </div>
+  </section>
 
   <!-- ==================== Over the camera (dom-overlay root) ==================== -->
   <div id="xr-overlay" class="xr-overlay">

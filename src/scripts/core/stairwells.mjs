@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-03
- * Modified     : 2026-12-03
- * Version      : 4.3.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (a staircase is entered by the end the walls leave open)
  * Description  : Stairwells and lift shafts from the plan data (any
  *                building): the tread lines of the plan around each stairs
  *                connector give the stairwell's footprint (an oriented box:
@@ -25,6 +25,7 @@ const CLUSTER = 6;          // tread lines within 6 m of the connector
 const U_WIDTH = 2.4;        // a U needs room for two flights side by side
 const LANDING = 1.3;        // depth of the half-landing of a U-shaped staircase
 const STEP_OFF = 0.35;      // the walker steps off the last tread this far
+const CLOSED = 0.5;         // an end is closed when walls cross more than half of it
 
 /** Tread segments of a floor within CLUSTER metres of (x, y). */
 function treadsNear(floor, x, y) {
@@ -112,12 +113,49 @@ function hasMiddleWall(floor, box) {
   return hits >= samples * 0.4;
 }
 
+/** True when the segments p–q and s = [x0, y0, x1, y1] cross or touch. */
+function crosses(p, q, [x0, y0, x1, y1]) {
+  const side = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  return side(...p, ...q, x0, y0) * side(...p, ...q, x1, y1) <= 0
+    && side(x0, y0, x1, y1, ...p) * side(x0, y0, x1, y1, ...q) <= 0;
+}
+
+/**
+ * True when the floor's walls close an end of the footprint: nobody comes to
+ * the stairs, or leaves them, on that side.
+ *
+ * @param {Object} floor
+ * @param {Object} box – Footprint (boxOf).
+ * @param {number} sign – −1: the end the axis starts from; 1: the other one.
+ */
+function endClosed(floor, box, sign) {
+  const walls = [];
+  for (const part of (floor && floor.walls) || []) {
+    for (let i = 0; i + 3 < part.length; i += 2) {
+      const s = [part[i], part[i + 1], part[i + 2], part[i + 3]];
+      if (distanceToSegment(box.centre[0], box.centre[1], s) < box.length + box.width) walls.push(s);
+    }
+  }
+  const samples = 16;
+  let hits = 0;
+  for (let k = 0; k < samples; k++) {
+    // From one pace in front of the end to its first treads, all along it
+    const c = ((k + 0.5) / samples - 0.5) * box.width * 0.9;
+    const at = (a) => [box.centre[0] + box.axis[0] * a + box.across[0] * c, box.centre[1] + box.axis[1] * a + box.across[1] * c];
+    const from = at(sign * (box.length / 2 + 0.6));
+    const to = at(sign * (box.length / 2 - 0.5));
+    if (walls.some((s) => crosses(from, to, s))) hits++;
+  }
+  return hits > samples * CLOSED;
+}
+
 /**
  * findStairwells
  * --------------
  * One stairwell per stairs connector and pair of consecutive floors it links.
- * The flight rises from the end nearer the connector point (where the plans
- * put the stairs' label, at their foot).
+ * The flights start and end where the walls of both floors leave the
+ * staircase open; when that does not tell the two ends apart, they rise from
+ * the end nearer the connector point (where the plans put the stairs' label).
  *
  * @param {import('./building.mjs').BuildingMap} buildingMap
  * @returns {Object[]} { id, connector, level (lower floor), centre, axis (up the
@@ -143,14 +181,19 @@ export function findStairwells(buildingMap) {
       // U-shaped (two flights and a landing) when a wall runs down its middle
       const u = box.width >= U_WIDTH && hasMiddleWall(floor, box);
       // The foot of the first flight must open onto walkable floor of the
-      // lower floor: try both ends (and, for a U, both halves), preferring
-      // the end nearer the connector point
+      // lower floor, and neither it nor the last step may face a wall: try
+      // both ends (and, for a U, both halves), preferring the end nearer the
+      // connector point
       const walkable = (x, y) => {
         const cell = buildingMap.cellIndex(x, y);
         return cell >= 0 && buildingMap.walkClass(lower, cell) > 0;
       };
+      const closed = [lower, upper].map((level) => [-1, 1].map((end) => endClosed(buildingMap.getFloor(level), box, end)));
       const options = [];
       for (const sign of [1, -1]) {
+        const foot = sign > 0 ? 0 : 1;         // the end of the box the first flight starts from
+        const exit = u ? foot : 1 - foot;      // a U comes back to the same end
+        const walled = (closed[0][foot] ? 100 : 0) + (closed[1][exit] ? 100 : 0);
         const axis = [box.axis[0] * sign, box.axis[1] * sign];
         const bottom = [box.centre[0] - axis[0] * half, box.centre[1] - axis[1] * half];
         for (const side of u ? [1, -1] : [1]) {
@@ -158,7 +201,7 @@ export function findStairwells(buildingMap) {
           const across = [-axis[1] * side, axis[0] * side];
           const c = u ? -box.width / 4 : 0;
           const approach = [bottom[0] - axis[0] * 0.6 + across[0] * c, bottom[1] - axis[1] * 0.6 + across[1] * c];
-          const score = (walkable(approach[0], approach[1]) ? 0 : 100) + Math.hypot(bottom[0] - connector.x, bottom[1] - connector.y);
+          const score = (walkable(approach[0], approach[1]) ? 0 : 100) + walled + Math.hypot(bottom[0] - connector.x, bottom[1] - connector.y);
           options.push({ axis, across, bottom, score });
         }
       }

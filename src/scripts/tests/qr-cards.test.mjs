@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-16
- * Modified     : 2026-12-16
- * Version      : 5.0.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0
  * Description  : Node tests of the printable QR cards (Sprint 11):
  *                - core/qr-cards.mjs on the real SUP'COM building: its 15
  *                  cards floor by floor, links the app's scanner reads back
@@ -103,6 +103,9 @@ test('QrCardsPage: the A4 pages, each card’s QR of its link with name, floor, 
   assert.equal(printed, 1);
 
   // Again with nothing to print: no page, no printing, no warning
+  page.render({ cards, buildingName: 'SUP’COM', address: '⚠ localhost' });
+  assert.equal(elements.warning.hidden, false);
+  assert.equal(elements.warning.textContent, '⚠ localhost', 'cards that would lead a phone nowhere');
   page.render({ cards: [], buildingName: 'SUP’COM' });
   assert.equal(elements.root.querySelectorAll('section.qr-page').length, 0);
   assert.equal(elements.printButton.disabled, true);

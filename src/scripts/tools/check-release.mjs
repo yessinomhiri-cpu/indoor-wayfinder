@@ -5,12 +5,14 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-16
- * Modified     : 2026-12-16
- * Version      : 5.0.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0
  * Description  : Checks a release before it is committed (Node only):
  *                  - one version everywhere: package.json (the reference),
  *                    APP_VERSION of the app, of the Service Worker (it names
- *                    the offline cache) and of the diagnostic, the README
+ *                    the offline cache), of the diagnostic and of the phone
+ *                    page (its HTML and its script, compared by
+ *                    app/fresh-page.mjs), the README
  *                    badge, the latest CHANGELOG entry, the « Version » line
  *                    of the design notebook, of the technical documentation
  *                    and of the user manual, and the last update of
@@ -52,6 +54,8 @@ export const VERSION_SOURCES = Object.freeze([
   { file: 'src/scripts/app/app.mjs', label: 'APP_VERSION of the app', pattern: /\bconst APP_VERSION = '([^']+)'/ },
   { file: 'src/sw.mjs', label: 'APP_VERSION of the Service Worker (cache name)', pattern: /\bconst APP_VERSION = '([^']+)'/ },
   { file: 'src/scripts/diagnostic/diagnostic.mjs', label: 'APP_VERSION of the diagnostic', pattern: /\bconst APP_VERSION = '([^']+)'/ },
+  { file: 'src/phone.html', label: 'data-version of the phone page', pattern: /<html[^>]*\bdata-version="([^"]+)"/ },
+  { file: 'src/scripts/xr/phone-companion.mjs', label: 'APP_VERSION of the phone page', pattern: /\bconst APP_VERSION = '([^']+)'/ },
   { file: 'README.md', label: 'README badge', pattern: /\[\*\*Live demo\*\*\]\([^)]*\)\s*·\s*`v([^`]+)`/ },
   { file: 'CHANGELOG.md', label: 'latest CHANGELOG entry', pattern: /^## \[([^\]]+)\]/m },
   { file: 'docs/design-notebook.md', label: 'design notebook « Version »', pattern: DOC_VERSION },

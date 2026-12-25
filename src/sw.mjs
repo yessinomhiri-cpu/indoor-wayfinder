@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Author       : Oussema Harrabi
  * Created      : 2026-11-05
- * Modified     : 2026-12-16
- * Version      : 5.0.0 (offline.html for a page not kept on the device, by a redirect, with the page asked for, never a loop; the printable QR cards page and the visit of several places kept offline; the glTF loader of the guide arrow model kept offline; cache named after a hash of the files, fresh files on install; place QR modules; each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (the modules of the trip chosen on the phone and of the figure; offline.html for a page not kept on the device, by a redirect, with the page asked for, never a loop; the printable QR cards page and the visit of several places kept offline; the glTF loader of the guide arrow model kept offline; cache named after a hash of the files, fresh files on install; place QR modules; each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
  * Description  : Service Worker for the Indoor Wayfinder PWA. Precaches the
  *                app shell, the SUP'COM campus data and the pinned Three.js
  *                WebGPU build, serves navigations
@@ -15,10 +15,10 @@
  * ==========================================================================
  */
 
-const APP_VERSION = '5.0.0';
+const APP_VERSION = '5.1.0';
 /** Hash of the app-shell files, written by `npm run precache`: any changed
  *  file names a new cache, so an update never mixes two deployments. */
-const SHELL_VERSION = '3019656208';
+const SHELL_VERSION = 'a4d035417d';
 const CACHE_NAME = `indoor-wayfinder-v${APP_VERSION}-${SHELL_VERSION}`;
 const SCOPE_URL = self.registration.scope;
 /** Shown without network for a page that is not kept on the device. */
@@ -44,6 +44,7 @@ const APP_SHELL = [
   new URL('qr-cards.html', SCOPE_URL).href,
   new URL('scripts/app/app.mjs', SCOPE_URL).href,
   new URL('scripts/app/boot-guard.mjs', SCOPE_URL).href,
+  new URL('scripts/app/fresh-page.mjs', SCOPE_URL).href,
   new URL('scripts/app/navigation-service.mjs', SCOPE_URL).href,
   new URL('scripts/app/offline-page.mjs', SCOPE_URL).href,
   new URL('scripts/app/pwa.mjs', SCOPE_URL).href,
@@ -70,15 +71,19 @@ const APP_SHELL = [
   new URL('scripts/diagnostic/diagnostic.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/ar-guidance.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/ar-guide.mjs', SCOPE_URL).href,
+  new URL('scripts/guidance/figure-view.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/nav-format.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/phone-pose.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/route-follower.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/route-path.mjs', SCOPE_URL).href,
+  new URL('scripts/guidance/stair-route.mjs', SCOPE_URL).href,
   new URL('scripts/guidance/voice.mjs', SCOPE_URL).href,
   new URL('scripts/link/link-quality.mjs', SCOPE_URL).href,
+  new URL('scripts/link/message-filter.mjs', SCOPE_URL).href,
   new URL('scripts/link/mqtt-socket.mjs', SCOPE_URL).href,
   new URL('scripts/link/phone-link.mjs', SCOPE_URL).href,
   new URL('scripts/link/phone-requests.mjs', SCOPE_URL).href,
+  new URL('scripts/link/phone-trip.mjs', SCOPE_URL).href,
   new URL('scripts/main.mjs', SCOPE_URL).href,
   new URL('scripts/render/animation-loop.mjs', SCOPE_URL).href,
   new URL('scripts/render/building/doors.mjs', SCOPE_URL).href,
@@ -114,6 +119,8 @@ const APP_SHELL = [
   new URL('scripts/ui/minimap.mjs', SCOPE_URL).href,
   new URL('scripts/ui/nav-card.mjs', SCOPE_URL).href,
   new URL('scripts/ui/phone-pairing.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/phone-trip-panel.mjs', SCOPE_URL).href,
+  new URL('scripts/ui/place-picker.mjs', SCOPE_URL).href,
   new URL('scripts/ui/place-qr.mjs', SCOPE_URL).href,
   new URL('scripts/ui/qr-cards-page.mjs', SCOPE_URL).href,
   new URL('scripts/ui/resume-banner.mjs', SCOPE_URL).href,

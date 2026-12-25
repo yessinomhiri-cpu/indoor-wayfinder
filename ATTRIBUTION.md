@@ -3,8 +3,8 @@
 **Projet :** Indoor Wayfinder — Navigation intérieure en réalité augmentée
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
-**Version :** 2.8 — Évaluation SUP'COM (2026/2027)
-**Dernière mise à jour :** 16 décembre 2026 (v5.0.0)
+**Version :** 2.9 — Évaluation SUP'COM (2026/2027)
+**Dernière mise à jour :** 25 décembre 2026 (v5.1.0)
 
 ---
 
@@ -48,7 +48,7 @@ Tout asset tri-dimensionnel ou visuel importé doit être consigné ci-dessous.
     *   **Licence :** Code du projet (projet académique SUP'COM)
     *   **Modifications apportées par l'équipe :** Remplace le logo du projet, trop pauvre en détails pour le suivi d'image ; affichage plein écran sur le PC
 
-*   **Asset :** Personnage de départ du lien téléphone ↔ PC (`src/scripts/render/immersive/start-avatar.mjs`, v4.4.1)
+*   **Asset :** Personnage du lien téléphone ↔ PC (`src/scripts/render/immersive/start-avatar.mjs`, v4.4.1 ; il marche et monte les escaliers depuis la v5.1.0)
     *   **Auteur / Source :** Équipe Indoor Wayfinder (création originale, générée par code : capsules, sphère, boîtes, anneau et flèche Three.js)
     *   **Licence :** Propriété de l'équipe (projet académique)
     *   **Modifications apportées :** Sans objet (aucun fichier de modèle 3D)
@@ -406,6 +406,10 @@ L'utilisation d'IA est un outil de complétion. Elle doit être documentée et m
 *   **Composant ou Shader concerné :** Documentation et version 5.0.0 — sprint 13 (`README.md`, `CHANGELOG.md`, `ATTRIBUTION.md`, `docs/technical.md`, `docs/user-manual.md`, `docs/design-notebook.md`, `docs/demo-phone-setup.md`, `package.json`, `src/scripts/tools/check-release.mjs`, `src/scripts/tests/release.test.mjs`)
     *   **Prompt ou usage principal :** Claude (Anthropic, Claude Code) : mise à jour des documents pour la version 5.0.0, déclaration des sprints 8 à 13 dans ce fichier, version 5.0.0 partout, contrôle automatique de la version, de la dernière entrée du CHANGELOG et des liens des documents
     *   **Axe de vérification appliqué par l'étudiant :** Vérifications lancées pendant la session : `npm run check-release`, 344 tests Node ; noms de fichiers et de classes des documents comparés au code ; **relecture des documents et de ces déclarations par l'équipe à faire**
+
+*   **Composant ou Shader concerné :** Téléphone relié v5.1.0 — sprint 14 (`src/scripts/link/phone-link.mjs`, `message-filter.mjs`, `phone-trip.mjs`, `src/scripts/ui/place-picker.mjs`, `phone-trip-panel.mjs`, `phone-pairing.mjs`, `src/scripts/guidance/figure-view.mjs`, `stair-route.mjs`, `src/scripts/core/router.mjs` — `avoid`, `src/scripts/core/stairwells.mjs` — sens des escaliers, `src/scripts/render/immersive/immersive-view.mjs`, `start-avatar.mjs`, `src/scripts/app/fresh-page.mjs`, `boot-guard.mjs`, `src/scripts/tools/precache-list.mjs` — empreinte sans les fins de ligne, `src/phone.html`, `src/index.html`)
+    *   **Prompt ou usage principal :** Claude (Anthropic, Claude Code) : essai complet de la v5.0.0 avec deux navigateurs, puis correction — les deux relais publics à la fois (appairage bloqué quand les serveurs d'un relais ne se parlent plus), QR sans trajet choisi d'avance, départ et destination choisis sur le téléphone, personnage qui marche et monte les escaliers avec le téléphone, itinéraire par les vraies marches, deux escaliers remis dans le bon sens d'après les murs des plans, avis « Chargement en cours… »
+    *   **Axe de vérification appliqué par l'étudiant :** Vérifications lancées pendant la session : 400 tests Node ; scénario complet avec deux Chrome et les vrais relais (QR lu à l’écran, trajet choisi sur le téléphone, escalier monté, second trajet ; personnage 0,06 s derrière le téléphone, écart moyen 0,07 m) ; captures regardées ; **essai sur un vrai téléphone, sens des escaliers dans le bâtiment et relecture par l'équipe à faire**
 
 ---
 

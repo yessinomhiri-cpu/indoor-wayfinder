@@ -3,6 +3,94 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.1.0] - 2026-12-25
+
+**Scan, choose your trip on the phone, and see yourself walk on the PC.**
+The phone link, corrected after a full trial of 5.0.0 with two browsers.
+No new library and no new service: the two relays were already the
+project's.
+
+### Added
+
+- **The QR first**: menu ☰ → *Relier un téléphone*, without choosing a trip
+  on the PC; the QR shows at once.
+- **The trip chosen on the phone** (`src/phone.html`): « Où êtes-vous ? »
+  then « Où allez-vous ? », with the PC's forgiving search
+  (`src/scripts/ui/place-picker.mjs`, `src/scripts/ui/phone-trip-panel.mjs`,
+  `src/scripts/link/phone-trip.mjs`). The PC computes the route and opens
+  the 3D walk on the figure; a trip changed on the PC shows on the phone.
+  After an arrival, the next trip leaves from there.
+- **The figure walks with the phone** in the PC's 3D view, seen from behind
+  for the whole walk (`src/scripts/guidance/figure-view.mjs`): its legs move
+  with the metres walked, and it climbs the real flights step by step at the
+  phone's height. It never leaves the screen: whatever stands between the
+  camera and it is cut away, and its outline shows through the rest. The
+  button *Voir par ses yeux* gives the first-person view of 5.0.0.
+- A warning beside the QR codes when their address cannot work on a phone
+  (`localhost`, or `http://`: no camera and no AR).
+
+### Changed
+
+- **Both relays at once** (`src/scripts/link/phone-link.mjs`): the PC and the
+  phone each join EMQX and HiveMQ, every message goes through both and is
+  read once (`src/scripts/link/message-filter.mjs`). 15 s to connect
+  instead of 6, and the phone tries again by itself for as long as its page
+  is open.
+- Closing the 3D walk on the PC no longer cuts the link: another trip, or
+  *Visite 3D*, and the figure walks again.
+- The phone page replaces old files kept from the previous version at once
+  (`src/scripts/app/fresh-page.mjs`).
+- Floors of the 3D view are built about five times faster, and those the
+  route crosses are ready before the walk starts.
+
+### Fixed
+
+- **Pairing stuck on « En attente du PC… »**: the public relay EMQX has two
+  servers that sometimes stop passing messages to each other; a PC on one
+  and a phone on the other never met.
+- On the stairs, the walk following a phone computed a new route again and
+  again (the view froze 0.4 to 0.9 s each time), and the walker waited up to
+  2.4 m behind the phone where the plan leaves the stair hall solid.
+- The route followed with a phone led to the staircase's point on the plan,
+  1 to 7 m from the first step: the arrow pointed beside the stairs, then
+  « Hors itinéraire » came up on them. It now goes through the real first and
+  last steps and round the opening
+  (`src/scripts/guidance/stair-route.mjs`); for the whole climb the
+  instruction is « Prenez l'escalier jusqu'à l'étage… ».
+- Two staircases stood the wrong way round between the ground floor and
+  floor 1, *Escalier Bloc A (2)* and *Escalier Bloc B (2)*: their first step
+  was against a wall of the plan. A staircase is now entered by the end the
+  walls leave open on both floors (`src/scripts/core/stairwells.mjs`); from
+  the reception, the first step of Bloc B (2) is 10.7 m away instead of 19.4.
+- The banner « Application interrompue » appeared after 30 s on a slow
+  connection and stayed once the app was ready. It is now « Chargement en
+  cours… », which goes by itself.
+- In a low window the last entries of the menu were under the buttons at the
+  bottom of the screen. The menu now scrolls, and those buttons step aside
+  while it is open.
+- The scanner closed while its camera preview was starting no longer logs an
+  error.
+- `npm test` could pass on one computer and fail on another with the same
+  files: the name of the offline cache counted the line endings, which Git may
+  change on Windows (`src/scripts/tools/precache-list.mjs`).
+- Documents: 5.0.0 said that the figure on the PC followed the phone. The
+  view did; the figure itself was hidden as soon as the walk began.
+
+### Checked
+
+- 400 Node tests (344 in 5.0.0), `npm run check-headers`,
+  `npm run check-release`.
+- The whole scenario with two Chromes (the PC, an Android phone with
+  simulated AR) through the two real relays: QR read off the PC's screen,
+  linked in 2.5 to 4 s, trip chosen on the phone, reception → B1-05 by the
+  stairs, arrival on both screens, second trip from there; the link also with
+  the PC and the phone on two different EMQX servers, the case that hung.
+- The figure 0.06 s behind the phone, 0.07 m off on average (95 % under
+  0.22 m, 0.56 m at most), always on screen (the phone's side run outside the
+  browser; in 5.0.0: hidden for 99 % of the walk).
+- Not yet tried on a real phone inside the building; which way each staircase
+  faces is read from the plans and is to check on site.
+
 ## [5.0.0] - 2026-12-16
 
 **The report's design patterns in the code, an emergency exit from
@@ -167,7 +255,7 @@ library (the glTF loader is Three.js r187's own); 115 → 344 Node tests.
   the cache (241 places); search « b205 », « amfi », « amphi khal ».
 - On a real Android phone (16 December, HTTPS test deployment, outside
   SUP'COM): the QR of « Relier un téléphone (AR) » opened, PC and phone
-  linked through the relay, AR started, the figure on the PC followed the
+  linked through the relay, AR started, the 3D view on the PC followed the
   phone. Two Chromes (PC + Android phone) through the real relay: 4 m of
   AR poses → 4.28 m in the walk.
 - Not checked: a walk inside SUP'COM; on the phone, installation, offline

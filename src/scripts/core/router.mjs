@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-12-16
- * Version      : 5.0.0 (distances to a few places from a search that stops at the last one (the stops of a visit); one search loop for routes, distances and the nearest of several places (stops at the first reached: the way out in one Dijkstra); door steps at their place along the route; Dijkstra by default and A* optional, as in the design notebook; results name the algorithm and the cells explored; shortcuts keep 20 cm free on each side; access states: doors, lifts, stairs, places)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (cells to keep off, for one search: the steps of a staircase; distances to a few places from a search that stops at the last one (the stops of a visit); one search loop for routes, distances and the nearest of several places (stops at the first reached: the way out in one Dijkstra); door steps at their place along the route; Dijkstra by default and A* optional, as in the design notebook; results name the algorithm and the cells explored; shortcuts keep 20 cm free on each side; access states: doors, lifts, stairs, places)
  * Description  : Route finding on any building: Dijkstra on the graph whose
  *                nodes are the walkable cells of all floors (8-neighbour edges)
  *                and whose vertical edges are stairs and lifts. Route
@@ -134,16 +134,24 @@ export class Router {
 
   /** Cells blocked by closed doors, per floor (for the current search). */
   #blocked = [];
+  /** Cells the current search keeps off on one floor (findRoute's `avoid`). */
+  #avoid = null;
 
   /**
    * The closed doors for the next search. A strategy that opens the exits
    * (evacuation) lets the doors on the opening hours open from inside at
    * any time: only a door set closed stays shut.
+   * @param {{level:number, cells:Uint8Array}|null} [avoid] – findRoute().
    */
-  #refreshBlocked() {
+  #refreshBlocked(avoid = null) {
     const access = this.access;
     const emergency = Boolean(this.strategy.opensExits);
-    this.#blocked = this.buildingMap.levels.map((_, floorIndex) => (access ? access.blockedCells(floorIndex, { emergency }) : null));
+    this.#avoid = avoid;
+    this.#blocked = this.buildingMap.levels.map((level, floorIndex) => {
+      const doors = access ? access.blockedCells(floorIndex, { emergency }) : null;
+      if (!avoid || avoid.level !== level) return doors;
+      return doors ? avoid.cells.map((cell, i) => cell || doors[i]) : avoid.cells;
+    });
   }
 
   /** Price of a vertical edge: strategy, unless the stairs / lift is out of service. */
@@ -172,9 +180,13 @@ export class Router {
    * ---------
    * @param {{level:number,x:number,y:number}|string} from – Place id or point.
    * @param {{level:number,x:number,y:number}|string} to – Place id or point.
+   * @param {Object} [options]
+   * @param {{level:number, cells:Uint8Array}|null} [options.avoid] – Cells
+   *        of one floor this route keeps off (1: not to walk on), as if
+   *        they were walls (guidance/stair-route.mjs).
    * @returns {Object} { found, distance, legs, steps, strategy }
    */
-  findRoute(from, to) {
+  findRoute(from, to, { avoid = null } = {}) {
     const start = this.#resolve(from);
     const goal = this.#resolve(to);
     if (!start || !goal) return { found: false, reason: 'Point inconnu' };
@@ -184,7 +196,7 @@ export class Router {
 
     const buildingMap = this.buildingMap;
     const n = buildingMap.cellsPerFloor;
-    this.#refreshBlocked();
+    this.#refreshBlocked(avoid);
     const origin = this.#origin(start);
     const goalFloor = buildingMap.levels.indexOf(goal.level);
     const goalNode = goalFloor * n + goal.cell;
@@ -770,12 +782,13 @@ export class Router {
     // line never slips between two wall cells that only touch at a corner
     const px = distance ? (-(y1 - y0) / distance) * SHORTCUT_CLEARANCE : 0;
     const py = distance ? ((x1 - x0) / distance) * SHORTCUT_CLEARANCE : 0;
+    const avoid = this.#avoid && this.#avoid.level === level ? this.#avoid.cells : null;
     for (let s = 1; s < samples; s++) {
       const t = s / samples;
       const x = x0 + (x1 - x0) * t;
       const y = y0 + (y1 - y0) * t;
       const index = buildingMap.cellIndex(x, y);
-      if (buildingMap.walkClass(level, index) < 2) return false;
+      if (buildingMap.walkClass(level, index) < 2 || (avoid && avoid[index])) return false;
       if (!buildingMap.walkClass(level, buildingMap.cellIndex(x + px, y + py))) return false;
       if (!buildingMap.walkClass(level, buildingMap.cellIndex(x - px, y - py))) return false;
       const room = buildingMap.roomIndex(level, index);

@@ -5,12 +5,13 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
- * Version      : 5.0.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0
  * Description  : Node tests of the phone ↔ PC link quality:
  *                - LinkQuality (link/link-quality.mjs): round-trip time,
  *                  pings lost, silence, the level shown to the user;
- *                - LinkChannel (link/phone-link.mjs) over an in-memory relay:
+ *                - LinkChannel (link/phone-link.mjs) over the relays in
+ *                  memory (tests/memory-relay.mjs):
  *                  pings answered by the other side and never given to the
  *                  observers, a phone gone quiet, the measure started again
  *                  after a reconnection.
@@ -25,7 +26,7 @@ import {
   isPingMessage, pongFor, qualityText
 } from '../link/link-quality.mjs';
 import { LinkChannel, BROKERS, topicsOf } from '../link/phone-link.mjs';
-import { flush } from './fake-dom.mjs';
+import { MemoryRelay, settle } from './memory-relay.mjs';
 
 /** A clock moved by hand. */
 function manualClock(start = 1000) {
@@ -130,66 +131,19 @@ test('qualityText: the line shown on the phone and the PC', () => {
 });
 
 // ===========================================================================
-// LinkChannel over an in-memory relay
+// LinkChannel over the relays in memory
 // ===========================================================================
 
-/** In-memory MQTT relay: what a socket publishes waits for deliver(). */
-class MemoryRelay {
-  constructor() {
-    this.sockets = new Set();
-    this.queue = [];
-    this.blocked = new Set();
-  }
-
-  /** LinkChannel's createSocket option. */
-  createSocket = (url, clientId) => {
-    const relay = this;
-    const socket = {
-      url,
-      clientId,
-      handlers: new Map(),
-      onclose: null,
-      async connect() { relay.sockets.add(socket); },
-      subscribe(topic, handler) { socket.handlers.set(topic, handler); },
-      publish(topic, text) { relay.queue.push({ topic, text }); },
-      close() { relay.drop(socket); }
-    };
-    return socket;
-  };
-
-  /** Delivers what was published, and what the answers publish. */
-  deliver() {
-    while (this.queue.length) {
-      const { topic, text } = this.queue.shift();
-      if (this.blocked.has(topic)) continue;
-      for (const socket of this.sockets) {
-        const handler = socket.handlers.get(topic);
-        if (handler) handler(text);
-      }
-    }
-  }
-
-  /** The relay loses a connection (a Wi-Fi hiccup). */
-  drop(socket) {
-    if (!this.sockets.delete(socket)) return;
-    if (socket.onclose) socket.onclose();
-  }
-
-  /** @returns {Object[]} Messages waiting on a topic, parsed. */
-  waiting(topic) {
-    return this.queue.filter((item) => item.topic === topic).map((item) => JSON.parse(item.text));
-  }
-}
-
-/** A PC and a phone in the same room, each message seen by each side. */
+/** A PC and a phone in the same room on both relays, each message seen by each side. */
 async function pairedChannels() {
   const relay = new MemoryRelay();
   const room = 'ABCDEFGH';
   const pc = new LinkChannel(room, 'pc', { createSocket: relay.createSocket });
   const phone = new LinkChannel(room, 'phone', { createSocket: relay.createSocket });
-  assert.equal(await pc.open(), BROKERS[0], 'the first relay');
-  await phone.open(1);
-  assert.equal(phone.broker, BROKERS[1], 'the relay given in the QR');
+  assert.equal(await pc.open(), BROKERS[0], 'the first relay that answers');
+  await phone.open();
+  await settle();
+  assert.equal(phone.relays.connected, BROKERS.length);
   const seen = { pc: [], phone: [] };
   pc.subscribe((message) => seen.pc.push(message));
   phone.subscribe((message) => seen.phone.push(message));
@@ -221,7 +175,7 @@ test('LinkChannel: the phone answers the PC\'s pings itself; the PC gets the rou
 
     // A ping every 3 s, none after close()
     t.mock.timers.tick(PING_EVERY_MS - 180);
-    assert.equal(relay.waiting(topicsOf(room).pc).filter((message) => message.t === 'ping').length, 1);
+    assert.equal(relay.waiting(topicsOf(room).pc).filter((message) => message.t === 'ping').length, BROKERS.length, 'one ping, on each relay');
     pc.close();
     assert.equal(pc.pingTimer, null);
     const waiting = relay.queue.length;
@@ -248,13 +202,13 @@ test('LinkChannel: a phone gone quiet is « muette » after 8 s; after a reconne
     assert.equal(quiet.silentFor, 3 * PING_EVERY_MS);
     assert.equal(qualityText(quiet), 'Liaison muette depuis 9 s');
 
-    // The relay drops the PC: link-lost, then link-back 2 s later, measure reset
-    relay.drop(pc.socket);
+    // The relays drop the PC: link-lost, then link-back 2 s later, measure reset
+    relay.dropAll('pc');
     assert.equal(seen.pc.at(-1).t, 'link-lost');
     assert.equal(pc.connected, false);
     t.mock.timers.tick(2000);
-    await flush();
-    assert.equal(seen.pc.at(-1).t, 'link-back');
+    await settle();
+    assert.equal(seen.pc.filter((message) => message.t === 'link-back').length, 1);
     assert.equal(pc.connected, true);
     assert.equal(pc.quality.rtt, null, 'the old connection\'s measures are gone');
     assert.equal(pc.quality.state().level, QUALITY.UNKNOWN);
@@ -275,7 +229,7 @@ test('LinkChannel: pings while the relay is down are not sent, the notices go on
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: 50000 });
   try {
     const { relay, room, pc, phone, seen } = await pairedChannels();
-    relay.drop(pc.socket);
+    relay.dropAll('pc');
     relay.queue.length = 0;
     const lostAt = seen.pc.length;
     pc.startPinging();

@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-16
- * Modified     : 2026-12-16
- * Version      : 5.0.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0
  * Description  : Node tests of tools/check-release.mjs, then of the release
  *                itself: one version everywhere (package.json, the app, the
  *                Service Worker, the diagnostic, the README, the CHANGELOG,
@@ -32,6 +32,8 @@ function releaseFiles(version = '5.0.0') {
     'src/scripts/app/app.mjs': `const APP_VERSION = '${version}';`,
     'src/sw.mjs': `const APP_VERSION = '${version}';\nconst SHELL_VERSION = 'abc';`,
     'src/scripts/diagnostic/diagnostic.mjs': `export const APP_VERSION = '${version}';`,
+    'src/phone.html': `<html lang="fr" data-version="${version}">`,
+    'src/scripts/xr/phone-companion.mjs': `const APP_VERSION = '${version}';`,
     'README.md': `[**Live demo**](https://example.org) · \`v${version}\` ·\n[Changelog](CHANGELOG.md)`,
     'CHANGELOG.md': `# Changelog\n\n## [${version}] - 2026-12-16\n\n## [4.7.1] - 2026-12-10\n`,
     'docs/design-notebook.md': `# Design notebook\n\n**Version :** ${version}\n`,

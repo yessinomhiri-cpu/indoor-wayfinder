@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-13
- * Version      : 5.0.0 (watchdog: a connection the broker no longer answers is closed, so the link reconnects; a socket closed before CONNACK fails at once; a failing handler keeps the other packets of the frame)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (15 s to connect instead of 6: a busy public broker is slow, not down; watchdog: a connection the broker no longer answers is closed, so the link reconnects; a socket closed before CONNACK fails at once; a failing handler keeps the other packets of the frame)
  * Description  : Minimal MQTT 3.1.1 client over a WebSocket (QoS 0 only),
  *                written for the phone ↔ PC link: CONNECT, SUBSCRIBE,
  *                PUBLISH, PING. A public broker relays the messages, so the
@@ -26,6 +26,8 @@
 export const KEEP_ALIVE_PING_MS = 20000;
 /** Nothing at all from the broker for this long: the connection is dead (ms). */
 export const DEAD_AFTER_MS = 50000;
+/** Time a broker has to answer the CONNECT (ms): 13 s were measured on a busy public one. */
+export const CONNECT_TIMEOUT_MS = 15000;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -138,7 +140,7 @@ export class MqttSocket {
   }
 
   /** @returns {Promise<void>} Resolves on CONNACK, rejects after `timeout` ms. */
-  connect(timeout = 6000) {
+  connect(timeout = CONNECT_TIMEOUT_MS) {
     this.#ended = false;
     return new Promise((resolve, reject) => {
       const socket = new WebSocket(this.url, ['mqtt']);

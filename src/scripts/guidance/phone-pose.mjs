@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-10
- * Version      : 4.4.2 (prediction holds during pose gaps: no judder)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (the height on the stairs, and a floor that does not flicker on a landing; prediction holds during pose gaps: no judder)
  * Description  : From the phone's WebXR pose (metres in its AR space) to a
  *                position on the building's plan, for the PC's 3D view.
  *                Calibration: the user stands at the start place (known on
@@ -44,14 +44,27 @@ function toPlan(dx, dz, degrees) {
   return [X * Math.cos(a) + Y * Math.sin(a), -X * Math.sin(a) + Y * Math.cos(a)];
 }
 
+/** A climbing walker changes floor this far (m) past half-way: a landing lies exactly half-way. */
+export const FLOOR_MARGIN = 0.25;
+
+/**
+ * The floor of a walker at `height` (level × floorHeight on a floor), who
+ * was on `level`: no flicker between two floors on a landing.
+ */
+export function floorOf(height, level, floorHeight) {
+  return Math.abs(height - level * floorHeight) > floorHeight / 2 + FLOOR_MARGIN ? Math.round(height / floorHeight) : level;
+}
+
 export class PhoneCalibration {
   /**
-   * @param {Object} start – { x, y, level } on the plan.
+   * @param {Object} start – { x, y, level } on the plan, and `height` when
+   *        the place is on a staircase (level × floorHeight otherwise).
    * @param {number} floorHeight – metres between floors.
    */
   constructor(start, floorHeight) {
-    this.start = { ...start };
+    this.start = { ...start, height: Number.isFinite(start.height) ? start.height : start.level * floorHeight };
     this.floorHeight = floorHeight;
+    this.level = start.level; // the floor of the last pose
     this.ready = false;
   }
 
@@ -77,7 +90,7 @@ export class PhoneCalibration {
   align(pose, bearing) {
     if (!this.ready) return;
     const here = this.toBuilding(pose);
-    this.start = { x: here.x, y: here.y, level: here.level };
+    this.start = { x: here.x, y: here.y, level: here.level, height: here.height };
     this.origin = [...pose.p];
     this.offset = bearing - headingOfQuaternion(pose.q);
     this.source = 'recalé sur le trajet';
@@ -102,16 +115,20 @@ export class PhoneCalibration {
 
   /**
    * @param {{p: number[], q: number[]}} pose
-   * @returns {{x: number, y: number, level: number, bearing: number, yaw: number, pitch: number}}
+   * @returns {{x: number, y: number, level: number, height: number, bearing: number, yaw: number, pitch: number}}
+   *          `height`: level × floorHeight on a floor, in between on the stairs.
    */
   toBuilding(pose) {
     const [dx, dy, dz] = [pose.p[0] - this.origin[0], pose.p[1] - this.origin[1], pose.p[2] - this.origin[2]];
     const [px, py] = toPlan(dx, dz, this.offset);
     const bearing = (((headingOfQuaternion(pose.q) + this.offset) % 360) + 360) % 360;
+    const height = this.start.height + dy;
+    this.level = floorOf(height, this.level, this.floorHeight);
     return {
       x: this.start.x + px,
       y: this.start.y + py,
-      level: this.start.level + Math.round(dy / this.floorHeight),
+      level: this.level,
+      height,
       bearing,
       yaw: -bearing * DEG,        // the walk camera's yaw (0 = north, turning left is positive)
       pitch: pitchOfQuaternion(pose.q)

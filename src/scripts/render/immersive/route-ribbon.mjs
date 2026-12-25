@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-11-28
- * Version      : 4.0.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (the light columns in a group of their own)
  * Description  : The route drawn on the floor for the first-person walk and
  *                AR: a glowing ribbon whose arrows flow toward the
  *                destination (texture offset animated by the animation
@@ -109,6 +109,8 @@ export class RouteRibbon {
     }
 
     // Light columns where the route changes floor
+    this.columns = new THREE.Group();
+    this.object.add(this.columns);
     const columnMaterial = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false });
     for (let i = 0; i + 1 < points.length; i++) {
       const a = points[i];
@@ -119,7 +121,7 @@ export class RouteRibbon {
       const height = Math.abs(b.h - a.h) + 2.4;
       const column = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, height, 24, 1, true), columnMaterial);
       column.position.set((a.x + b.x) / 2, bottom + height / 2, -(a.y + b.y) / 2);
-      this.object.add(column);
+      this.columns.add(column);
     }
 
     // Destination beacon

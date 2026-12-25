@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-13
- * Version      : 5.0.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0
  * Description  : Node tests of the phone ↔ PC link: MQTT packet encoding and
  *                stream splitting (link/mqtt-socket), room codes, topics and
  *                messages (link/phone-link), and the calibration from the
@@ -18,6 +18,9 @@
  *                Sprint 10: the watchdog closes a connection the broker no
  *                longer answers (once), and the new messages (ping / pong,
  *                QR checkpoint, emergency route, request ids) are checked.
+ *                v5.1: the QR holds the room only (both relays are used,
+ *                see tests/link-relays.test.mjs), the trip chosen on the
+ *                phone is checked, a slow broker has 15 s to answer.
  * ==========================================================================
  */
 
@@ -25,13 +28,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   encodeLength, connectPacket, subscribePacket, publishPacket, readPackets, parsePublish, PACKET, MqttSocket,
-  KEEP_ALIVE_PING_MS, DEAD_AFTER_MS
+  KEEP_ALIVE_PING_MS, DEAD_AFTER_MS, CONNECT_TIMEOUT_MS
 } from '../link/mqtt-socket.mjs';
 import {
-  BROKERS, createRoomCode, isRoomCode, topicsOf, phoneUrl, poseMessage, parseMessage,
+  createRoomCode, isRoomCode, topicsOf, phoneUrl, poseMessage, parseMessage,
   deviceFamily, helloMessage, deviceLabel, isWellFormed
 } from '../link/phone-link.mjs';
-import { PhoneCalibration, MotionPredictor, FOLLOW_RATE, headingOfQuaternion } from '../guidance/phone-pose.mjs';
+import { PhoneCalibration, MotionPredictor, FOLLOW_RATE, floorOf, headingOfQuaternion } from '../guidance/phone-pose.mjs';
 
 test('MQTT remaining length (1 to 3 bytes)', () => {
   assert.deepEqual(encodeLength(0), [0]);
@@ -79,8 +82,8 @@ test('room codes, topics, phone URL and messages', () => {
   const topics = topicsOf(code);
   assert.notEqual(topics.phone, topics.pc);
   assert.equal(phoneUrl('ABCDEFGH', 'https://example.org/app/'), 'https://example.org/app/phone.html?room=ABCDEFGH');
-  // The PC's broker travels in the QR (both ends on the same relay)
-  assert.equal(phoneUrl('ABCDEFGH', 'https://example.org/app/', BROKERS[1]), 'https://example.org/app/phone.html?room=ABCDEFGH&b=1');
+  // From the page of the PC, whatever it was opened with
+  assert.equal(phoneUrl('ABCDEFGH', 'https://example.org/app/index.html?debug#top'), 'https://example.org/app/phone.html?room=ABCDEFGH');
   const message = poseMessage({ position: { x: 1.23456, y: 1.4, z: -2 }, orientation: { x: 0, y: 0.70710678, z: 0, w: 0.70710678 } });
   assert.deepEqual(message.p, [1.235, 1.4, -2]);
   assert.equal(parseMessage(JSON.stringify(message)).t, 'pose');
@@ -119,6 +122,30 @@ test('calibration without compass uses the route direction; « recaler » keeps 
   assert.ok(Math.abs(after.x - before.x) < 1e-9 && Math.abs(after.y - before.y) < 1e-9);
   assert.equal(Math.round(after.bearing), 180);
   assert.ok(Math.abs(after.yaw + Math.PI) < 1e-9);
+});
+
+test('climbing: the height follows the phone; the floor changes once past the landing, without flicker', () => {
+  const still = [0, 0, 0, 1];
+  const calibration = new PhoneCalibration({ x: 0, y: 0, level: 1 }, 3.6);
+  calibration.calibrate({ p: [0, 1.4, 0], q: still }, null, 0);
+  const at = (rise) => { const { level, height } = calibration.toBuilding({ p: [0, 1.4 + rise, 0], q: still }); return [level, Math.round(height * 100) / 100]; };
+  assert.deepEqual(at(0), [1, 3.6]);
+  assert.deepEqual(at(0.9), [1, 4.5], 'on the steps');
+  // On the landing, half-way: the phone moves up and down in the hand
+  for (const wobble of [0.02, -0.05, 0.12, -0.1, 0.2]) assert.equal(at(1.8 + wobble)[0], 1);
+  assert.deepEqual(at(2.1), [2, 5.7]);
+  for (const wobble of [0.02, -0.05, 0.12, -0.1, -0.2]) assert.equal(at(1.8 + wobble)[0], 2);
+  assert.deepEqual(at(1.5), [1, 5.1], 'back down');
+  assert.deepEqual(at(-3.6), [0, 0], 'two floors lower');
+  assert.equal(floorOf(9 * 3.6, 0, 3.6), 9, 'any floor at once');
+
+  // « Recaler » on a staircase keeps the height; so does a figure standing on the steps
+  calibration.align({ p: [0, 1.4 + 0.9, 0], q: still }, 45);
+  assert.deepEqual(at(0.9), [1, 4.5]);
+  assert.deepEqual(at(0), [1, 3.6]);
+  const onSteps = new PhoneCalibration({ x: 0, y: 0, level: 0, height: 0.9 }, 3.6);
+  onSteps.calibrate({ p: [0, 1.4, 0], q: still }, null, 0);
+  assert.equal(onSteps.toBuilding({ p: [0, 1.4, 0], q: still }).height, 0.9);
 });
 
 /**
@@ -210,7 +237,7 @@ test('pose bursts lost by the broker: the walker does not judder', () => {
 test('hello: only the device family travels on the public relay', () => {
   const ua = 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
   const hello = helloMessage(ua);
-  assert.deepEqual(hello, { t: 'hello', device: 'android' });
+  assert.deepEqual(hello, { t: 'hello', device: 'android', choose: true });
   assert.ok(!JSON.stringify(hello).includes('Pixel'), 'no phone model on the relay');
   assert.equal(deviceFamily('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)'), 'ios');
   assert.equal(deviceFamily(undefined), 'other');
@@ -348,6 +375,40 @@ test('messages of Sprint 10: ping / pong, QR checkpoint, emergency route, reques
   assert.equal(isWellFormed({ ...route, distance: null }), false);
   assert.equal(isWellFormed({ ...route, exit: undefined }), false);
   assert.ok(isWellFormed({ t: 'emergency-none', id: 1, reason: 'position inconnue' }));
+});
+
+test('messages of v5.1: the trip chosen on the phone and the PC\'s answer', () => {
+  assert.ok(isWellFormed({ t: 'trip', id: 1, start: 'ACCUEIL', destination: 'B2-05' }));
+  assert.ok(isWellFormed({ t: 'trip', id: 1, start: 'ACCUEIL' }), 'one at a time');
+  assert.ok(isWellFormed({ t: 'trip', id: 1, start: null, destination: 'B2-05' }));
+  assert.equal(isWellFormed({ t: 'trip', id: 1 }), false, 'nothing chosen');
+  assert.equal(isWellFormed({ t: 'trip', id: 1, start: '', destination: 'B2-05' }), false);
+  assert.equal(isWellFormed({ t: 'trip', id: 1, start: { id: 'ACCUEIL' } }), false);
+  assert.equal(isWellFormed({ t: 'trip', id: 1, destination: 'X'.repeat(65) }), false);
+
+  assert.ok(isWellFormed({ t: 'ready', start: null, destination: null }));
+  assert.ok(isWellFormed({ t: 'trip-ok', id: 1, start: { id: 'ACCUEIL', name: 'Accueil' }, destination: { name: 'Bureau' }, route: null }));
+  assert.equal(isWellFormed({ t: 'trip-ok', id: 1, start: 'Accueil' }), false);
+  assert.equal(isWellFormed({ t: 'ready', start: { name: 3 } }), false);
+});
+
+test('MqttSocket: a slow broker has 15 s to answer', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: 1000000 });
+  try {
+    await withFakeWebSocket(async () => {
+      assert.equal(CONNECT_TIMEOUT_MS, 15000);
+      const mqtt = new MqttSocket('wss://relay.test/mqtt', 'iw-test');
+      const connected = mqtt.connect();
+      await new Promise((resolve) => queueMicrotask(resolve));
+      t.mock.timers.tick(13000); // measured on the public relay
+      FakeWebSocket.last.receive(CONNACK_OK);
+      await connected;
+      assert.equal(mqtt.connected, true);
+      mqtt.close();
+    });
+  } finally {
+    t.mock.timers.reset();
+  }
 });
 
 test('MqttSocket watchdog: a PINGREQ every 20 s while the broker answers; 50 s of silence ends the connection once', async (t) => {

@@ -5,13 +5,15 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-11-28
- * Version      : 4.0.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (a slow start is told without alarm, and the notice goes when the app is ready)
  * Description  : First module of the page (loaded in <head> before
  *                main.mjs). Shows the recoverable "Application interrompue"
  *                fallback when a module cannot be loaded or the app throws,
  *                and offers a reset (unregisters the Service Worker, clears
- *                the caches, reloads).
+ *                the caches, reloads). A slow start is only told as such (a
+ *                reset would download everything again), and that notice
+ *                goes when the app is ready (markReady(), called by main.mjs).
  * ==========================================================================
  */
 
@@ -21,14 +23,36 @@ const MESSAGES = {
   timeout: "Le chargement n'a pas abouti. Vérifiez votre connexion, puis réinitialisez."
 };
 
+/** A start-up this long is slow: said without alarm. */
+export const SLOW_MS = 20000;
 /** Delay after which a start-up that never reported "ready" shows the fallback. */
-const BOOT_TIMEOUT_MS = 30000;
+export const BOOT_TIMEOUT_MS = 180000;
+
+function setHidden(id, hidden) {
+  const element = document.getElementById(id);
+  if (element) element.hidden = hidden;
+}
 
 export function showFallback(text) {
-  const fallback = document.getElementById('render-fallback');
   const message = document.getElementById('render-fallback-message');
   if (message && text) message.textContent = text;
-  if (fallback) fallback.hidden = false;
+  setHidden('boot-slow', true);
+  setHidden('render-fallback', false);
+}
+
+const isReady = () => document.documentElement.dataset.app === 'ready';
+
+/**
+ * markReady
+ * ---------
+ * The application has started: « Chargement en cours… » goes, and the
+ * fallback too when only its delay had passed. A real failure stays.
+ */
+export function markReady() {
+  document.documentElement.dataset.app = 'ready';
+  setHidden('boot-slow', true);
+  const message = document.getElementById('render-fallback-message');
+  if (message && message.textContent === MESSAGES.timeout) setHidden('render-fallback', true);
 }
 
 async function resetApplication() {
@@ -63,7 +87,10 @@ window.addEventListener('unhandledrejection', (event) => {
   showFallback(MESSAGES.runtime);
 });
 
-// main.mjs sets document.documentElement.dataset.app = 'ready' once started
 setTimeout(() => {
-  if (document.documentElement.dataset.app !== 'ready') showFallback(MESSAGES.timeout);
+  const failure = document.getElementById('render-fallback');
+  if (!isReady() && (!failure || failure.hidden)) setHidden('boot-slow', false);
+}, SLOW_MS);
+setTimeout(() => {
+  if (!isReady()) showFallback(MESSAGES.timeout);
 }, BOOT_TIMEOUT_MS);

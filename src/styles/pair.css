@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-16
- * Version      : 5.0.0 (full header)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (the warning beside the QR, the step of the trip)
  * Description  : « Relier un téléphone » sheet (phone ↔ PC link): QR code,
  *                room code and the pairing steps. « QR du départ » sheet
  *                (v4.5.0): the QR of the chosen start, printable.
@@ -29,6 +29,9 @@
 .pair-steps li[data-state="fail"] { color: #fca5a5; }
 .pair-steps li[data-state="fail"]::before { content: '!'; border-color: #ef4444; background: #ef4444; color: #fff; }
 .pair-url { margin: 8px 0 0; color: var(--color-text-secondary, #94a3b8); font-size: 0.72rem; overflow-wrap: anywhere; }
+/* This page's address cannot work on a phone (localhost, no https) */
+.pair-warning { margin: 0 0 10px; padding: 8px 12px; border: 1px solid rgba(251, 191, 36, 0.6); border-radius: 12px; background: rgba(120, 53, 15, 0.45); color: #fde68a; font-size: 0.85rem; line-height: 1.4; }
+.pair-warning[hidden] { display: none; }
 
 @media (max-width: 560px) {
   .pair-body { flex-direction: column; align-items: center; }
@@ -67,6 +70,7 @@
   body.is-printing-place-qr #place-qr-sheet .sheet-drag-handle-bar,
   body.is-printing-place-qr #place-qr-sheet .icon-btn,
   body.is-printing-place-qr #place-qr-sheet .pair-steps,
+  body.is-printing-place-qr #place-qr-sheet .pair-warning,
   body.is-printing-place-qr #place-qr-sheet #btn-print-place-qr { display: none !important; }
   body.is-printing-place-qr #place-qr-sheet .pair-qr { width: 9cm; height: 9cm; }
   body.is-printing-place-qr #place-qr-sheet * { color: #000 !important; }

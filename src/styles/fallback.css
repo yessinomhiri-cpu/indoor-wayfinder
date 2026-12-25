@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-16
- * Version      : 5.0.0 (full header)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (the notice of a slow start)
  * Description  : Render / startup failure fallback.
  * ==========================================================================
  */
@@ -56,6 +56,16 @@
 
 .render-fallback[hidden] {
   display: none;
+}
+
+/* A slow start is not a failure: calmer, no reset */
+.boot-slow {
+  background: var(--color-surface, rgba(8, 13, 28, 0.92));
+  border-color: rgba(34, 211, 238, 0.45);
+}
+
+.boot-slow strong {
+  color: #22d3ee;
 }
 
 .noscript-fallback {

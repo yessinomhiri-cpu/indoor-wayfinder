@@ -1,11 +1,12 @@
 # Essai en séance : du bureau A2-05 à une salle de l'étage 2
 
-**Version :** 4.4.2 · **Public :** le professeur (essai libre) et l'équipe (préparation)
+**Version :** 5.1.0 · **Public :** le professeur (essai libre) et l'équipe (préparation)
 
 Un vrai trajet, que le professeur peut faire seul : départ de **son bureau
 (A2-05)**, arrivée dans une salle du **même étage**. Le PC reste au bureau et
-montre la vue 3D qui avance avec le téléphone ; le téléphone, en réalité
-augmentée (WebXR, rendu WebGPU), envoie sa position et reçoit les consignes.
+montre, dans la vue 3D, un personnage qui marche avec le téléphone ; le
+téléphone, en réalité augmentée (WebXR, rendu WebGPU), envoie sa position et
+reçoit les consignes.
 
 ## 1. Les trajets prêts
 
@@ -57,7 +58,9 @@ bureau, destination choisie, prêt pour **Guidage**.
 ## 3. Le déroulé (le professeur)
 
 1. **PC** (dans le bureau) : ouvrir le lien du trajet, puis sur la carte du
-   trajet **Relier un téléphone (AR)**. Un QR code s'affiche.
+   trajet **Relier un téléphone (AR)**. Un QR code s'affiche. (Ou, sans lien :
+   menu ☰ → **Relier un téléphone**, puis choisir le départ et la
+   destination sur le téléphone, v5.1.0.)
 2. **Téléphone** : scanner le QR (appareil photo). La page « Téléphone relié
    au PC » s'ouvre ; elle affiche le départ et la destination.
 3. **PC** : la vue passe en troisième personne sur un **personnage** debout
@@ -70,15 +73,16 @@ bureau, destination choisie, prêt pour **Guidage**.
    passe de « Bougez doucement le téléphone… » à **Je suis au départ —
    auto dans 3 s**. Le toucher, ou attendre : le départ se fait seul
    (v4.7.1 ; au plus ~9 s après le démarrage, même si le sol n'est pas
-   vu). Sur le PC, la caméra entre dans les yeux du personnage.
+   vu). Sur le PC, le personnage se met à marcher, vu de dos ;
+   **👁 Voir par ses yeux** montre ce qu'il voit (v5.1.0).
    Si « Le PC ne répond pas » : la page du PC doit rester ouverte et
    visible (pas en veille), puis toucher le bouton à nouveau.
 6. **Marcher** normalement, téléphone devant soi. Sur la caméra : la
    **flèche 3D**, les **chevrons au sol** et l'**épingle verte** de la
    destination (v4.6.0) ; la consigne (« 12 m · Légèrement à gauche »), le
-   local traversé et les mètres restants. Le PC avance et tourne avec lui,
-   à l'échelle 1, avec la même flèche ; à chaque virage, « ✓ Étape n/3
-   atteinte » sur les deux (le téléphone vibre).
+   local traversé et les mètres restants. Le personnage du PC avance et
+   tourne avec lui, à l'échelle 1, avec la même flèche ; à chaque virage,
+   « ✓ Étape n/3 atteinte » sur les deux (le téléphone vibre).
 7. À l'arrivée devant la porte : « **Arrivé : Local A2-20** » sur le
    téléphone, « Vous êtes arrivé » sur le PC.
 8. Si la direction dérive en chemin : se tourner dans l'axe du couloir et
@@ -111,7 +115,7 @@ consignes envoyées au téléphone).
 
 | Ce qu'on voit | Que faire |
 |---|---|
-| « Relais injoignable » | Partage 4G pour le PC et le téléphone, puis *Relier un téléphone* à nouveau |
+| « Relais injoignables » | Partage 4G pour le PC et le téléphone ; la liaison repart seule (essai toutes les 2 s) |
 | « Lien avec le PC perdu — reconnexion… » | Attendre quelques secondes (reconnexion automatique) |
 | Le bouton reste sur « Bougez doucement le téléphone… » | Viser le sol à 1–2 m, éviter un mur blanc uni, plus de lumière |
 | « Suivi perdu » sur le PC | Le marcheur attend ; continuer lentement, le suivi revient |

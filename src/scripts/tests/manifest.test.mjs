@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-16
- * Version      : 5.0.0 (the « Sortie de secours » and « Scanner » shortcuts, applied once; the install entry and the « Hors ligne » tag hidden by default; GitHub Pages and Vercel)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (the cache name whatever the line endings)
  * Description  : Node tests of the PWA installation files: the web app
  *                manifest (required members, every icon and screenshot
  *                present at its declared size and type, screenshots fit for
@@ -24,7 +24,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { imageSize, parseSizes } from '../tools/image-size.mjs';
 import { WEB_ROOT, listAppFiles, shellHash, readPrecache } from '../tools/precache-list.mjs';
@@ -161,7 +162,7 @@ test('pages: the app links the manifest; every page has the theme colour and a m
     const html = readWebFile(page).toString('utf8');
     assert.match(html, new RegExp(`<meta name="theme-color" content="${manifest.theme_color}"`), page);
     assert.match(html, /<meta name="viewport" content="width=device-width/, page);
-    assert.match(html, /<html lang="fr">/, page);
+    assert.match(html, /<html lang="fr"[ >]/, page); // phone.html also carries its version there
   }
 });
 
@@ -176,6 +177,22 @@ test('service worker: the precache list and the cache name match the files of th
   // A changed file must name a new cache, or installed apps keep old modules
   assert.equal(version, shellHash(files), 'SHELL_VERSION is stale: run `npm run precache`');
   assert.match(source, /cache: 'reload'/, 'install bypasses the HTTP cache');
+});
+
+test('service worker: the same files name the same cache on Windows (CRLF) and on GitHub (LF)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'iw-cache-'));
+  const hashOf = (file, content) => {
+    writeFileSync(join(root, file), content);
+    return shellHash([file], root);
+  };
+  try {
+    assert.equal(hashOf('a.css', 'a {\r\n  top: 0;\r\n}\r\n'), hashOf('a.css', 'a {\n  top: 0;\n}\n'));
+    assert.notEqual(hashOf('a.css', 'a {\n  top: 1px;\n}\n'), hashOf('a.css', 'a {\n  top: 0;\n}\n'), 'a changed file');
+    // An image is not text: each of its bytes counts
+    assert.notEqual(hashOf('a.png', Buffer.from([137, 13, 10])), hashOf('a.png', Buffer.from([137, 10])));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('service worker: cache-first assets, network-first pages (design notebook)', () => {

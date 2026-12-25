@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-12-16
- * Version      : 5.0.0 (« Installer l’application » in the menu, « prête hors ligne », the « Hors ligne » tag and the return of the network, « Scanner » home-screen shortcut (?scan=1), launch parameters applied once; « Visite de plusieurs lieux »: 2 to 6 places in the shortest order, each stop reached (QR card, AR or camera arrival) leads to the next one; the last position kept on the device: « Continuer » on the next visit, the way out from it; the route told by its QR cards on the route card; the camera mode reads the QR cards on the way and starts again from them; « Sortie de secours » on the map, from the home-screen shortcut (?urgence=1), in the camera mode, in AR and from the phone, by the nearest doorway; phone link: QR checkpoints and emergency exit from the phone, link quality, screen kept on while linked; NavigationService facade, Command pattern with « Annuler » / « Rétablir », Observer base class, screens split into ui/ modules; screen kept on again after the page was hidden; Dijkstra by default, ?astar for A*; start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (phone link: opened from the menu without a trip, the start and the destination chosen on the phone, the walk closed on the PC keeps the phone linked; « Installer l’application » in the menu, « prête hors ligne », the « Hors ligne » tag and the return of the network, « Scanner » home-screen shortcut (?scan=1), launch parameters applied once; « Visite de plusieurs lieux »: 2 to 6 places in the shortest order, each stop reached (QR card, AR or camera arrival) leads to the next one; the last position kept on the device: « Continuer » on the next visit, the way out from it; the route told by its QR cards on the route card; the camera mode reads the QR cards on the way and starts again from them; « Sortie de secours » on the map, from the home-screen shortcut (?urgence=1), in the camera mode, in AR and from the phone, by the nearest doorway; phone link: QR checkpoints and emergency exit from the phone, link quality, screen kept on while linked; NavigationService facade, Command pattern with « Annuler » / « Rétablir », Observer base class, screens split into ui/ modules; screen kept on again after the page was hidden; Dijkstra by default, ?astar for A*; start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
  * Description  : Application controller. It wires the parts together and
  *                keeps no navigation state of its own:
  *                - NavigationService (app/navigation-service.mjs), the
@@ -57,6 +57,7 @@ import { evacuationRoute, evacuationFacts, evacuationText } from '../core/evacua
 import { nextCheckpoint, checkpointFacts } from '../core/checkpoints.mjs';
 import { planVisit, VisitTour } from '../core/visit-planner.mjs';
 import { qualityText } from '../link/link-quality.mjs';
+import { tripFacts } from '../link/phone-trip.mjs';
 import { AppUpdates, watchNetworkStatus, InstallPrompt, INSTALL_STATE, installText, NETWORK_TEXT, withoutLaunchParams } from './pwa.mjs';
 import { StatusToast, showRenderFallback } from '../ui/toast.mjs';
 import { trapFocus } from '../ui/focus-trap.mjs';
@@ -73,7 +74,7 @@ import { HistoryControls } from '../ui/history-controls.mjs';
 import { ResumeBanner } from '../ui/resume-banner.mjs';
 import { VisitSheet } from '../ui/visit-sheet.mjs';
 
-const APP_VERSION = '5.0.0';
+const APP_VERSION = '5.1.0';
 
 // ---------------------------------------------------------------------------
 // DOM references
@@ -398,6 +399,8 @@ function onNavigationChange(change) {
   if (change.type === NAV_CHANGE.DESTINATION || change.type === NAV_CHANGE.RESTORE) destinationSheet.renderList();
   if (change.type === NAV_CHANGE.STRATEGY || change.type === NAV_CHANGE.RESTORE) syncEmergencyDoors();
   if (avoidStairsInput) avoidStairsInput.checked = navigation.strategyId === STRATEGY.AVOID_STAIRS;
+  // The linked phone shows the same trip; the way out stays on the map
+  if (phonePairing) phonePairing.tripChanged({ enter: navigation.strategyId !== STRATEGY.EVACUATION });
   // The start and the trip, kept on the device for the next visit
   if (change.type !== NAV_CHANGE.ROUTE) saveSession();
   if (navigation.position) resumeBanner.hide();
@@ -1162,9 +1165,10 @@ function handleCameraState(state) {
   announce(state);
 }
 
-/** True while AR or camera guidance runs: an update must not interrupt it. */
+/** True while AR, camera guidance or a linked phone runs: an update must not interrupt it. */
 function isGuiding() {
-  return Boolean((arGuide && arGuide.isActive) || (cameraGuide && cameraGuide.isActive));
+  return Boolean((arGuide && arGuide.isActive) || (cameraGuide && cameraGuide.isActive) ||
+    (phonePairing && (phonePairing.isOpen || phonePairing.joined)));
 }
 
 // ===========================================================================
@@ -1172,11 +1176,109 @@ function isGuiding() {
 // ===========================================================================
 
 /**
+ * openPairing
+ * -----------
+ * « Relier un téléphone », from the menu (no trip needed: the phone chooses
+ * it) or from the route card.
+ */
+function openPairing() {
+  if (!phonePairing) {
+    showStatusToast(mapUnsupportedElement.hidden
+      ? 'La vue 3D se charge encore : réessayez dans un instant'
+      : 'WebGPU est requis pour la vue 3D synchronisée', 4000);
+    return;
+  }
+  // The relay is on the Internet: say it rather than wait for it
+  if (navigator.onLine === false) { showStatusToast(NETWORK_TEXT.phoneLink, 5000); return; }
+  phonePairing.open();
+}
+
+/**
+ * tripFromPhone
+ * -------------
+ * The places chosen on the linked phone: the same commands as a choice on
+ * the PC (« Annuler » works). A walk still open on the old trip is closed;
+ * PhonePairing opens it again on the new one.
+ *
+ * @param {{start:string|null, destination:string|null}} choice – Place codes, null: unchanged.
+ * @returns {Object} tripFacts(): what the phone is told.
+ */
+function tripFromPhone({ start, destination }) {
+  const startPlace = start ? buildingMap.getPlace(start) : null;
+  const goal = destination ? buildingMap.getPlace(destination) : null;
+  const newStart = startPlace && (!navigation.position || navigation.position.placeId !== startPlace.id);
+  const newGoal = goal && goal.id !== navigation.destinationId;
+  // After an evacuation, the trip chosen again is an ordinary one
+  if ((newStart || newGoal) && navigation.strategyId === STRATEGY.EVACUATION) {
+    history.execute(new ChangeStrategyCommand(navigation, STRATEGY.SHORTEST, strategyLabel(STRATEGY.SHORTEST)));
+  }
+  if (newStart) history.execute(new SetStartCommand(navigation, startPlace.id, POSITION_SOURCE.MANUAL));
+  if (newGoal) history.execute(new SelectDestinationCommand(navigation, goal.id));
+  if (newStart || newGoal) {
+    if (immersiveHud.view.active) immersiveHud.close();
+    showStatusToast(`📱 Choisi sur le téléphone : ${navigation.position ? navigation.position.name : '?'} → ${navigation.destination ? navigation.destination.name : '?'}`, 4000);
+  }
+  return tripFacts(navigation);
+}
+
+/**
+ * openLinkedWalk
+ * --------------
+ * A phone is linked and the trip is known: the 3D walk opens on the figure
+ * that shows where to stand. Once the phone is calibrated the figure moves
+ * with it, and the walk's guidance goes back to the phone.
+ *
+ * @param {PhonePairing} pairing
+ */
+function openLinkedWalk(pairing) {
+  let guideDone = null;   // steps reached, for the « étape atteinte » notice
+  let guideFrom = null;   // where the phone started on the route
+  // Already walking (phone re-linked): the figure appears where the walker is
+  if (immersiveHud.view.active) { immersiveHud.setRemote(pairing); immersiveHud.setPreview(true); return; }
+  immersiveHud.open(navigation.route, router, navigation.destinationId, {
+    remote: pairing,
+    preview: true,
+    onState: (state) => {
+      const destination = navigation.destination; // a checkpoint or the way out may have changed it
+      const cell = buildingMap.cellIndex(state.player.x, state.player.y);
+      const room = buildingMap.getPlace(buildingMap.roomAt(state.level, cell));
+      const pose = pairing.current();
+      const anchor = state.preview ? pairingAnchor() : null;
+      const quality = pairing.quality ? ` · ${qualityText(pairing.quality)}` : '';
+      $('walk-follow').textContent = (anchor
+        ? `📱 Placez-vous comme le personnage : ${anchor.name}, regardez dans le sens de la flèche. Puis sur le téléphone : « Démarrer la réalité augmentée » et « ${pairing.followed ? 'Je suis en place' : 'Je suis au départ'} ».`
+        : pose && pose.stale
+          ? '📱 Signal du téléphone perdu… (suivi AR en pause ?)'
+          : '📱 Le personnage avance avec le téléphone') + quality;
+      // The route ahead in the phone's AR coordinates and the steps: the
+      // phone draws the arrow itself; a step reached shows on both
+      const walk = immersiveHud.view;
+      const following = !anchor && pairing.following;
+      if (!following) guideFrom = null;
+      else if (guideFrom === null) guideFrom = walk.s ?? 0;
+      const guide = following ? phoneGuide(pairing.calibration, walk.path, walk.s ?? 0, Boolean(state.arrived), guideFrom) : null;
+      if (guide && guideDone !== null && guide.step.done > guideDone) {
+        showStatusToast(guide.arrived ? `✓ Arrivé : ${destination ? destination.name : 'destination'}` : `✓ Étape ${guide.step.done}/${guide.step.total} atteinte`, 2500);
+      }
+      guideDone = guide ? guide.step.done : null;
+      pairing.sendStatus({
+        instruction: $('walk-instruction').textContent,
+        remaining: state.remaining,
+        levelName: buildingMap.levelName(state.level),
+        room: room ? room.name : 'Couloir',
+        arrived: Boolean(state.arrived),
+        destination: destination ? destination.name : '',
+        guide
+      });
+    }
+  });
+}
+
+/**
  * createPhonePairing
  * ------------------
- * PC side of the phone ↔ PC link: the trip comes from the NavigationService;
- * once the phone is calibrated the 3D walk opens and follows it, and the
- * walk's guidance goes back to the phone.
+ * PC side of the phone ↔ PC link: the trip is the NavigationService's,
+ * chosen on the phone or on the PC.
  */
 function createPhonePairing() {
   return new PhonePairing({
@@ -1184,50 +1286,9 @@ function createPhonePairing() {
     sheet: $('pair-sheet'),
     backdrop: sheetBackdropElement,
     inertWhileOpen: [uiOverlayElement, mapViewElement],
-    getTrip: () => navigation.trip(),
-    onJoined: (pairing) => {
-      const destination = navigation.destination;
-      let guideDone = null;   // steps reached, for the « étape atteinte » notice
-      let guideFrom = null;   // where the phone started on the route
-      // Already walking (phone re-linked): the figure appears where the walker is
-      if (immersiveHud.view.active) { immersiveHud.setRemote(pairing); immersiveHud.setPreview(true); return; }
-      immersiveHud.open(navigation.route, router, navigation.destinationId, {
-        remote: pairing,
-        preview: true,
-        onState: (state) => {
-          const cell = buildingMap.cellIndex(state.player.x, state.player.y);
-          const room = buildingMap.getPlace(buildingMap.roomAt(state.level, cell));
-          const pose = pairing.current();
-          const anchor = state.preview ? pairingAnchor() : null;
-          const quality = pairing.quality ? ` · ${qualityText(pairing.quality)}` : '';
-          $('walk-follow').textContent = (anchor
-            ? `📱 Placez-vous comme le personnage : ${anchor.name}, regardez dans le sens de la flèche. Puis sur le téléphone : « Démarrer la réalité augmentée » et « ${pairing.followed ? 'Je suis en place' : 'Je suis au départ'} ».`
-            : pose && pose.stale
-              ? '📱 Signal du téléphone perdu… (suivi AR en pause ?)'
-              : '📱 La vue suit le téléphone en réalité augmentée') + quality;
-          // The route ahead in the phone's AR coordinates and the steps: the
-          // phone draws the arrow itself; a step reached shows on both
-          const walk = immersiveHud.view;
-          const following = !anchor && pairing.following;
-          if (!following) guideFrom = null;
-          else if (guideFrom === null) guideFrom = walk.s ?? 0;
-          const guide = following ? phoneGuide(pairing.calibration, walk.path, walk.s ?? 0, Boolean(state.arrived), guideFrom) : null;
-          if (guide && guideDone !== null && guide.step.done > guideDone) {
-            showStatusToast(guide.arrived ? `✓ Arrivé : ${destination ? destination.name : 'destination'}` : `✓ Étape ${guide.step.done}/${guide.step.total} atteinte`, 2500);
-          }
-          guideDone = guide ? guide.step.done : null;
-          pairing.sendStatus({
-            instruction: $('walk-instruction').textContent,
-            remaining: state.remaining,
-            levelName: buildingMap.levelName(state.level),
-            room: room ? room.name : 'Couloir',
-            arrived: Boolean(state.arrived),
-            destination: destination ? destination.name : '',
-            guide
-          });
-        }
-      });
-    },
+    getTrip: () => tripFacts(navigation),
+    onTrip: tripFromPhone,
+    onJoined: openLinkedWalk,
     getAlignBearing: () => {
       const walk = immersiveHud && immersiveHud.view;
       return walk && walk.path ? walk.path.bearingAt(walk.s ?? 0, 3) : 0;
@@ -1247,6 +1308,7 @@ function createPhonePairing() {
     onLinked: (linked) => {
       if (linked) screenWakeLock.acquire(WAKE_REASON.LINK);
       else screenWakeLock.release(WAKE_REASON.LINK);
+      if (!linked) queueMicrotask(() => updates.reloadIfPending()); // a new version that waited for the phone
     },
     getNextQr: nextQrFacts
   });
@@ -1605,15 +1667,12 @@ function initUIEventListeners() {
     view.setViewMode('top');
     syncViewButtons('top');
   });
-  $('btn-link-phone').addEventListener('click', () => {
-    if (!phonePairing) { showStatusToast('WebGPU est requis pour la vue 3D synchronisée', 4000); return; }
-    // The relay is on the Internet: say it rather than wait for a timeout
-    if (navigator.onLine === false) { showStatusToast(NETWORK_TEXT.phoneLink, 5000); return; }
-    phonePairing.open();
-  });
+  $('btn-link-phone').addEventListener('click', openPairing);
+  $('btn-menu-phone').addEventListener('click', openPairing);
   $('btn-immersive').addEventListener('click', () => {
     if (!immersiveHud) { showStatusToast('WebGPU est requis pour la visite 3D', 4000); return; }
     if (!navigation.route || !navigation.route.found) { showStatusToast('Choisissez un départ et une destination', 3500); return; }
+    if (phonePairing && phonePairing.resume()) return; // a phone is linked: the walk it drives
     immersiveHud.open(navigation.route, router, navigation.destinationId);
   });
   // View controls of the rail
@@ -1736,7 +1795,8 @@ async function init() {
         view: new ImmersiveView(view),
         buildingMap,
         onClose: () => {
-          if (phonePairing && phonePairing.following) phonePairing.disconnect();
+          // The phone stays linked: another trip, or « Visite 3D », and it walks again
+          if (phonePairing) phonePairing.walkClosed({ arrived: Boolean(immersiveHud.view.arrived) });
           navigation.recalculate();
           $('btn-immersive')?.focus();
         },

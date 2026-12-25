@@ -1,6 +1,6 @@
 # Documentation technique — Indoor Wayfinder
 
-**Version :** 5.0.0 — patrons du cahier des charges dans le code (Observer, Façade `NavigationService`, Commande), sortie de secours, cartes QR du trajet et à imprimer, visite de plusieurs lieux, dernière position, PWA installable et hors ligne, recherche tolérante, en-têtes et version vérifiés (§ 13) ; 4.3.0 — escaliers praticables, portes ajustées aux murs ; portes fermées qui s'ouvrent à l'approche, arrivée à la porte, navigation fiabilisée ; arborescence du superviseur, boucle d'animation, bâtiments génériques, états des portes, visite 3D à la première personne, intérieurs meublés, interface reconstruite
+**Version :** 5.1.0 — téléphone relié : QR d'abord, trajet choisi sur le téléphone, personnage qui marche dans la vue 3D, deux relais à la fois (§ 14) ; 5.0.0 — patrons du cahier des charges dans le code (Observer, Façade `NavigationService`, Commande), sortie de secours, cartes QR du trajet et à imprimer, visite de plusieurs lieux, dernière position, PWA installable et hors ligne, recherche tolérante, en-têtes et version vérifiés (§ 13) ; 4.3.0 — escaliers praticables, portes ajustées aux murs ; portes fermées qui s'ouvrent à l'approche, arrivée à la porte, navigation fiabilisée ; arborescence du superviseur, boucle d'animation, bâtiments génériques, états des portes, visite 3D à la première personne, intérieurs meublés, interface reconstruite
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
 
@@ -21,7 +21,7 @@ augmentée WebXR orienté par la boussole.
 | Localisation | QR (`getUserMedia` + `BarcodeDetector` / jsQR 1.4.0), GPS extérieur (Geolocation) |
 | Orientation | DeviceOrientation absolu (`deviceorientationabsolute`) |
 | Données | `src/assets/buildings/<id>/` : profil `building.json` + plan `map.json` généré par `src/scripts/tools/import-plans.mjs` (`npm run import-plans`) |
-| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v5.0.0-<empreinte>` (empreinte des fichiers, `npm run precache`), page `src/offline.html` |
+| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v5.1.0-<empreinte>` (empreinte des fichiers, `npm run precache`), page `src/offline.html` |
 | Installation | Manifeste (raccourcis « Sortie de secours » et « Scanner »), `beforeinstallprompt` gardé pour le menu |
 | Stockage local | `localStorage` : dernière position (12 h au plus), voix, états du bâtiment, relevés |
 | Patrons | Observer (`core/observable.mjs`), Strategy (`core/strategies.mjs`), Façade (`app/navigation-service.mjs`), Commande (`core/commands.mjs`) |
@@ -49,7 +49,7 @@ project-root/
 │   │   ├── main.mjs              point d'entrée court : vérifie WebGPU, lance l'application
 │   │   ├── app/                  app.mjs (contrôleur), navigation-service.mjs (façade),
 │   │   │                         pwa.mjs (mises à jour, installation, réseau), offline-page.mjs,
-│   │   │                         boot-guard.mjs
+│   │   │                         boot-guard.mjs, fresh-page.mjs (page du téléphone à jour)
 │   │   ├── core/                 building.mjs (BuildingMap), building-loader.mjs, router.mjs,
 │   │   │                         strategies.mjs, route-steps.mjs, geometry.mjs, access.mjs,
 │   │   │                         room-types.mjs, survey-store.mjs, stairwells.mjs, auto-locate.mjs,
@@ -66,16 +66,19 @@ project-root/
 │   │   │                         phone-companion.mjs (téléphone relié), guide-renderer.mjs,
 │   │   │                         arrow-model.mjs (flèche glTF)
 │   │   ├── link/                 mqtt-socket.mjs, phone-link.mjs (lien téléphone ↔ PC),
-│   │   │                         link-quality.mjs, phone-requests.mjs
+│   │   │                         message-filter.mjs (deux relais, un seul message),
+│   │   │                         link-quality.mjs, phone-requests.mjs, phone-trip.mjs (trajet
+│   │   │                         choisi sur le téléphone)
 │   │   ├── guidance/             ar-guidance, ar-guide, route-path, route-follower, nav-format,
-│   │   │                         voice, phone-pose (calage du téléphone sur le plan)
+│   │   │                         voice, phone-pose (calage du téléphone sur le plan),
+│   │   │                         figure-view (personnage suivi), stair-route (vraies marches)
 │   │   ├── sensors/              geo.mjs (boussole, GPS), qr-scanner.mjs, plaque-reader.mjs,
 │   │   │                         haptics.mjs (vibrations), wake-lock.mjs (écran allumé)
 │   │   ├── ui/                   un module par écran : search-results, destination-sheet, menu,
 │   │   │                         route-panel, nav-card, minimap, scan-overlay, ar-hud, camera-hud,
 │   │   │                         visit-sheet, resume-banner, history-controls, toast, focus-trap,
 │   │   │                         survey-panel, immersive-hud, access-panel, phone-pairing,
-│   │   │                         place-qr, qr-cards-page
+│   │   │                         phone-trip-panel, place-picker, place-qr, qr-cards-page
 │   │   ├── diagnostic/           diagnostic.mjs
 │   │   ├── tools/                import-plans.mjs, update-precache.mjs, precache-list.mjs,
 │   │   │                         check-headers.mjs, check-release.mjs, make-arrow-model.mjs,
@@ -301,7 +304,9 @@ vue de la boucle d'animation : même scène que la carte, murs pleine hauteur
 - **Escaliers praticables** (`core/stairwells.mjs`, `render/building/stairs.mjs`) :
   la cage de chaque escalier est déduite des traits de marches du plan
   autour du connecteur (boîte orientée ; en U si un mur court au milieu,
-  avec palier ; pied de la première volée tourné vers le sol praticable).
+  avec palier ; pied de la première volée tourné vers le sol praticable et,
+  depuis la v5.1.0, vers le bout que les murs des deux étages laissent
+  ouvert).
   Les volées sont modélisées (marches de 17 cm, nez, palier, mur d'échiffre,
   mains courantes) ; plafond et dalle ouverts au-dessus. Prendre l'escalier
   fait marcher jusqu'à la première marche (chemin sur la grille), monter ou
@@ -418,30 +423,35 @@ est dessinée sans test de profondeur pour ne jamais être masquée par les murs
 
 ### 7.0 Jumeau numérique : le téléphone en AR pilote la vue 3D du PC (v4.4.0)
 
-But : le téléphone suit le trajet en réalité augmentée ; sur le PC, la visite
-3D à la première personne de SUP'COM avance et tourne en même temps que lui.
+But : le téléphone suit le trajet en réalité augmentée ; sur le PC, un
+personnage marche dans la vue 3D de SUP'COM en même temps que lui (v5.1.0,
+§ 14 ; jusqu'à la v5.0.0, seule la vue à la première personne avançait).
 
-**Appairage.** *Relier un téléphone (AR)* (carte d'itinéraire) ouvre
-`ui/phone-pairing.mjs` : code de salle aléatoire (8 caractères, ~40 bits) et QR
-code (`qrcode-generator`) de `phone.html?room=CODE`. L'appareil photo du
-téléphone ouvre la page dans Chrome.
+**Appairage.** *Relier un téléphone* (menu ☰ depuis la v5.1.0, et carte
+d'itinéraire) ouvre `ui/phone-pairing.mjs` : code de salle aléatoire
+(8 caractères, ~40 bits) et QR code (`qrcode-generator`) de
+`phone.html?room=CODE`. L'appareil photo du téléphone ouvre la page dans
+Chrome ; le trajet s'y choisit s'il ne l'est pas sur le PC.
 
 **Lien temps réel** (`link/`). Vercel ne sert que des fichiers statiques et
-ses fonctions ne partagent pas d'état : les messages passent donc par un
-broker MQTT public via WebSocket TLS (`wss://broker.emqx.io:8084/mqtt`, repli
-`wss://broker.hivemq.com:8884/mqtt`). `mqtt-socket.mjs` est un client MQTT
-3.1.1 minimal écrit pour le projet (CONNECT, SUBSCRIBE, PUBLISH QoS 0, PING ;
-découpage du flux en paquets testé en Node). Deux sujets par salle :
+ses fonctions ne partagent pas d'état : les messages passent donc par des
+brokers MQTT publics via WebSocket TLS (`wss://broker.emqx.io:8084/mqtt` et
+`wss://broker.hivemq.com:8884/mqtt`, les deux à la fois depuis la v5.1.0,
+§ 14.1). `mqtt-socket.mjs` est un client MQTT 3.1.1 minimal écrit pour le
+projet (CONNECT, SUBSCRIBE, PUBLISH QoS 0, PING ; découpage du flux en
+paquets testé en Node). Deux sujets par salle :
 `indoor-wayfinder/v1/<CODE>/phone` (écrit par le téléphone) et `…/pc`.
 
 | Message | Sens | Contenu |
 |---|---|---|
-| `hello` | téléphone → PC | navigateur |
-| `ready` | PC → téléphone | départ (nom, étage), destination |
+| `hello` | téléphone → PC | famille d'appareil, sait choisir un trajet |
+| `ready` | PC → téléphone | départ (nom, étage), destination, itinéraire ou raison |
+| `trip` | téléphone → PC | départ et destination choisis sur le téléphone (v5.1.0) |
+| `trip-ok` | PC → téléphone | le trajet retenu par le PC, sa longueur (v5.1.0) |
 | `pose` | téléphone → PC, 15/s | position `p` (m) et orientation `q` du `XRViewerPose` |
 | `calibrate` | téléphone → PC | pose au départ + cap boussole (ou `null`) |
 | `calibrated` | PC → téléphone | source du calage |
-| `status` | PC → téléphone, 2/s | consigne, salle, étage, distance restante, arrivée |
+| `status` | PC → téléphone, 2/s | consigne, salle, étage, distance restante, arrivée ; `closed` : la visite est fermée sur le PC, la liaison reste |
 | `align` | téléphone → PC | « Recaler » : pose actuelle |
 | `ar-ended`, `bye` | téléphone → PC | fin de l'AR, déconnexion |
 
@@ -467,7 +477,8 @@ porte — une position et une direction que le corps trouve seul, au lieu du
 point où la ligne du trajet coupe le bord du local (1,2 m du centre de la
 porte d'A2-05) et de sa première diagonale (28° d'écart). Le PC envoie au téléphone `anchor` (nom du lieu, cap) ; le
 téléphone l'affiche avec une indication de boussole (approximative). Au
-calage, la caméra glisse dans les yeux du personnage (1,3 s) qui disparaît.
+calage, jusqu'à la v5.0.0, la caméra glissait dans les yeux du personnage,
+qui disparaissait ; depuis la v5.1.0 il reste visible et marche (§ 14.3).
 Si l'AR s'arrête, le personnage revient à la position du marcheur, tourné
 dans le sens du trajet à cet endroit (« Reprenez ici »).
 
@@ -509,10 +520,10 @@ l'échelle 1 (1 m du plan = 1 unité, yeux à 1,62 m).
 10 messages/s, aucun. Le téléphone envoie donc 10 poses/s. Sur le trajet
 réel A2-05 → A2-20 (téléphone simulé, broker réel) : 21,7 m marchés
 dessinés en 33,4 m d'allers-retours en v4.4.1, 22,16 m → 22,12 m en v4.4.2.
-Le QR contient l'indice du broker du PC (`&b=0`) : le téléphone s'y connecte
-d'abord. Si la connexion tombe, `LinkChannel` émet `link-lost`, réessaie le
-même broker toutes les 2 s et émet `link-back` (2,5 s mesurées) ; le
-téléphone l'affiche dans la couche AR. *Je suis au départ* n'est actif
+Si un relais tombe, l'autre continue ; si les deux tombent, `LinkChannel`
+émet `link-lost`, réessaie toutes les 2 s et émet `link-back` (2,5 s
+mesurées) ; le téléphone l'affiche dans la couche AR. (Jusqu'à la v5.0.0, le
+QR portait l'indice d'un seul broker, `&b=0`.) *Je suis au départ* n'est actif
 qu'après 1 s de suivi réel (`!emulatedPosition`) et le sol trouvé — v4.7.1 :
 le sol attendu 2,5 s au plus (hauteur estimée sous le téléphone), 6 s au
 plus en tout ; puis départ automatique après 3 s de compte à rebours
@@ -530,8 +541,9 @@ prévient le PC. Le tangage suivi est amorti (×0,6) et limité à ±20°.
 `start(route, { remote, preview })` : clavier et souris désactivés ; à chaque image,
 position, cap et tangage tendent vers la pose prédite du téléphone (lissage ~50 ms) ;
 une position dans un mur est ramenée sur la case praticable la plus proche
-(≤ 2 m) ; changement d'étage affiché. Le suivi de l'itinéraire, le recalcul
-hors trajet, les portes et la fenêtre d'arrivée restent ceux de la visite.
+(≤ 2 m), sauf dans un escalier (§ 14.3) ; changement d'étage affiché. Le suivi
+de l'itinéraire, le recalcul hors trajet, les portes et la fenêtre d'arrivée
+restent ceux de la visite.
 Si le téléphone quitte l'AR ou se déconnecte, le clavier reprend
 (`setRemote(null)`) ; un nouveau calage reprend à la position de la vue 3D.
 
@@ -638,6 +650,7 @@ immobile avec itinéraire), 720 → 20 (sans itinéraire).
   écrit la liste `APP_SHELL` et l'empreinte des fichiers dans `src/sw.mjs` :
   tout fichier modifié nomme un nouveau cache, une mise à jour ne mélange
   jamais deux déploiements ; un test échoue tant que la liste est périmée.
+  Les fins de ligne ne comptent pas : Git peut les changer sous Windows.
 - **Installation** : chaque fichier est relu sur le réseau
   (`cache: 'reload'`), puis l'ancien cache est supprimé à l'activation.
 - **Requêtes** : navigation network-first ; sans réseau, la page gardée
@@ -857,3 +870,95 @@ fichier de `src/` (Module = son chemin, dates réelles, version x.y.z).
 dans `package.json`, le code, le README, le CHANGELOG, les documents et
 `ATTRIBUTION.md`, et des liens de documents vers des fichiers qui
 existent. Les deux sont aussi des tests.
+
+## 14. Nouveautés 5.1.0 (sprint 14)
+
+Le téléphone relié, corrigé après un essai complet de la v5.0.0 avec deux
+navigateurs : « je scanne le QR du PC, je choisis mon trajet sur le
+téléphone, et quand je marche le personnage marche sur le PC ». Mêmes
+technologies, aucune bibliothèque ni service de plus.
+
+### 14.1 Deux relais à la fois
+
+Mesuré le 25 décembre : l'appairage restait bloqué 2 fois sur 3. Le broker
+public EMQX est fait de deux serveurs derrière un même nom, qui cessent par
+moments de se passer les messages : un PC sur l'un et un téléphone sur
+l'autre sont « connectés » sans jamais s'entendre. `LinkChannel`
+(`link/phone-link.mjs`) rejoint donc les deux relais du projet et envoie
+chaque message par les deux ; `link/message-filter.mjs` n'en garde qu'un
+exemplaire (session `s` et numéro `m`) et écarte une pose, un état ou un
+repère arrivé après un plus récent. Un seul relais qui répond suffit ; 15 s
+pour se connecter, puis le téléphone réessaie seul tant que sa page est
+ouverte.
+
+### 14.2 QR d'abord, trajet choisi sur le téléphone
+
+`link/phone-trip.mjs` : `TripChoice` garde sur le téléphone le trajet que
+tient le PC et, par-dessus, les choix qu'il n'a pas encore confirmés
+(message `trip`, renvoyé par `phone-requests.mjs` jusqu'à `trip-ok`).
+`ui/phone-trip-panel.mjs` pose les deux questions, « Où êtes-vous ? » puis
+« Où allez-vous ? », avec `ui/place-picker.mjs`, qui reprend la recherche
+tolérante du PC (`core/search-rank.mjs`). Le PC reste le seul à calculer
+l'itinéraire (façade `NavigationService`) ; un trajet changé sur le PC
+s'affiche sur le téléphone, et après une arrivée le trajet suivant part de
+là. Le PC avertit à côté du QR quand son adresse ne peut pas marcher sur un
+téléphone (`localhost`, ou `http://` : ni caméra ni AR).
+`app/fresh-page.mjs` : la page du téléphone, neuve, ne tourne jamais avec les
+modules gardés hors ligne de la version d'avant ; elle les efface et se
+recharge une fois.
+
+### 14.3 Le personnage marche
+
+`guidance/figure-view.mjs` (sans Three.js, testé en Node) :
+
+- `FigureCamera` : la caméra reste 3,4 m derrière le personnage, au-dessus
+  de l'épaule droite. Ce qui passe entre les deux (mur, porte, dalle, volée)
+  est coupé par le plan proche de la caméra ; le reste laisse voir sa
+  silhouette : il ne quitte jamais l'écran. *Voir par ses yeux* garde la vue
+  à la première personne ;
+- `standOnStairs` : dans un escalier, la hauteur du téléphone dit la marche,
+  que le téléphone mesure bien, et sa position dit le côté du palier.
+
+Les jambes avancent avec les mètres marchés
+(`render/immersive/start-avatar.mjs`). Les étages que l'itinéraire traverse
+sont construits pendant que le personnage attend, un par image.
+
+### 14.4 L'itinéraire par les vraies marches
+
+Les étapes du routeur se rejoignent au point de l'escalier sur le plan, à 1
+à 7 m de la première marche : assez pour une visite au clavier, pas pour
+quelqu'un qui marche avec un téléphone. `guidance/stair-route.mjs`
+(`joinStairs`) mène chaque étape à la première marche des volées dessinées,
+fait partir la suivante de la dernière, et ajoute les étages traversés entre
+deux volées. Ces chemins évitent les marches et la trémie, que le plan
+compte comme du sol (`Router.findRoute(…, { avoid })`) ; là où le plan laisse
+la cage pleine, l'étape du routeur est prolongée tout droit. C'est un
+générateur : une recherche par image, pendant que le personnage attend.
+
+Sens des escaliers : le nom de l'escalier sur le plan est près d'un bout, et
+la première marche était mise de ce côté. Pour *Escalier Bloc A (2)* et
+*Escalier Bloc B (2)*, du rez-de-chaussée à l'étage 1, un mur ferme ce bout
+sur les deux étages ; `core/stairwells.mjs` prend désormais le bout que les
+murs laissent ouvert. Les sept autres volées ne changent pas (les plans n'y
+disent rien de plus) : **le sens de chacune est à vérifier sur place**.
+
+### 14.5 Vérifications
+
+- 400 tests Node, dont : deux relais en mémoire (copies, retards, relais
+  muet), trajet choisi sur le téléphone, caméra derrière le personnage et
+  marches montées sur des trajets entiers, itinéraires par la première et la
+  dernière marche, sens des escaliers.
+- Scénario complet, deux Chrome (le PC, un téléphone Android à l'AR simulée)
+  et les deux vrais relais : QR lu sur l'écran du PC, liaison en 2,5 à 4 s,
+  trajet choisi sur le téléphone, personnage affiché moins de 2 s après ; accueil →
+  B1-05 par l'escalier, arrivée sur les deux écrans, second trajet depuis là.
+  Liaison aussi vérifiée avec le PC et le téléphone sur deux serveurs EMQX
+  différents, le cas qui bloquait en v5.0.0.
+- Retard, côté téléphone hors du navigateur (deux Chrome sur un même
+  ordinateur se ralentissent) : 0,06 s, écart moyen 0,07 m (95 % sous
+  0,22 m, 0,56 m au plus), hauteur à 1 cm près, personnage toujours à
+  l'écran, 400 positions reçues sur 400, aller-retour 0,17 à 0,33 s.
+- Marches simulées en montée, en descente et sur deux étages : jamais « Hors
+  itinéraire » dans l'escalier, aucun recalcul, aucun saut de caméra.
+- **À faire** : essai avec un vrai téléphone dans le bâtiment (suivi ARCore,
+  sens des escaliers).

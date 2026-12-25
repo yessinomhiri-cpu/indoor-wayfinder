@@ -1,6 +1,6 @@
 # Manuel utilisateur — Indoor Wayfinder
 
-**Version :** 5.0.0 (sortie de secours, visite de plusieurs lieux, annuler / rétablir, cartes QR, dernière position, installation et usage hors ligne)
+**Version :** 5.1.0 (trajet choisi sur le téléphone relié, personnage qui marche avec vous sur le PC, sortie de secours, visite de plusieurs lieux, annuler / rétablir, cartes QR, dernière position, installation et usage hors ligne)
 **Public :** visiteurs, étudiants, candidats, personnel de SUP'COM
 
 ## Ce dont vous avez besoin
@@ -173,28 +173,43 @@ Pas de QR code collé là où vous êtes ? Créez-le :
 
 ## Relier un téléphone au PC (jumeau numérique)
 
-La vue 3D du PC peut suivre un téléphone qui marche dans le bâtiment.
+Sur la vue 3D du PC, un personnage marche en même temps que vous, avec votre
+téléphone.
 
-1. Sur le PC, choisissez le départ et la destination, puis **Relier un
-   téléphone (AR)** : un QR code s'affiche.
-2. Scannez-le avec le téléphone. Sur le PC, un **personnage** montre où vous
-   placer et une **flèche au sol** le sens à regarder (départ dans un local :
-   dans l'encadrement de sa porte, dos à la salle).
-3. Sur le téléphone : **Démarrer la réalité augmentée**, placez-vous comme le
+1. Sur le PC, ouvrez le site en **HTTPS** (pas `localhost`), puis menu ☰ →
+   **Relier un téléphone** : un QR code s'affiche. Rien à choisir avant (le
+   bouton **Relier un téléphone (AR)** de la carte d'itinéraire fait la même
+   chose avec le trajet déjà choisi).
+2. Scannez-le avec l'**appareil photo** du téléphone : la page s'ouvre et
+   dit « PC relié ».
+3. Sur le téléphone, choisissez **Où êtes-vous ?** puis **Où allez-vous ?**
+   (tapez un nom ou un code, comme `accueil` ou `b105`). Le PC affiche le
+   trajet et un **personnage** : il montre où vous placer, et une **flèche
+   au sol** le sens à regarder (départ dans un local : dans l'encadrement de
+   sa porte, dos à la salle).
+4. Sur le téléphone : **Démarrer la réalité augmentée**, placez-vous comme le
    personnage, bougez doucement le téléphone jusqu'à ce que le bouton
    **Je suis au départ** s'active : touchez-le, ou attendez 3 s, le départ
    se fait seul. Gardez la page du PC ouverte et visible.
-4. Marchez : la vue du PC avance et tourne avec vous ; le téléphone affiche
-   la consigne, le local et les mètres restants. **Recaler** (face au
-   couloir) corrige une direction qui dérive.
-5. Sur l'image de la caméra : une **flèche 3D** devant vous montre où
+5. Marchez : sur le PC, le personnage marche, tourne et **monte les
+   escaliers avec vous**. **👁 Voir par ses yeux** montre ce qu'il voit ;
+   **🧍 Voir le personnage** revient derrière lui. Le téléphone affiche la
+   consigne, le local et les mètres restants. **Recaler** (face au couloir)
+   corrige une direction qui dérive.
+6. Sur l'image de la caméra : une **flèche 3D** devant vous montre où
    aller (orange : faites demi-tour), des **chevrons au sol** tracent le
    chemin et une **épingle verte** tourne au-dessus de la destination. Le
    PC montre la même flèche. Chaque **étape atteinte** (virage, escaliers)
    s'affiche sur le téléphone, qui vibre, et sur le PC, puis « Vous êtes
    arrivé ».
+7. Pour un autre trajet, choisissez la destination suivante sur le
+   téléphone : le départ est l'endroit où vous êtes arrivé. Fermer la visite
+   sur le PC ne coupe pas la liaison.
 
-Il faut Internet sur les deux appareils. Un essai complet prêt à l'emploi :
+Il faut Internet sur les deux appareils (deux connexions différentes
+conviennent). Si le personnage avance par à-coups, la connexion est lente :
+rapprochez-vous du Wi-Fi ou changez de réseau. Après une mise à jour du site, rechargez
+une fois la page du PC (Ctrl+F5). Un essai complet prêt à l'emploi :
 [demo-session.md](demo-session.md).
 
 ## Sortie de secours

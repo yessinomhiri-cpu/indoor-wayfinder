@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-18
- * Modified     : 2026-12-15
- * Version      : 5.0.0 (watch: the camera guidance image read without a second camera)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (closed while the preview starts; watch: the camera guidance image read without a second camera)
  * Description  : Node tests of sensors/qr-scanner.mjs:
  *                - the camera error messages shown on the scan screen
  *                  (describeCameraError);
@@ -46,6 +46,37 @@ test('unknown errors still give an action and keep the error name for support', 
   assert.match(text, /Réessayez/);
   assert.match(text, /WeirdError/);
   assert.ok(describeCameraError(undefined).text.length > 10);
+});
+
+test('closed while the preview was starting: a quiet end, the camera released; a real failure is still explained', async () => {
+  const said = [];
+  const { log, error } = console;
+  console.log = () => {};
+  console.error = (...parts) => said.push(parts.join(' '));
+  try {
+    const track = { stopped: 0, stop() { this.stopped++; } };
+    const devices = { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track] }) } };
+    await withGlobals({ BarcodeDetector: fakeDetector({ value: '', sources: [] }), navigator: devices, cancelAnimationFrame: () => {} }, async () => {
+      const scanner = new QrScanner();
+      const canvas = { getContext: () => ({}) };
+      let refuse;
+      const video = { srcObject: null, play: () => new Promise((_, reject) => { refuse = reject; }) };
+      const starting = scanner.start(video, canvas);
+      while (!refuse) await flush();
+      scanner.stop(); // the browser then rejects play() with an AbortError
+      refuse(Object.assign(new Error('interrupted'), { name: 'AbortError' }));
+      await starting;
+      assert.equal(scanner.isScanning, false);
+      assert.ok(track.stopped > 0);
+      assert.deepEqual(said, []);
+
+      const broken = { srcObject: null, play: async () => { throw new Error('no codec'); } };
+      await assert.rejects(scanner.start(broken, canvas));
+      assert.equal(said.length, 1);
+    });
+  } finally {
+    Object.assign(console, { log, error });
+  }
 });
 
 // ===========================================================================

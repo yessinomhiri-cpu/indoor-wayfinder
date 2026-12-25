@@ -5,21 +5,27 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-13
- * Version      : 5.0.0 (QR checkpoints and emergency exit asked from the phone, answered once per request; link quality measured both ways; screen kept on while a phone is linked; the next QR card in the status; status carries the AR guide, sent at once when a step is reached; QR with the broker, ar-started, tracking loss, relay lost / back)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (the QR first: no trip needed, the phone chooses the start and the destination; the QR shown at once, both relays joined meanwhile; a warning when the page's address cannot work on a phone; QR checkpoints and emergency exit asked from the phone, answered once per request; link quality measured both ways; screen kept on while a phone is linked; the next QR card in the status; status carries the AR guide, sent at once when a step is reached; ar-started, tracking loss, relay lost / back)
  * Description  : PC side of the phone ↔ PC link (« Relier un téléphone »):
  *                a sheet with a QR code (room code) that the phone scans to
- *                open phone.html; the steps (phone joined, AR started,
- *                calibrated) appear as they happen. When the phone calibrates
- *                at the start place, the 3D walk opens in « following » mode:
- *                the phone's real pose, converted to the plan by
- *                guidance/phone-pose.mjs, drives the first-person view; the
+ *                open phone.html; the steps (phone joined, trip chosen, AR
+ *                started, calibrated) appear as they happen. When the phone
+ *                calibrates at the start place, the 3D walk is in
+ *                « following » mode: the phone's real pose, converted to the
+ *                plan by guidance/phone-pose.mjs, moves the figure; the
  *                guidance is sent back to the phone twice a second.
- *                v4.4.1: as soon as the phone joins, the walk opens in third
+ *                v4.4.1: as soon as the phone joins and the trip is known,
+ *                the walk opens in third
  *                person on a figure standing where the user must stand,
  *                facing the way to face; the calibration anchors exactly on
  *                that pose. Poses are predicted (no lag) and the phone
  *                camera's field of view is used.
+ *                v5.1.0: the phone may be linked before any choice: its
+ *                `trip` message gives the start and the destination
+ *                (link/phone-trip.mjs), the PC computes the route, answers
+ *                `trip-ok` and opens the walk. A trip chosen on the PC
+ *                meanwhile does the same, and shows on the phone.
  *                v5.0.0: between two AR sessions the phone may scan a QR
  *                card of the route (checkpoint): the walk goes on from that
  *                place and the phone calibrates again there. The phone's
@@ -34,10 +40,20 @@ import qrcode from 'qrcode-generator';
 import { LinkChannel, createRoomCode, phoneUrl, deviceLabel } from '../link/phone-link.mjs';
 import { RepeatReplies } from '../link/phone-requests.mjs';
 import { QUALITY } from '../link/link-quality.mjs';
+import { addressWarning } from '../core/place-link.mjs';
 import { PhoneCalibration, MotionPredictor } from '../guidance/phone-pose.mjs';
 
 const STATUS_EVERY_MS = 500;
 const STALE_MS = 1500;
+
+/** The steps of the sheet, before they happen. */
+const STEP_TEXT = Object.freeze({
+  relay: 'Connexion aux relais…',
+  phone: 'Scannez ce QR avec l’appareil photo du téléphone (Chrome s’ouvre)',
+  trip: 'Sur le téléphone : « Où êtes-vous ? », puis « Où allez-vous ? »',
+  ar: 'Sur le téléphone : « Démarrer la réalité augmentée »',
+  calibrated: 'Au départ : « Je suis au départ » — le personnage avance avec vous dans la vue 3D'
+});
 
 export class PhonePairing {
   /**
@@ -46,8 +62,11 @@ export class PhonePairing {
    * @param {HTMLElement} options.sheet – #pair-sheet
    * @param {HTMLElement} options.backdrop – shared sheet backdrop
    * @param {HTMLElement[]} [options.inertWhileOpen]
-   * @param {Function} options.getTrip – () → { route, start, destination } or null.
-   * @param {Function} options.onJoined – (pairing) the phone joined: open the walk in preview.
+   * @param {Function} options.getTrip – () → tripFacts() of link/phone-trip.mjs:
+   *        {start, destination, route, reason}; `route` null until there is one.
+   * @param {Function} [options.onTrip] – ({start, destination}) place codes
+   *        chosen on the phone (null: unchanged) → the new tripFacts().
+   * @param {Function} options.onJoined – (pairing) phone linked and trip known: open the walk in preview.
    * @param {Function} options.onFollow – (pairing) the phone is calibrated: it drives the walk.
    * @param {Function} options.getAnchor – () → {x, y, level, bearing, name}: where to stand, way to face.
    * @param {Function} options.getAlignBearing – () → bearing of the route where the walker is.
@@ -67,6 +86,7 @@ export class PhonePairing {
    */
   constructor({
     buildingMap, sheet, backdrop, inertWhileOpen = [], getTrip, onJoined, onFollow, getAnchor, getAlignBearing,
+    onTrip = () => this.getTrip(),
     onNotice = () => {}, onLost = () => {},
     onCheckpoint = () => false,
     onEmergency = () => ({ t: 'emergency-none', reason: 'évacuation indisponible' }),
@@ -80,6 +100,7 @@ export class PhonePairing {
     this.backdrop = backdrop;
     this.inertWhileOpen = inertWhileOpen;
     this.getTrip = getTrip;
+    this.onTrip = onTrip;
     this.onJoined = onJoined;
     this.onFollow = onFollow;
     this.getAnchor = getAnchor;
@@ -99,52 +120,71 @@ export class PhonePairing {
     this.latest = null;
     this.calibration = null;
     this.lastStatus = 0;
+    this.phoneSession = null;   // the phone page that said hello last
+    this.choosesTrip = false;   // that page can choose the places (v5.1)
+    this.shownTrip = '';        // the trip as the phone knows it
+    this.applyingTrip = false;
     sheet.querySelector('#btn-close-pair').addEventListener('click', () => this.close());
     sheet.addEventListener('keydown', (event) => { if (event.key === 'Escape') this.close(); });
+    backdrop.addEventListener('click', () => { if (this.isOpen) this.close(); });
   }
 
   get isOpen() {
     return this.sheet.classList.contains('is-open');
   }
 
-  /** Opens the sheet and a new room. */
-  async open() {
-    const trip = this.getTrip();
-    if (!trip) { this.onNotice('Choisissez d’abord un départ et une destination.'); return; }
-    this.trip = trip;
+  /**
+   * open
+   * ----
+   * Opens the sheet on a new room, with or without a trip. The QR code only
+   * holds the room: it shows at once, while the relays are being joined
+   * (`link-relays`), and the phone says hello until the PC answers.
+   *
+   * @returns {Promise<string|null>} The first relay joined (null: closed before).
+   */
+  open() {
     this.disconnect();
     for (const element of this.inertWhileOpen) element.inert = true;
     this.sheet.inert = false;
     this.backdrop.classList.add('is-open');
     this.sheet.classList.add('is-open');
     this.sheet.setAttribute('aria-hidden', 'false');
+    this.sheet.querySelector('#btn-close-pair').focus();
 
     this.room = createRoomCode();
     this.sheet.querySelector('#pair-code').textContent = this.room;
-    this.sheet.querySelector('#pair-trip').textContent = `${trip.start.name} → ${trip.destination.name}`;
-    this.sheet.querySelector('#pair-qr').innerHTML = '';
-    this.sheet.querySelector('#pair-url').textContent = '';
-    this.step('relay', 'pending', 'Connexion au relais…');
-    this.step('phone', 'todo');
-    this.step('ar', 'todo');
-    this.step('calibrated', 'todo');
+    for (const [id, text] of Object.entries(STEP_TEXT)) this.step(id, 'todo', text);
+    this.step('relay', 'pending');
+    this.step('phone', 'pending');
+    this.#showTrip(this.getTrip());
+    this.#showQr(phoneUrl(this.room, location.href));
 
     this.link = this.createChannel(this.room);
     this.link.subscribe((message) => this.onMessage(message));
-    try {
-      const broker = await this.link.open();
-      this.step('relay', 'done', `Relais prêt (${new URL(broker).hostname})`);
-      this.step('phone', 'pending');
-      // The QR carries the room and this broker (the phone must join the same relay)
-      const url = phoneUrl(this.room, location.href, broker);
-      this.sheet.querySelector('#pair-url').textContent = url;
-      const qr = qrcode(0, 'M');
-      qr.addData(url);
-      qr.make();
-      this.sheet.querySelector('#pair-qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
-    } catch (error) {
-      this.step('relay', 'fail', `Relais injoignable : ${error.message}`);
-    }
+    return this.link.open();
+  }
+
+  /** The QR code, its address, and a warning when a phone cannot use that address. */
+  #showQr(url) {
+    const qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    this.sheet.querySelector('#pair-qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+    this.sheet.querySelector('#pair-url').textContent = url;
+    const warning = this.sheet.querySelector('#pair-warning');
+    warning.textContent = addressWarning(location.href);
+    warning.hidden = !warning.textContent;
+  }
+
+  /** The trip on the sheet: its two places, or where to choose them. */
+  #showTrip({ start, destination, route, reason }) {
+    this.sheet.querySelector('#pair-trip').textContent = start || destination
+      ? `${start ? start.name : '?'} → ${destination ? destination.name : '?'}`
+      : '';
+    if (route) this.step('trip', 'done', `Trajet : ${start.name} → ${destination.name} (${route.text})`);
+    else if (reason) this.step('trip', 'fail', `${start.name} → ${destination.name} : ${reason.replace(/[.\s]+$/, '')}. Choisissez un autre lieu sur le téléphone.`);
+    else if (start) this.step('trip', this.joined ? 'pending' : 'todo', `Départ : ${start.name}. Sur le téléphone : « Où allez-vous ? »`);
+    else this.step('trip', this.joined ? 'pending' : 'todo', STEP_TEXT.trip);
   }
 
   close() {
@@ -166,8 +206,101 @@ export class PhonePairing {
     this.followed = false;
     this.fov = null;
     this.quality = null;
+    this.phoneSession = null;
+    this.shownTrip = '';
     this.replies.clear();
     this.motion.reset();
+  }
+
+  /** The PC's trip, told to the phone (`trip-ok`; `ready` for a page of an older version). */
+  #sendTrip(facts) {
+    this.shownTrip = JSON.stringify(facts);
+    this.link.send({ t: this.choosesTrip ? 'trip-ok' : 'ready', ...facts });
+  }
+
+  /**
+   * Phone linked and trip known: the sheet gives way to the walk, the figure
+   * shows where to stand. A phone still calibrated (the walk was closed on
+   * the PC, or its trip changed there) drives it at once: its place is known.
+   */
+  #enterWalk() {
+    if (this.isOpen) this.close();
+    this.onJoined(this);
+    if (this.calibration) this.onFollow(this);
+    else this.sendAnchor();
+  }
+
+  /**
+   * « Visite 3D » while a phone is linked: the walk it drives, not another one.
+   * @returns {boolean} False when there is none (no phone, no route, already open).
+   */
+  resume() {
+    if (!this.joined || this.getAnchor() || !this.getTrip().route) return false;
+    this.#enterWalk();
+    return true;
+  }
+
+  /**
+   * walkClosed
+   * ----------
+   * The walk was closed on the PC: the phone stays linked, and is told so.
+   * « Visite 3D » (resume()) or another trip opens it again.
+   *
+   * @param {Object} [options]
+   * @param {boolean} [options.arrived=false] – At the destination: the phone already shows it.
+   */
+  walkClosed({ arrived = false } = {}) {
+    if (!this.joined || this.applyingTrip) return;
+    this.onNotice('📱 Téléphone toujours relié : choisissez un autre trajet, ou « Visite 3D » pour revoir le personnage');
+    if (!this.calibration || arrived) return;
+    this.link.send({
+      t: 'status', closed: true, arrived: false, guide: null, nextQr: null,
+      instruction: 'Marche fermée sur le PC : « Visite 3D » la reprend'
+    });
+  }
+
+  /** The walk opens as soon as there is a route to walk (never over a walk already open). */
+  #walkIfReady(facts) {
+    if (this.joined && facts.route && !this.getAnchor()) this.#enterWalk();
+  }
+
+  /** The places chosen on the phone: the app computes the route. */
+  #tripChosen({ start = null, destination = null }) {
+    // Another trip: the walk starts again from its figure
+    this.calibration = null;
+    this.followed = false;
+    this.motion.reset();
+    this.applyingTrip = true; // the app's own notifications say nothing more
+    let facts;
+    try {
+      facts = this.onTrip({ start, destination });
+    } finally {
+      this.applyingTrip = false;
+    }
+    this.shownTrip = JSON.stringify(facts);
+    this.#showTrip(facts);
+    return { t: 'trip-ok', ...facts };
+  }
+
+  /**
+   * tripChanged
+   * -----------
+   * The trip changed on the PC (search, « Annuler », doors, evacuation): the
+   * phone shows it too, and the walk opens when it was waiting for it.
+   *
+   * @param {Object} [options]
+   * @param {boolean} [options.enter=true] – False: tell the phone, but leave the map on the screen.
+   */
+  tripChanged({ enter = true } = {}) {
+    if (!this.link || this.applyingTrip) return;
+    const facts = this.getTrip();
+    this.#showTrip(facts);
+    if (!this.joined || JSON.stringify(facts) === this.shownTrip) return;
+    const before = JSON.parse(this.shownTrip || '{}');
+    this.#sendTrip(facts);
+    // The same trip with other figures (a door closed) does not reopen a walk the user closed
+    const places = ({ start, destination }) => JSON.stringify([start && [start.id, start.name], destination && destination.id]);
+    if (enter && places(facts) !== places(before)) this.#walkIfReady(facts);
   }
 
   /**
@@ -268,24 +401,46 @@ export class PhonePairing {
     if (text) item.querySelector('.pair-step-text').textContent = text;
   }
 
+  /** A phone page says hello (again until it hears `ready`): what the PC has, then the walk. */
+  #hello(message) {
+    const session = message.s ?? null;
+    const repeated = this.joined && session === this.phoneSession;
+    if (!repeated && this.calibration) this.#leftAr(); // the page was reloaded: its AR frame is gone
+    this.phoneSession = session;
+    this.choosesTrip = message.choose === true;
+    const facts = this.getTrip();
+    this.shownTrip = JSON.stringify(facts);
+    this.link.send({ t: 'ready', ...facts });
+    this.step('phone', 'done', `Téléphone relié (${deviceLabel(message)})`);
+    this.step('ar', 'pending');
+    this.#setJoined(true);
+    this.#showTrip(facts);
+    if (!facts.route && !this.choosesTrip) {
+      this.step('trip', 'fail', 'Ce téléphone a gardé une ancienne page : rechargez-la sur le téléphone, ou choisissez le trajet ici.');
+    }
+    if (repeated) this.sendAnchor();
+    // A walk already open on the PC: the figure appears in it
+    else if (facts.route || this.getAnchor()) this.#enterWalk();
+  }
+
+  /** The AR stopped on the phone, the link stays: the figure shows where to resume. */
+  #leftAr() {
+    this.calibration = null;
+    this.motion.reset();
+    this.onLost('ar');
+    this.sendAnchor();
+  }
+
   onMessage(message) {
-    const trip = this.trip;
+    // Another page of the phone (an old tab in the same room): only the last that said hello counts
+    if (message.s !== undefined && message.t !== 'hello' && this.phoneSession && message.s !== this.phoneSession) return;
     switch (message.t) {
       case 'hello':
-        this.link.send({
-          t: 'ready',
-          start: { name: trip.start.name, level: trip.start.level, levelName: this.buildingMap.levelName(trip.start.level) },
-          destination: { name: trip.destination.name }
-        });
-        this.step('phone', 'done', `Téléphone relié (${deviceLabel(message)})`);
-        this.step('ar', 'pending');
-        if (!this.joined) {
-          // The sheet gives way to the walk: the figure shows where to stand
-          this.#setJoined(true);
-          this.close();
-          this.onJoined(this);
-        }
-        this.sendAnchor();
+        this.#hello(message);
+        break;
+      case 'trip':
+        this.#answer(message, () => this.#tripChosen(message));
+        this.#walkIfReady(this.getTrip());
         break;
       case 'ar-started':
         this.step('ar', 'done', 'Réalité augmentée démarrée sur le téléphone');
@@ -313,12 +468,15 @@ export class PhonePairing {
           this.link.send({ t: 'calibrated', source: this.calibration.source });
           break;
         }
-        this.calibratedTs = message.ts;
-        this.step('ar', 'done', 'Réalité augmentée démarrée sur le téléphone');
+        // The walk was closed on the PC meanwhile: it opens again
+        if (!this.getAnchor()) this.#walkIfReady(this.getTrip());
         // Anchored on the figure: its place, and the way it faces. The user
         // stands like it, so its direction is more reliable than a compass
         // indoors (steel and cables turn it by tens of degrees).
-        const anchor = this.getAnchor() || { ...trip.start, bearing: firstBearing(trip.route) };
+        const anchor = this.getAnchor();
+        if (!anchor) break; // no trip any more: nothing to stand on
+        this.calibratedTs = message.ts;
+        this.step('ar', 'done', 'Réalité augmentée démarrée sur le téléphone');
         this.calibration = new PhoneCalibration(anchor, this.buildingMap.floorHeight);
         this.calibration.calibrate({ p: message.p, q: message.q }, null, anchor.bearing);
         this.calibration.source = this.followed ? 'repris sur place' : 'placé comme le personnage';
@@ -338,12 +496,8 @@ export class PhonePairing {
         }
         break;
       case 'ar-ended':
-        // The link stays: the figure shows where to resume, the phone re-calibrates there
         if (this.calibration) this.onNotice('Le téléphone a quitté la réalité augmentée');
-        this.calibration = null;
-        this.motion.reset();
-        this.onLost('ar');
-        this.sendAnchor();
+        this.#leftAr();
         break;
       case 'checkpoint':
         this.#answer(message, () => this.#checkpoint(message));
@@ -354,7 +508,16 @@ export class PhonePairing {
       case 'link-quality':
         this.#measured(message);
         break;
+      case 'link-relays':
+        if (message.connected) {
+          this.step('relay', 'done', `Relais prêt${message.connected > 1 ? 's' : ''} : ${message.names.join(' et ')}`);
+        }
+        break;
+      case 'link-waiting':
+        this.step('relay', 'fail', `Relais injoignables (${message.reason}) : nouvel essai toutes les 2 s. Vérifiez la connexion Internet du PC.`);
+        break;
       case 'link-lost':
+        this.step('relay', 'pending', STEP_TEXT.relay);
         this.onNotice('Relais perdu — reconnexion automatique…');
         break;
       case 'link-back':
@@ -399,13 +562,4 @@ export class PhonePairing {
     this.lastStepDone = done;
     this.link.send({ t: 'status', ...status, nextQr: this.getNextQr() });
   }
-}
-
-/** Bearing (deg) of the route's first metres. */
-export function firstBearing(route) {
-  const points = route && route.legs && route.legs[0] ? route.legs[0].points : [];
-  const [a] = points;
-  const b = points.find((p) => Math.hypot(p[0] - a[0], p[1] - a[1]) > 1) || points[1];
-  if (!a || !b) return 0;
-  return ((Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI + 360) % 360;
 }

@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-13
- * Version      : 5.0.0 (relocate() at a QR card and changeDestination() for the emergency exit, the walk goes on, through the doors that open from inside; phone link: the phone's AR guidance arrow, same place and aim; start in the plan's doorway, damped pitch, start figure, phone FOV; climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (phone link: the figure is seen walking with the phone, up and down the stairs, or the walk through its eyes, as the user prefers; relocate() at a QR card and changeDestination() for the emergency exit, the walk goes on, through the doors that open from inside; the phone's AR guidance arrow, same place and aim; start in the plan's doorway, damped pitch, start figure, phone FOV; climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
  * Description  : First-person walk through the building, driven by the user
  *                like a game: the same WebGPU scene as the map (building,
  *                furnished rooms, doors with name plates, ceilings, sky)
@@ -18,18 +18,24 @@
  *                            waypoint, off-route → new route, arrival);
  *                  render()  draws the scene from the walker's eyes.
  *                The route is drawn on the floor (route-ribbon.mjs).
+ *                With a linked phone (`remote`), the phone's real movements
+ *                drive the walker, shown as a figure from outside
+ *                (guidance/figure-view.mjs, start-avatar.mjs); setEyes()
+ *                gives the view through its eyes instead.
  * ==========================================================================
  */
 
 import * as THREE from 'three';
 import { RoutePath, WALK_SURFACE } from '../../guidance/route-path.mjs';
-import { RouteFollower } from '../../guidance/route-follower.mjs';
+import { RouteFollower, floorAfter, floorChangeText } from '../../guidance/route-follower.mjs';
+import { joinStairs } from '../../guidance/stair-route.mjs';
 import { RouteRibbon } from './route-ribbon.mjs';
 import { PlayerControls } from './player-controls.mjs';
-import { climbPath } from '../../core/stairwells.mjs';
+import { climbPath, insideStairwell } from '../../core/stairwells.mjs';
 import { StartAvatar } from './start-avatar.mjs';
 import { GuideArrow } from './guide-arrow.mjs';
 import { FOLLOW_RATE } from '../../guidance/phone-pose.mjs';
+import { FigureCamera, standOnStairs } from '../../guidance/figure-view.mjs';
 
 export const WALK_SPEED = 1.5;     // m/s
 const RUN_SPEED = 3.2;
@@ -43,6 +49,12 @@ const CONNECTOR_REACH = 1.8;       // stairs / lift usable within this distance
 const OFF_ROUTE = 3.5;             // metres from the route before rerouting
 const ARRIVAL = 2.2;
 const UPDATE_EVERY_MS = 100;
+const NEAR_PLANE = 0.08;
+const STAIRS_RATE = 8;             // the figure on the steps, eased (1/s)
+const WALL_DRIFT = 0.5;            // the phone this far (m) into a wall drifted: the figure stays on the floor beside it…
+const ASIDE_RATE = 5;              // …and is back at the phone's place smoothly (1/s)
+const SHIFT_RATE = 3;              // the picture's shift, eased between the two views (1/s)
+const EYES_BACK = 0.6;             // leaving the figure's eyes, the camera draws back from here
 
 export class ImmersiveView {
   /**
@@ -51,9 +63,14 @@ export class ImmersiveView {
    */
   constructor(mapView) {
     this.map = mapView;
-    this.camera = new THREE.PerspectiveCamera(72, 1, 0.08, 1500);
+    this.camera = new THREE.PerspectiveCamera(72, 1, NEAR_PLANE, 1500);
     this.camera.rotation.order = 'YXZ';
     this.active = false;
+    /** Phone link: through the figure's eyes (true) or the figure seen walking. */
+    this.eyes = false;
+    this.rise = 0;
+    this.shift = 0;        // of the picture (figure-view.mjs), and the one drawn
+    this.shownShift = 0;
     this.onUpdate = () => {};
     this.onEnd = () => {};
     this.onReroute = () => {};
@@ -89,6 +106,7 @@ export class ImmersiveView {
     this.remote = remote;
     if (this.active) this.stop();
     this.destination = this.map.buildingMap.getPlace(destinationId);
+    const whole = route;
     route = this.#toDoor(route);
     const path = new RoutePath(route, this.map.buildingMap.floorHeight);
     if (!path.valid) return false;
@@ -113,6 +131,16 @@ export class ImmersiveView {
     this.velocity = { x: 0, y: 0 };
     this.bob = 0;
     this.lastEmit = 0;
+    // Phone link: height on the stairs, speed, and the camera behind the figure
+    this.rise = 0;
+    this.stairs = null;
+    this.aside = { x: 0, y: 0 }; // the figure's place beside the phone's (wall, step)
+    this.otherLevel = null;
+    this.remoteSpeed = 0;
+    this.joining = null;   // the route being led through the real steps
+    this.routeStairs = null;
+    this.figureCamera = new FigureCamera(this.map.buildingMap);
+    this.shift = 0;
 
     this.group = new THREE.Group();
     this.group.name = 'walk';
@@ -136,6 +164,11 @@ export class ImmersiveView {
     this.pitch = -0.05;
     this.#setRoute(route, path);
     this.#showLevel(start.level, true);
+    // Followed live: the floors the route crosses are built while the figure waits, not on the stairs
+    const levels = route.legs.map((leg) => leg.level);
+    this.floorsToBuild = remote
+      ? this.map.buildingMap.levels.filter((level) => level !== start.level && level >= Math.min(...levels) && level <= Math.max(...levels))
+      : [];
     this.#unstick();
 
     const loop = this.map.loop;
@@ -144,6 +177,7 @@ export class ImmersiveView {
     if (!this.remote) this.controls.enable(); // following a phone: no keyboard / mouse walking
     this.active = true;
     if (preview) this.setPreview(true);
+    this.#joinStairs(whole);
     this.#emit(true);
     return true;
   }
@@ -211,12 +245,41 @@ export class ImmersiveView {
     if (!this.active) return;
     if (remote) {
       this.controls.disable();
+      this.#joinStairs(this.wholeRoute);
     } else {
       this.preview = false;
       this.transition = null;
-      this.avatar.object.visible = false;
+      this.joining = null;
+      this.#leaveStairs();
       this.controls.enable();
     }
+  }
+
+  /** @returns {boolean} True when the figure is seen from outside (phone link). */
+  get figure() {
+    return Boolean(this.preview || (this.remote && !this.eyes));
+  }
+
+  /**
+   * setEyes
+   * -------
+   * Phone link: the walk seen through the figure's eyes, as through the
+   * phone (true), or the figure seen walking (false). Kept for the next walks.
+   */
+  setEyes(on) {
+    if (this.eyes === on) return;
+    this.eyes = on;
+    if (!this.active || !this.remote || this.preview) return;
+    if (on) this.#glideToEyes();
+    else {
+      this.transition = null;
+      this.figureCamera.reset({ back: EYES_BACK });
+    }
+  }
+
+  /** The camera glides from where it is into the walker's eyes. */
+  #glideToEyes() {
+    this.transition = { t: 0, duration: 1.3, from: this.camera.position.clone(), fromQuat: this.camera.quaternion.clone() };
   }
 
   /**
@@ -224,8 +287,8 @@ export class ImmersiveView {
    * ----------
    * true: the phone is linked but not calibrated yet — third-person view of
    * the figure standing where the user must stand, facing the way the route
-   * goes from there. false: the phone is calibrated on that pose — the
-   * camera glides into the figure's eyes and the phone drives the walk.
+   * goes from there. false: the phone is calibrated on that pose and drives
+   * the figure (seen from outside, or the camera glides into its eyes).
    */
   setPreview(on) {
     if (!this.active) return;
@@ -238,11 +301,12 @@ export class ImmersiveView {
       this.velocity = { x: 0, y: 0 };
       this.preview = true;
       this.transition = null;
-      this.avatar.object.visible = true;
+      this.remoteSpeed = 0;
+      this.aside = { x: 0, y: 0 }; // the phone calibrates where the figure stands
       this.controls.disable();
     } else if (this.preview) {
       this.preview = false;
-      this.transition = { t: 0, duration: 1.3, from: this.camera.position.clone(), fromQuat: this.camera.quaternion.clone() };
+      if (this.eyes) this.#glideToEyes();
     }
     this.#emit(true);
   }
@@ -295,11 +359,12 @@ export class ImmersiveView {
     return { bearing };
   }
 
-  /** Where and which way the user must stand for the calibration (plan, degrees). */
+  /** Where and which way the user must stand for the calibration (plan, degrees; the height on a staircase). */
   get anchor() {
     if (!this.active) return null;
     const facing = this.preview ? this.previewBearing : -THREE.MathUtils.radToDeg(this.yaw);
-    return { x: this.player.x, y: this.player.y, level: this.player.level, bearing: ((facing % 360) + 360) % 360 };
+    const { x, y, level } = this.player;
+    return { x, y, level, height: level * this.map.buildingMap.floorHeight + this.rise, bearing: ((facing % 360) + 360) % 360 };
   }
 
   /**
@@ -370,7 +435,9 @@ export class ImmersiveView {
     this.offRouteSince = null;
     this.arrived = false;
     this.unlinked = null;
+    this.#leaveStairs();
     this.#setRoute(this.#toDoor(route));
+    this.#joinStairs(route);
     this.#showLevel(this.player.level);
     this.#unstick();
     this.#faceRouteAhead();
@@ -381,29 +448,48 @@ export class ImmersiveView {
   }
 
   /**
-   * The walker follows the phone: position eased toward the phone's (kept on
-   * walkable floor), heading and pitch eased toward the phone's, floor
-   * changed when the phone climbs or goes down a floor.
+   * The walker follows the phone: position eased toward the phone's (beside
+   * it when it drifted a little into a wall, on the step at its height on the
+   * stairs), heading and pitch eased toward the phone's, floor changed when
+   * the phone climbs or goes down a floor.
    */
   #followRemote(remote, delta) {
     const map = this.map.buildingMap;
     if (remote.level !== this.player.level && map.levels.includes(remote.level)) {
-      this.player = { x: remote.x, y: remote.y, level: remote.level };
+      this.rise += (this.player.level - remote.level) * map.floorHeight; // the same height, told from the new floor
+      this.player = { ...this.player, level: remote.level };
       this.s = null;
       this.#showLevel(remote.level);
+      this.otherLevel = null;
     }
-    let { x, y } = remote;
-    const cell = map.cellIndex(x, y);
-    if (cell < 0 || !map.walkClass(this.player.level, cell)) {
-      // A little drift into a wall: show the walker on the nearest floor cell
-      const snapped = map.snap(this.player.level, x, y, 2);
-      if (snapped >= 0) [x, y] = map.cellCentre(snapped);
+    const { x, y } = remote;
+    // On the stairs: on the step at the phone's height, with both floors in sight
+    this.stairs = standOnStairs(map.stairwells, { x, y, level: this.player.level, height: remote.height, climbing: Boolean(this.stairs) }, map.floorHeight);
+    this.rise += ((this.stairs ? this.stairs.rise : 0) - this.rise) * Math.min(1, delta * STAIRS_RATE);
+    if (Math.abs(this.rise) < 0.005) this.rise = 0;
+    const other = this.stairs && Math.abs(this.rise) > 0.02 ? this.player.level + Math.sign(this.rise) : null;
+    if (other !== this.otherLevel) {
+      this.otherLevel = other;
+      this.map.interior.show([this.player.level, other].filter((level) => map.levels.includes(level)));
     }
-    const k = Math.min(1, delta * FOLLOW_RATE); // the pose is already predicted: only smooth the 15 Hz steps
     const before = [this.player.x, this.player.y];
-    this.player.x += (x - this.player.x) * k;
-    this.player.y += (y - this.player.y) * k;
+    const glide = (to, k) => {
+      this.player.x += (to.x - this.player.x) * k;
+      this.player.y += (to.y - this.player.y) * k;
+    };
+    if (this.stairs) {
+      glide(this.stairs, Math.min(1, delta * STAIRS_RATE));
+      this.aside = { x: this.player.x - x, y: this.player.y - y };
+    } else {
+      const foot = this.#footing(x, y);
+      const back = Math.min(1, delta * ASIDE_RATE);
+      this.aside.x += (foot.x - x - this.aside.x) * back;
+      this.aside.y += (foot.y - y - this.aside.y) * back;
+      // The pose is already predicted: only smooth the 15 Hz steps
+      glide({ x: x + this.aside.x, y: y + this.aside.y }, Math.min(1, delta * FOLLOW_RATE));
+    }
     const moved = Math.hypot(this.player.x - before[0], this.player.y - before[1]);
+    this.remoteSpeed = moved / Math.max(delta, 1e-3);
     this.walked = (this.walked || 0) + moved;
     this.bob += (moved / Math.max(delta, 1e-3)) * delta * 5.2;
     const turn = Math.atan2(Math.sin(remote.yaw - this.yaw), Math.cos(remote.yaw - this.yaw));
@@ -414,17 +500,69 @@ export class ImmersiveView {
     this.pitch += (pitch - this.pitch) * Math.min(1, delta * FOLLOW_RATE * 0.75);
   }
 
-  /** Camera behind and above the figure, looking where it must face (kept out of the walls). */
-  #thirdPerson(base) {
-    const fx = -Math.sin(this.yaw);
-    const fy = Math.cos(this.yaw);
-    let back = 0.6;
-    while (back < 3.6 && !this.#blocked(this.player.x - fx * (back + 0.3), this.player.y - fy * (back + 0.3))) back += 0.25;
-    const height = Math.min(2.55, 1.25 + back * 0.4);
-    // Over the right shoulder, so the arrow on the floor in front stays in sight
-    const side = this.#blocked(this.player.x + fy * 0.9, this.player.y - fx * 0.9) ? 0 : 0.7;
-    this.camera.position.set(this.player.x - fx * back + fy * side, base + height, -(this.player.y - fy * back - fx * side));
-    this.camera.lookAt(this.player.x + fx * 1.8, base + 0.6, -(this.player.y + fy * 1.8));
+  /**
+   * Where the figure stands for a phone at (x, y): there, or on the floor
+   * beside it when that is a little way into a wall (the tracking drifted).
+   * Deeper in, the plan is wrong, not the phone: some plans leave the floor
+   * round the stairs solid.
+   */
+  #footing(x, y) {
+    const map = this.map.buildingMap;
+    const cell = map.cellIndex(x, y);
+    if (cell >= 0 && map.walkClass(this.player.level, cell)) return { x, y };
+    const near = map.snap(this.player.level, x, y, WALL_DRIFT);
+    if (near < 0) return { x, y };
+    const [footX, footY] = map.cellCentre(near);
+    return { x: footX, y: footY };
+  }
+
+  /** The walker is on its floor again (keyboard walk, QR card, new route from here). */
+  #leaveStairs() {
+    if (this.otherLevel !== null) this.map.interior.show([this.player.level]);
+    this.otherLevel = null;
+    this.rise = 0;
+    this.stairs = null;
+    this.aside = { x: 0, y: 0 };
+    this.figureCamera.reset();
+  }
+
+  /**
+   * The figure seen from behind, what hides it cut away (guidance/figure-view.mjs).
+   * @returns {number} The near plane.
+   */
+  #thirdPerson(base, delta) {
+    const { eye, yaw, near, shift } = this.figureCamera.update({
+      ...this.player, yaw: this.yaw, base, stairs: this.stairs, delta, snap: this.preview,
+      blocked: (x, y, level, onStairs) => (onStairs || level !== this.player.level
+        ? this.#nearWall(x, y, 0.1, level)
+        : this.#blocked(x, y) || this.#inDoorway(x, y))
+    });
+    this.camera.position.set(eye.x, eye.h, -eye.y);
+    this.camera.rotation.set(0, yaw, 0);
+    this.shift = shift;
+    return near;
+  }
+
+  /** True in a doorway of the walker's floor: its frame, and a door closing behind the figure. */
+  #inDoorway(x, y) {
+    const { level } = this.player;
+    this.doorways ||= new Map();
+    if (!this.doorways.has(level)) {
+      const map = this.map.buildingMap;
+      this.doorways.set(level, [
+        ...((map.getFloor(level) || {}).doorways || []),
+        ...map.doors.filter((door) => door.level === level).flatMap((door) => door.openings || [])
+      ]);
+    }
+    return this.doorways.get(level).some((door) => {
+      const dx = x - door.x;
+      const dy = y - door.y;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) return false;
+      if (!Number.isFinite(door.angle)) return Math.hypot(dx, dy) < door.width / 2;
+      const through = Math.abs(-dx * Math.sin(door.angle) + dy * Math.cos(door.angle));
+      const beside = Math.abs(dx * Math.cos(door.angle) + dy * Math.sin(door.angle));
+      return through < 0.2 && beside < door.width / 2 + 0.1;
+    });
   }
 
   /** After the calibration: from the third-person view into the walker's eyes. */
@@ -568,6 +706,15 @@ export class ImmersiveView {
     const map = this.map.buildingMap;
 
     this.clock = (this.clock || 0) + delta; // walk time (s), for timers
+    // While the figure stands still, one thing a frame: the route through the
+    // real steps, then the floors it crosses (a new route met on the way: at once)
+    if (this.joining && (this.clock > 0.3 || !this.preview)) {
+      this.#joinOneStep();
+    } else if (this.preview && this.clock > 0.5 && this.floorsToBuild.length) {
+      const level = this.floorsToBuild.shift();
+      this.map.interior.prepare(level);
+      this.#wallSegments(level);
+    }
     // Look
     const look = this.controls.consumeLook();
     this.yaw -= look.x;
@@ -656,36 +803,51 @@ export class ImmersiveView {
       const eased = t * t * (3 - 2 * t);
       base = this.climb.from + (base - this.climb.from) * eased;
     }
+    base += this.rise; // following a phone up or down the stairs
     const bob = Math.sin(this.bob) * 0.025 * Math.min(1, moving / WALK_SPEED);
     this.camera.position.set(this.player.x, base + EYE_HEIGHT + bob, -this.player.y);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
-    // Phone link: third person on the figure, then the glide into its eyes
+    // Phone link: the figure walks, seen from outside, or the camera is in its eyes
+    const { figure } = this;
+    this.avatar.walk(this.walked || 0, remote ? this.remoteSpeed : 0, delta);
     this.avatar.place(this.player.x, this.player.y, base, this.yaw);
+    this.avatar.marks(this.preview);
+    this.avatar.object.visible = figure;
     this.guideArrow.update({
-      visible: Boolean(this.remote && this.remote.following) && !this.preview && !this.transition && !this.arrived,
+      visible: Boolean(this.remote && this.remote.following) && !figure && !this.transition && !this.arrived,
       player: this.player,
       eyeHeight: base + EYE_HEIGHT,
       yaw: this.yaw,
       path: this.path,
       s: this.s ?? 0
     });
-    if (this.preview) this.#thirdPerson(base);
-    else if (this.transition) this.#enterEyes(delta);
+    let near = NEAR_PLANE;
+    if (figure) near = this.#thirdPerson(base, delta);
+    else {
+      this.shift = this.transition ? this.shift * (1 - Math.min(1, delta * SHIFT_RATE)) : 0;
+      if (this.transition) this.#enterEyes(delta);
+    }
+    if (this.ribbon) this.ribbon.columns.visible = !this.stairs; // the figure climbs there: nothing around it
     this.lamp.position.set(this.player.x - Math.sin(this.yaw) * 1.2, base + 2.2, -this.player.y - Math.cos(this.yaw) * 1.2);
     const canvas = this.map.renderer.domElement;
     const aspect = (canvas.clientWidth || 1) / (canvas.clientHeight || 1);
     // Portrait screens: a wider vertical angle so the corridor fits across.
     // Following a phone: the phone camera's own vertical angle, so a metre
     // walked looks the same size on the PC as through the phone.
-    const fov = this.remote && this.remote.fov && !this.preview
+    const fov = this.remote && this.remote.fov && !figure
       ? THREE.MathUtils.clamp(this.remote.fov, 40, 85)
       : (aspect < 1 ? 84 : 72);
-    if (Math.abs(this.camera.aspect - aspect) > 1e-3 || Math.abs(this.camera.fov - fov) > 0.05) {
+    if (Math.abs(this.camera.aspect - aspect) > 1e-3 || Math.abs(this.camera.fov - fov) > 0.05 || Math.abs(this.camera.near - near) > 1e-3 || Math.abs(this.shift - this.shownShift) > 1e-4) {
       this.camera.aspect = aspect;
+      this.camera.near = near;
+      this.shownShift = this.shift;
       // Eased only when entering the phone's view; ordinary walks take it at once
       this.camera.fov = this.remote ? this.camera.fov + (fov - this.camera.fov) * Math.min(1, delta * 3) : fov;
       if (Math.abs(this.camera.fov - fov) < 0.1) this.camera.fov = fov;
-      this.camera.updateProjectionMatrix();
+      // The figure is seen by a level camera, its picture shifted down (both end with updateProjectionMatrix())
+      const down = this.shift / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
+      if (down > 1e-4) this.camera.setViewOffset(aspect, 1, 0, down, aspect, 1);
+      else this.camera.clearViewOffset();
     }
     this.#emit(false);
   }
@@ -820,8 +982,8 @@ export class ImmersiveView {
   }
 
   /** True when a wall line of the plan is closer than r to (x, y). */
-  #nearWall(x, y, r) {
-    for (const segment of this.#wallSegments(this.player.level)(x, y)) {
+  #nearWall(x, y, r, level = this.player.level) {
+    for (const segment of this.#wallSegments(level)(x, y)) {
       if (distanceToSegment(x, y, segment) < r) return true;
     }
     return false;
@@ -1027,6 +1189,32 @@ export class ImmersiveView {
   }
 
   /**
+   * Phone link: the route goes through the first and the last step of its
+   * stairs (guidance/stair-route.mjs), from where the user stands. The
+   * searches run one per frame, in #joinOneStep().
+   *
+   * @param {Object} route – As the router found it, not cut at the door: the
+   *        ways found are compared with it. Kept for a phone linked later.
+   */
+  #joinStairs(route) {
+    this.wholeRoute = route;
+    this.joining = this.remote ? {
+      route,
+      steps: joinStairs(route, {
+        buildingMap: this.map.buildingMap, router: this.router, destinationId: this.destinationId,
+        from: () => this.player
+      })
+    } : null;
+  }
+
+  #joinOneStep() {
+    const { done, value } = this.joining.steps.next();
+    if (!done) return;
+    if (value !== this.joining.route && !this.arrived) this.#setRoute(this.#toDoor(value));
+    this.joining = null;
+  }
+
+  /**
    * Cells within ~0.5 m of the route, per floor: furniture standing there is
    * hidden for the walk, so the route is always passable (some plans route
    * through furnished rooms).
@@ -1113,13 +1301,43 @@ export class ImmersiveView {
     }
 
     // Off the route for a while: a new route from here
-    const atRouteConnector = this.climb || (this.nearConnector && this.nearConnector.suggested !== null);
+    this.routeStairs = this.remote ? this.#stairsOfRoute() : null;
+    const atRouteConnector = this.climb || (this.nearConnector && this.nearConnector.suggested !== null) || this.stairs || this.routeStairs;
     if (!this.arrived && !atRouteConnector && this.distanceToRoute > OFF_ROUTE) {
       this.offRouteSince = this.offRouteSince ?? this.clock;
       if (this.clock - this.offRouteSince > 1.2) this.#reroute();
     } else {
       this.offRouteSince = null;
     }
+  }
+
+  /**
+   * Phone link: the route's stairs the walker is on, or beside. Going round
+   * them to the first step, or off the last one, is not leaving the route.
+   * @returns {{exit:Object, level:number, ahead:boolean}|null} The staircase,
+   *          the floor it leads to, and false for `ahead` once it is behind.
+   */
+  #stairsOfRoute() {
+    const { level, x, y } = this.player;
+    const { legs } = this.route;
+    let behind = null;
+    for (let i = 0; i + 1 < legs.length; i++) {
+      const { level: from, exit } = legs[i];
+      const to = legs[i + 1].level;
+      if (!exit) continue;
+      if (this.stairs) {
+        const { well } = this.stairs;
+        if (well.connector.id === exit.id && well.level >= Math.min(from, to) && well.level < Math.max(from, to)) return { exit, level: floorAfter(legs, i), ahead: true };
+        continue;
+      }
+      if (from !== level && to !== level) continue;
+      const beside = this.map.buildingMap.stairwells.some((well) => well.connector.id === exit.id
+        && (well.level === level || well.level === level - 1) && insideStairwell(well, x, y, OFF_ROUTE));
+      if (!beside) continue;
+      if (from === level) return { exit, level: floorAfter(legs, i), ahead: true };
+      behind ||= { exit, level: to, ahead: false };
+    }
+    return behind;
   }
 
   /**
@@ -1211,6 +1429,7 @@ export class ImmersiveView {
     const route = this.router.findRoute({ level: this.player.level, x: this.player.x, y: this.player.y, maxSnap: 4 }, this.destinationId);
     if (!route || !route.found || !route.legs.length) return;
     this.#setRoute(this.#toDoor(route));
+    this.#joinStairs(route);
     this.notice = 'Nouvel itinéraire depuis votre position';
     this.noticeUntil = performance.now() + 2500;
     this.onReroute(route);
@@ -1269,6 +1488,12 @@ export class ImmersiveView {
     follower.s = pose.legS;
     follower.arrived = this.arrived;
     const state = follower.state(null);
+    // On the route's stairs, or going round them to the first step: up (or down) to that floor
+    const away = this.distanceToRoute > OFF_ROUTE * 0.6;
+    const stairs = this.routeStairs;
+    if (stairs && stairs.ahead && !this.arrived && (this.stairs || away || pose.connector)) {
+      state.instruction = { kind: stairs.exit.kind, distance: 0, text: floorChangeText(stairs.exit, stairs.level) };
+    }
     // Waypoint: a point a few metres ahead on the route (this floor)
     const ahead = path.at(Math.min(path.length, s + 4));
     const target = ahead.level === this.player.level ? ahead : (this.nearConnector ? this.nearConnector.connector : ahead);
@@ -1283,7 +1508,7 @@ export class ImmersiveView {
       remaining: Math.max(0, (this.route.distance ?? path.length) * (1 - s / (path.length || 1))),
       progress: path.length ? s / path.length : 0,
       waypoint: THREE.MathUtils.radToDeg(bearing - facing),
-      offRoute: !this.climb && this.distanceToRoute > OFF_ROUTE * 0.6,
+      offRoute: !this.climb && !this.stairs && !stairs && away,
       arrived: this.arrived,
       preview: Boolean(this.preview),
       connector: this.nearConnector ? { ...this.nearConnector.connector, levels: this.nearConnector.levels, suggested: this.nearConnector.suggested } : null,

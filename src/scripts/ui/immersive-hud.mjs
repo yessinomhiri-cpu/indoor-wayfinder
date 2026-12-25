@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-13
- * Version      : 5.0.0 (relocate at a QR card and change of destination during the walk; arrival pop-up, stairs fade; mini-map, waypoint, stairs prompt)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (phone link: the figure seen walking, or « Voir par ses yeux »; relocate at a QR card and change of destination during the walk; arrival pop-up, stairs fade; mini-map, waypoint, stairs prompt)
  * Description  : Screen of the first-person walk ("Visite 3D"): the next
  *                instruction and the distance left, a waypoint arrow toward
  *                the route, a mini-map of the floor that turns with the
@@ -22,6 +22,7 @@ import { WALK_SPEED } from '../render/immersive/immersive-view.mjs';
 import { vibrate, HAPTIC } from '../sensors/haptics.mjs';
 
 const MINIMAP_RANGE = 22;          // metres from the centre to the edge
+const VIEW_LABEL = Object.freeze({ figure: '👁 Voir par ses yeux', eyes: '🧍 Voir le personnage' }); // what the button does next
 
 export class ImmersiveHud {
   /**
@@ -60,6 +61,8 @@ export class ImmersiveHud {
     this.hud.append(this.fade);
     this.#buildArrival();
 
+    this.viewButton = $('btn-walk-view');
+    this.viewButton.addEventListener('click', () => this.setEyes(!this.view.eyes));
     $('btn-walk-close').addEventListener('click', () => this.close());
     document.addEventListener('keydown', (event) => {
       if (this.view.active && event.key === 'Escape' && !this.view.controls?.locked) this.close();
@@ -71,6 +74,15 @@ export class ImmersiveHud {
     this.remote = remote;
     this.hud.classList.toggle('is-following', Boolean(remote));
     this.view.setRemote(remote);
+  }
+
+  /**
+   * Phone link: the walk through the eyes of the figure (true), or the figure
+   * seen walking with the phone (false). Kept for the next walks.
+   */
+  setEyes(on) {
+    this.view.setEyes(on);
+    this.viewButton.textContent = on ? VIEW_LABEL.eyes : VIEW_LABEL.figure;
   }
 
   /** Phone link: third-person « stand like me » view (true) or the phone drives the walk (false). */

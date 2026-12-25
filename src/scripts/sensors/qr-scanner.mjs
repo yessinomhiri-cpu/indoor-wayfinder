@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-12-15
- * Version      : 5.0.0 (watch: QR codes read on a camera image already open — the camera guidance — without a second camera; Observer base class, several observers, repeat filter tested in Node; a photo missed by the native detector is tried with jsQR; QR camera reader, camera retries, explained errors)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (closed while its preview starts: a quiet end; watch: QR codes read on a camera image already open — the camera guidance — without a second camera; Observer base class, several observers, repeat filter tested in Node; a photo missed by the native detector is tried with jsQR; QR camera reader, camera retries, explained errors)
  * Description  : Reads QR codes from the device camera. Uses the native
  *                BarcodeDetector API when available (Chrome Android 83+),
  *                and falls back to the jsQR library loaded from jsDelivr.
@@ -456,8 +456,9 @@ export class QrScanner extends Observable {
       this.#videoElement.srcObject = stream;
       await this.#videoElement.play();
     } catch (error) {
-      console.error('[scanner] Video playback failed:', error);
       this.#releaseMediaStream();
+      if (generation !== this.#startGeneration) return; // stop() while the preview was starting: not a failure
+      console.error('[scanner] Video playback failed:', error);
       throw cameraError('PlaybackError', error);
     }
 

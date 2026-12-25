@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-16
- * Version      : 5.0.0 (full header)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (phone link: the button of the two views)
  * Description  : First-person walk HUD ("Visite 3D"): instruction card,
  *                progress, waypoint arrow, crosshair, mini-map, stairs /
  *                lift prompt, key help, touch joystick, loop statistics.
@@ -74,6 +74,34 @@ body.is-immersive .map-3d canvas {
 
 .walk-close {
   pointer-events: auto;
+}
+
+/* Phone link: the figure seen walking, or the walk through its eyes */
+.walk-view {
+  display: none;
+}
+
+.walk-hud.is-following:not(.is-preview) .walk-view {
+  display: block;
+  flex: none;
+  padding: 0 14px;
+  border: 1px solid rgba(103, 232, 249, 0.3);
+  border-radius: 18px;
+  background: rgba(8, 13, 28, 0.82);
+  color: #e0f7ff;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.walk-hud.is-following:not(.is-preview) .walk-view:hover {
+  border-color: #22d3ee;
+}
+
+.walk-hud.is-following .walk-crosshair {
+  display: none;
 }
 
 .walk-progress {
@@ -440,4 +468,6 @@ body.is-immersive .map-canvas-wrap {
 .walk-hud.is-following .walk-follow { position: absolute; left: 50%; bottom: calc(var(--bottom-safe, 12px) + 16px); display: block; padding: 8px 14px; border-radius: 999px; background: rgba(8, 13, 28, 0.82); color: #a5f3fc; font-size: 0.9rem; font-weight: 600; transform: translateX(-50%); white-space: nowrap; }
 .walk-hud.is-following .walk-help,
 .walk-hud.is-following .walk-joystick { display: none; }
+/* Where to stand is read at the top: the short notices go to the bottom meanwhile */
+body:has(.walk-hud.is-following.is-preview:not([hidden])) .status-toast-wrapper { top: auto; bottom: calc(var(--bottom-safe, 12px) + 24px); }
 .walk-hud.is-following.is-preview .walk-follow { bottom: auto; top: calc(var(--top-safe, 12px) + 96px); max-width: min(680px, 92vw); padding: 12px 18px; border: 1px solid rgba(34, 211, 238, 0.55); border-radius: 16px; color: #e0f7ff; font-size: 0.98rem; line-height: 1.45; text-align: center; white-space: normal; }

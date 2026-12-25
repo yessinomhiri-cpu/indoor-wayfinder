@@ -6,7 +6,7 @@ Pick any room on any of the four floors; walk to it yourself in first person
 augmented reality. WebGPU only, works offline, nothing to install (it can
 be added to the home screen from its menu).
 
-[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v5.0.0` ·
+[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v5.1.0` ·
 [Changelog](CHANGELOG.md) · [Attribution](ATTRIBUTION.md)
 
 | | |
@@ -74,11 +74,14 @@ Direct links: [Accueil → B2-05 (two floors up)](https://indoor-wayfinder-lyart
   rerouting; arrival pop-up at the destination's door.
 - **Guidance on the spot** — camera mode on any Android phone (compass + step
   counter) or WebXR `immersive-ar` on WebGPU; card, voice, vibration.
-- **Phone ↔ PC digital twin** — *Relier un téléphone (AR)* on the route card:
-  scan the QR with the phone; a figure on the PC shows where to stand and
-  which way to face; start AR, stand like it, tap *Je suis au départ* (or wait: it starts by itself after 3 s), then walk —
-  the PC's first-person 3D view of SUP'COM moves and turns with the phone in
-  real time, and the phone shows the PC's guidance over the camera.
+- **Phone ↔ PC digital twin** — menu ☰ → *Relier un téléphone* on the PC:
+  scan the QR with the phone, choose « Où êtes-vous ? » and « Où
+  allez-vous ? » **on the phone**; a figure on the PC shows where to stand
+  and which way to face; start AR, stand like it, tap *Je suis au départ* (or
+  wait: it starts by itself after 3 s), then walk — the figure walks, turns
+  and climbs the stairs with you in the PC's 3D view (*Voir par ses yeux* for
+  the first-person view), and the phone shows the PC's guidance over the
+  camera.
 - **WebXR feature lab** — menu ☰ → *Laboratoire WebXR*: one button starts the
   AR session and shows every WebXR Device API feature at work on the phone
   (hit test, anchors, depth, planes, image tracking, light, camera access…),
@@ -112,7 +115,7 @@ A* only with `?astar`.
 | Building meshes — exterior, interior, furniture, doors, stairs | `src/scripts/render/building/` |
 | **WebXR Device API** — `immersive-ar`, hit test, anchors, `XRGPUBinding` | `src/scripts/xr/ar-session.mjs` |
 | **WebXR feature lab** — every feature requested and shown live | `src/scripts/xr/feature-lab.mjs` (`src/xr-lab.html`) |
-| **Phone in AR driving the PC's 3D view** — WebXR pose → link → walk | `src/scripts/xr/phone-companion.mjs` (`src/phone.html`), `src/scripts/link/`, `src/scripts/guidance/phone-pose.mjs`, `src/scripts/ui/phone-pairing.mjs` |
+| **Phone in AR driving the PC's 3D view** — WebXR pose → link → walk | `src/scripts/xr/phone-companion.mjs` (`src/phone.html`), `src/scripts/link/`, `src/scripts/guidance/phone-pose.mjs`, `src/scripts/guidance/figure-view.mjs`, `src/scripts/ui/phone-pairing.mjs` |
 
 ## Project layout
 
@@ -151,7 +154,7 @@ project-root/
 
 ```bash
 npm run serve          # http://localhost:8000 (serves src/)
-npm test               # 344 Node tests, no browser needed (about 3 min)
+npm test               # 400 Node tests, no browser needed (about 3 min)
 npm run import-plans   # re-import the plans into src/assets/buildings/supcom/map.json
 npm run precache       # refresh the Service Worker's file list and cache name
 npm run check-headers  # every file of src/ opens with its full header
@@ -178,7 +181,7 @@ checks everything ([setup guide](docs/demo-phone-setup.md)).
 
 ## Verified
 
-- **344 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab, phone ↔ PC link and calibration,
+- **400 Node tests** (`npm test`): routing on four floors, access states, WebXR feature lab, phone ↔ PC link and calibration,
   walkability (routes never inside a wall, room entries by doorways),
   stairwells, AR guidance, camera mode, voice, diagnostic, QR decoding;
   since 5.0.0 also the design patterns, the emergency exit, QR cards,
@@ -196,43 +199,57 @@ checks everything ([setup guide](docs/demo-phone-setup.md)).
 - **WebXR lab on the demo phone** (Chrome 158): 11 of 12 features work —
   WebGPU binding, unbounded tracking, hit test, anchors, depth, planes, image
   tracking, light, camera access, dom-overlay (mesh detection refused).
-- **Phone ↔ PC link**: simulated phone through the public broker — pairing,
-  calibration, walk followed, guidance back in < 0.5 s, AR quit / resumed,
-  disconnection. Measured in the page: 3.000 m walked → 3.000 m in 3D,
-  3 m + 90° turn + 2 m within 2 cm and 0.4°, walker 6–9 cm behind at 1 m/s.
-  Plan scale checked on the stairs: treads 0.309 m (standard 0.28–0.32 m).
+- **5.1.0, the whole phone scenario** (25 December 2026, two separate Chromes,
+  one as the PC, one as an Android phone with simulated AR, through the two
+  real relays): the QR read off the PC's screen, the phone linked in
+  2.5 to 4 s, the start and the destination chosen on the phone, the figure on
+  the PC less than 2 s later; reception → B1-05 walked up the stairs, arrival
+  on both screens, then a second trip from there; also with the PC and the
+  phone sent to two different EMQX servers, the case that hung in 5.0.0. The two Chromes
+  slow each other down on one computer, so the lag was measured with the
+  phone's side outside the browser: the figure 0.06 s behind, 0.07 m off on
+  average (95 % under 0.22 m, 0.56 m at most), on screen all the time, 400
+  positions received out of 400, round trip 0.17–0.33 s. Simulated walks up,
+  down and over two floors: never off the route on the stairs, no new route
+  computed.
+- **Phone ↔ PC link, 5.0.0**: simulated phone through the public broker —
+  pairing, calibration, walk followed, guidance back in < 0.5 s, AR quit /
+  resumed, disconnection. Measured in the page: 3.000 m walked → 3.000 m in
+  3D, 3 m + 90° turn + 2 m within 2 cm and 0.4°, walker 6–9 cm behind at
+  1 m/s. Plan scale checked on the stairs: treads 0.309 m (standard
+  0.28–0.32 m).
 - **Real phone, 16 December 2026** (Android, Chrome, HTTPS test deployment of
   5.0.0, outside SUP'COM): the QR of *Relier un téléphone (AR)* opened on the
   phone, PC and phone linked through the relay (about 0.7 s), AR started and
-  the figure on the PC followed the phone. Same day, two separate Chromes
-  (one as the PC, one as an Android phone) on that deployment: pairing
-  through the real relay, calibration, 4 m of AR poses → 4.28 m in the walk.
+  the view of the PC followed the phone (the figure itself has walked since
+  5.1.0, not yet tried on a real phone).
 
 ## Known limits
 
 - Furniture is a plausible layout by room type, not a survey (the plans have none).
 - About 25 ground-floor rooms have no doorway on the plan: their routes end at
   the nearest reachable point (« accès non relié »).
-- Staircase shapes come from the tread lines of the plans; where the plan
-  leaves a stair hall solid on the upper floor, the walk arrives where the
-  route continues.
+- Staircase shapes come from the tread lines of the plans, and the end they
+  are entered by from the walls around them. The plans do not say which half
+  of a U-shaped staircase goes up, and for the upper flights of Bloc B not
+  even the end: to check on site. Where the plan leaves a stair hall solid on
+  the upper floor, the walk arrives where the route continues.
 - Phone ↔ PC link: the AR tracking drifts slowly (about 1 m every 50 m);
   « Recaler » fixes the heading. The link needs Internet on both devices
-  (public relay, ports 8084 / 8884; only the pose numbers and short texts
-  travel). The phone does not find where it is by itself: the start comes
-  from the trip chosen on the PC and the user standing like the figure.
+  (public relays, ports 8084 / 8884; only the pose numbers and short texts
+  travel); on a slow connection the figure falls behind the phone for a
+  moment, then catches up. The phone does not find where it is by itself: the
+  start is the place chosen on the phone (or on the PC) and the user stands
+  like the figure.
 - Room numbers come from the plan import (numbered clockwise around each
   block), not all checked on site: check that the door named in the app is
   the real one before a field test.
-- 5.0.0 was tried on a real phone outside SUP'COM only: a walk inside the
-  building, installation, offline use, the *Scanner* shortcut and reopening
-  the camera mode after *Quitter* (headless Chrome's fake camera cannot) are
-  still to try there. The GitHub Pages workflow had not run before this push.
-- Relay start: the app waits 6 s for a relay, and the public relays sometimes
-  take longer (HiveMQ answered in 6–13 s, EMQX in 1–7.5 s on 16 December):
-  the PC then shows « Relais injoignable » — click *Relier un téléphone (AR)*
-  again. A phone that misses the PC's relay in time may join the other one
-  and stay on « En attente du PC… »: reload the phone page.
+- 5.0.0 was tried on a real phone outside SUP'COM only, 5.1.0 not yet: a walk
+  inside the building, installation, offline use, the *Scanner* shortcut and
+  reopening the camera mode after *Quitter* (headless Chrome's fake camera
+  cannot) are still to try there. The GitHub Pages workflow has not run yet.
+- Right after a deployment, a PC that keeps the app offline may open the
+  version before once more: reload the page (Ctrl+F5) before showing the QR.
 
 ## QR codes
 

@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-18
- * Modified     : 2026-12-16
- * Version      : 3.4.0 (camera mode: compass + step counter)
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (camera mode: compass + step counter; floors crossed between two flights)
  * Description  : Pure logic of the camera guidance mode (no ARCore needed):
  *                - StepDetector: counts steps from the accelerometer
  *                  (DeviceMotion), peak detection on the acceleration norm;
@@ -252,7 +252,7 @@ export class RouteFollower {
       remaining,
       arrived: this.arrived,
       awaitingFloorChange: this.awaitingFloorChange,
-      nextLevel: this.awaitingFloorChange ? this.route.legs[this.legIndex + 1].level : null,
+      nextLevel: this.awaitingFloorChange ? floorAfter(this.route.legs, this.legIndex) : null,
       steps: this.steps,
       legIndex: this.legIndex,
       progress: this.s,
@@ -274,9 +274,7 @@ export class RouteFollower {
   #instruction(leg, length) {
     if (this.arrived) return { kind: 'arrive', distance: 0, text: 'Vous êtes arrivé' };
     if (this.awaitingFloorChange) {
-      const verb = leg.exit.kind === 'lift' ? 'Prenez l’ascenseur' : 'Prenez l’escalier';
-      const level = this.route.legs[this.legIndex + 1].level;
-      return { kind: leg.exit.kind, distance: 0, text: `${verb} jusqu’${level === 0 ? 'au rez-de-chaussée' : `à l’étage ${level}`}` };
+      return { kind: leg.exit.kind, distance: 0, text: floorChangeText(leg.exit, floorAfter(this.route.legs, this.legIndex)) };
     }
     // Next turn on this leg
     for (let i = 1; i < leg.points.length - 1; i++) {
@@ -303,6 +301,32 @@ export class RouteFollower {
     }
     return { kind: 'arrive', distance: ahead, text: `Destination dans ${Math.max(1, Math.round(ahead))} m` };
   }
+}
+
+/**
+ * floorChangeText
+ * ---------------
+ * @param {{kind:string}} exit – The stairs or the lift.
+ * @param {number} level – The floor to go to.
+ * @returns {string} « Prenez l’escalier jusqu’à l’étage 1 ».
+ */
+export function floorChangeText(exit, level) {
+  const verb = exit.kind === 'lift' ? 'Prenez l’ascenseur' : 'Prenez l’escalier';
+  return `${verb} jusqu’${level === 0 ? 'au rez-de-chaussée' : `à l’étage ${level}`}`;
+}
+
+/**
+ * floorAfter
+ * ----------
+ * @param {Object[]} legs – The route's legs.
+ * @param {number} i – A leg that ends at stairs or at a lift.
+ * @returns {number} The floor they lead to; the floors only crossed between
+ *          two flights (`landing`, guidance/stair-route.mjs) are not named.
+ */
+export function floorAfter(legs, i) {
+  let k = i + 1;
+  while (legs[k].landing && legs[k + 1]) k++;
+  return legs[k].level;
 }
 
 function lowerFirst(text) {

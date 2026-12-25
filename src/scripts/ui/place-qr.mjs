@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-10
- * Version      : 4.5.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (a warning when a phone cannot open the address of the QR)
  * Description  : « QR du départ » : the QR code of any place of the building,
  *                drawn on screen (or printed) from the start chosen in the
  *                app. It encodes a link `…/?depart=ID[&destination=ID]`, so
@@ -18,7 +18,7 @@
  */
 
 import qrcode from 'qrcode-generator';
-import { placeLink } from '../core/place-link.mjs';
+import { placeLink, addressWarning } from '../core/place-link.mjs';
 
 export { placeLink, readPlaceQr } from '../core/place-link.mjs';
 
@@ -57,6 +57,9 @@ export class PlaceQrSheet {
     $('#place-qr-level').textContent = this.levelName(place.level);
     $('#place-qr-trip').textContent = destination ? `Destination incluse : ${destination.name}` : 'Sans destination (à choisir sur le téléphone)';
     $('#place-qr-url').textContent = url;
+    const warning = $('#place-qr-warning');
+    warning.textContent = addressWarning(location.href);
+    warning.hidden = !warning.textContent;
     this.url = url;
     for (const element of this.inertWhileOpen) element.inert = true;
     this.sheet.inert = false;

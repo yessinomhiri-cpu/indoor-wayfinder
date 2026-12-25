@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
- * Version      : 5.0.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0
  * Description  : Node tests of the phone's requests to the PC
  *                (link/phone-requests.mjs): what a scanned QR card sends,
  *                the resends until the answer (MQTT QoS 0 may lose one),
@@ -19,7 +19,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RequestRetry, RepeatReplies, ConfirmTap, checkpointMessage, requestKind, checkpointReplyText, giveUpText,
-  RETRY_EVERY_MS, RETRY_TRIES, CONFIRM_WITHIN_MS, REPLY_KEPT_MS
+  RETRY_EVERY_MS, RETRY_TRIES, TRIP_TRIES, CONFIRM_WITHIN_MS, REPLY_KEPT_MS
 } from '../link/phone-requests.mjs';
 import { withGlobals } from './fake-dom.mjs';
 
@@ -38,6 +38,7 @@ test('checkpointMessage: a printed card or a place link; never a web link, the p
 test('requestKind: a request and its answers belong together', () => {
   for (const t of ['checkpoint', 'checkpoint-ok', 'checkpoint-unknown']) assert.equal(requestKind({ t }), 'checkpoint');
   for (const t of ['emergency', 'emergency-route', 'emergency-none']) assert.equal(requestKind({ t }), 'emergency');
+  for (const t of ['trip', 'trip-ok']) assert.equal(requestKind({ t }), 'trip');
   assert.equal(requestKind({ t: 'pose' }), null);
   assert.equal(requestKind(null), null);
 });
@@ -73,6 +74,27 @@ test('RequestRetry: sent at once and every 2.5 s until the answer; given up afte
     // A late evacuation route is still better than none (taken once)
     assert.deepEqual(retry.answered({ t: 'emergency-route', id: 2, exit: 'Entrée principale', distance: 142 }), emergency);
     assert.equal(retry.answered({ t: 'emergency-route', id: 2, exit: 'Entrée principale', distance: 142 }), null);
+  } finally {
+    t.mock.timers.reset();
+  }
+});
+
+test('RequestRetry: a trip is tried longer than a scan, and says what to do when it is given up', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const sent = [];
+    const given = [];
+    const retry = new RequestRetry({ send: (message) => { sent.push(message); return true; }, onGiveUp: (message) => given.push(message) });
+    const trip = retry.start({ t: 'trip', start: 'ACCUEIL', destination: 'B2-05' }, { tries: TRIP_TRIES });
+    const scan = retry.start({ t: 'checkpoint', code: 'BUVETTE' });
+    for (let i = 0; i < RETRY_TRIES; i++) t.mock.timers.tick(RETRY_EVERY_MS);
+    assert.deepEqual(given, [scan], 'the scan is given up, the trip goes on');
+    for (let i = RETRY_TRIES; i < TRIP_TRIES; i++) t.mock.timers.tick(RETRY_EVERY_MS);
+    assert.deepEqual(given, [scan, trip]);
+    assert.equal(sent.filter((message) => message.t === 'trip').length, TRIP_TRIES);
+    assert.match(giveUpText(trip), /gardez sa page ouverte.*repart dès qu’il répond/);
+    // The next choice is a new request
+    assert.equal(retry.start({ t: 'trip', start: 'ACCUEIL' }).id, trip.id + 2);
   } finally {
     t.mock.timers.reset();
   }

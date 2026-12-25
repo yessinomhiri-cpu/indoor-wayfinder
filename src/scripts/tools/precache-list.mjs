@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
- * Version      : 5.0.0
+ * Modified     : 2026-12-25
+ * Version      : 5.1.0 (the hash does not count the line endings)
  * Description  : What the Service Worker precaches, computed from the files
  *                actually present in src/ (Node only): the app-shell list,
  *                and a short SHA-256 of their contents that names the
@@ -31,6 +31,9 @@ export const SKIP_DIRS = new Set(['tests', 'tools', 'screenshots']);
 
 /** File types of the app shell. */
 const KEEP = /\.(html|webmanifest|css|mjs|json|png|svg|webp|gltf)$/;
+
+/** The ones that are not text: hashed byte for byte. */
+const BINARY = /\.(png|webp)$/;
 
 /**
  * listAppFiles
@@ -57,6 +60,8 @@ export function listAppFiles(root = WEB_ROOT) {
 /**
  * shellHash
  * ---------
+ * The line endings of the text files do not count: Git stores LF, a working
+ * copy on Windows may hold CRLF, and both must name the same cache.
  * @param {string[]} files – From listAppFiles().
  * @param {string} [root]
  * @returns {string} 10 hexadecimal digits of the SHA-256 of names + contents.
@@ -64,9 +69,10 @@ export function listAppFiles(root = WEB_ROOT) {
 export function shellHash(files, root = WEB_ROOT) {
   const hash = createHash('sha256');
   for (const file of files) {
+    const content = readFileSync(join(root, file));
     hash.update(file);
     hash.update('\0');
-    hash.update(readFileSync(join(root, file)));
+    hash.update(BINARY.test(file) ? content : content.toString('utf8').replaceAll('\r\n', '\n'));
     hash.update('\0');
   }
   return hash.digest('hex').slice(0, 10);
