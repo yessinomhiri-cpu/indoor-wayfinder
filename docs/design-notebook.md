@@ -1,6 +1,6 @@
 # Design notebook — Indoor Wayfinder
 
-**Version :** 5.1.0
+**Version :** 5.1.1
 **Mise à jour :** 25 décembre 2026
 **Cahier des charges :** v1.0 — 24 octobre 2026 (périmètre élargi à la demande du superviseur : campus SUP'COM complet, plusieurs étages, boussole, GPS extérieur, rendu WebGPU ; v4 : visite 3D immersive pilotée par l'utilisateur, arborescence imposée, boucle d'animation explicite, code générique pour tout bâtiment, états des portes et des ascenseurs)
 **v5 (sprints 8 à 13, améliorations de l'équipe avec les seules technologies du cahier des charges) :** patrons Observer, Façade et Commande dans le code, sortie de secours, cartes QR du trajet et à imprimer, visite de plusieurs lieux, dernière position, PWA installable et hors ligne, recherche tolérante, en-têtes et version vérifiés ; aucune décision du superviseur n'est changée
@@ -354,7 +354,8 @@ Vercel est le déploiement actif. GitHub Pages est demandé par le cahier des
 charges : le workflow `.github/workflows/pages.yml` lance `npm test` puis
 publie `src/` tel quel à chaque push sur `main`. Il reste au propriétaire
 du dépôt (accès admin) à choisir **GitHub Actions** dans Settings → Pages ;
-le workflow n'a pas encore tourné. Le cache hors ligne porte la version et
+le workflow fait tourner les tests, la publication attend ce choix
+(le site est en ligne sur Vercel). Le cache hors ligne porte la version et
 une empreinte des fichiers (`npm run precache`) : un déploiement ne mélange
 jamais deux versions.
 
@@ -462,6 +463,7 @@ jamais deux versions.
 | 12 | PWA : installation, page hors ligne, raccourci « Scanner » ; recherche tolérante ; en-têtes vérifiés ; workflow GitHub Pages | ✅ 338 tests, 🟡 essai sur le téléphone, workflow à lancer |
 | 13 | Documents à jour, version 5.0.0, contrôle de version (`npm run check-release`) | ✅ 344 tests |
 | 14 | Version 5.1.0 : liaison par deux relais, QR d'abord, trajet choisi sur le téléphone, personnage qui marche et monte les escaliers, sens des escaliers | ✅ 400 tests, 🟡 essai sur le téléphone dans le bâtiment |
+| – | Version 5.1.1 : revue complète de la v5.1.0 ; première personne par défaut sur le PC, fin de la sortie de secours, retour à une version précédente | ✅ 403 tests, 🟡 essai sur le téléphone dans le bâtiment |
 
 ## 12. Livrables
 

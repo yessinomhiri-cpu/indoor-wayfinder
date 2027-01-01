@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
- * Version      : 5.0.0 (EvacuateCommand: the way out, one step to undo)
+ * Modified     : 2027-01-02
+ * Version      : 5.1.1 (EvacuateCommand: the way out, one step to undo)
  * Description  : Command pattern of the specification. Every choice of the
  *                user that changes the trip is an object with execute() and
  *                undo(): choosing a destination, setting the start (QR code,
@@ -142,13 +142,24 @@ function placeName(navigation, placeId) {
  * « Où allez-vous ? »: the destination chosen in the list or by a link.
  */
 export class SelectDestinationCommand extends NavigationCommand {
-  constructor(navigation, placeId) {
-    super(navigation, `Destination : ${placeName(navigation, placeId)}`, ['destinationId']);
+  /**
+   * @param {NavigationService} navigation
+   * @param {string} placeId
+   * @param {Object} [options]
+   * @param {string|null} [options.strategyId] – Strategy to go back to with
+   *        it (an ordinary trip chosen after an evacuation): one step of the
+   *        history.
+   */
+  constructor(navigation, placeId, { strategyId = null } = {}) {
+    super(navigation, `Destination : ${placeName(navigation, placeId)}`, strategyId ? ['destinationId', 'strategyId'] : ['destinationId']);
     this.placeId = placeId;
+    this.strategyId = strategyId;
   }
 
   apply() {
-    return Boolean(this.navigation.selectDestination(this.placeId));
+    const chosen = Boolean(this.navigation.selectDestination(this.placeId));
+    const changed = this.strategyId ? this.navigation.setStrategy(this.strategyId) : false;
+    return chosen || changed;
   }
 }
 
@@ -204,12 +215,21 @@ export class ChangeStrategyCommand extends NavigationCommand {
  * The destination is cleared (the start is kept).
  */
 export class CancelRouteCommand extends NavigationCommand {
-  constructor(navigation) {
-    super(navigation, 'Itinéraire effacé', ['destinationId']);
+  /**
+   * @param {NavigationService} navigation
+   * @param {Object} [options]
+   * @param {string|null} [options.strategyId] – Strategy to go back to (end
+   *        of an evacuation).
+   */
+  constructor(navigation, { strategyId = null } = {}) {
+    super(navigation, 'Itinéraire effacé', strategyId ? ['destinationId', 'strategyId'] : ['destinationId']);
+    this.strategyId = strategyId;
   }
 
   apply() {
-    return this.navigation.clearDestination();
+    const cleared = this.navigation.clearDestination();
+    const changed = this.strategyId ? this.navigation.setStrategy(this.strategyId) : false;
+    return cleared || changed;
   }
 }
 

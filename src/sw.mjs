@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Author       : Oussema Harrabi
  * Created      : 2026-11-05
- * Modified     : 2026-12-25
- * Version      : 5.1.0 (the modules of the trip chosen on the phone and of the figure; offline.html for a page not kept on the device, by a redirect, with the page asked for, never a loop; the printable QR cards page and the visit of several places kept offline; the glTF loader of the guide arrow model kept offline; cache named after a hash of the files, fresh files on install; place QR modules; each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
+ * Modified     : 2027-01-02
+ * Version      : 5.1.1 (the modules of the trip chosen on the phone and of the figure; offline.html for a page not kept on the device, by a redirect, with the page asked for, never a loop; the printable QR cards page and the visit of several places kept offline; the glTF loader of the guide arrow model kept offline; cache named after a hash of the files, fresh files on install; place QR modules; each page cached under its own path; stairs modules; module worker, generated APP_SHELL; routes through doors; cut-away interior modules; SUP'COM exterior modules; Campus exterior view; no forced reload; guidance UI; camera mode; guide arrow HUD; diagnostic AR WebGPU; offline shell, SUP'COM campus, Three.js r187 WebGPU)
  * Description  : Service Worker for the Indoor Wayfinder PWA. Precaches the
  *                app shell, the SUP'COM campus data and the pinned Three.js
  *                WebGPU build, serves navigations
@@ -15,10 +15,10 @@
  * ==========================================================================
  */
 
-const APP_VERSION = '5.1.0';
+const APP_VERSION = '5.1.1';
 /** Hash of the app-shell files, written by `npm run precache`: any changed
  *  file names a new cache, so an update never mixes two deployments. */
-const SHELL_VERSION = 'a4d035417d';
+const SHELL_VERSION = '5c2c6598df';
 const CACHE_NAME = `indoor-wayfinder-v${APP_VERSION}-${SHELL_VERSION}`;
 const SCOPE_URL = self.registration.scope;
 /** Shown without network for a page that is not kept on the device. */
@@ -48,6 +48,7 @@ const APP_SHELL = [
   new URL('scripts/app/navigation-service.mjs', SCOPE_URL).href,
   new URL('scripts/app/offline-page.mjs', SCOPE_URL).href,
   new URL('scripts/app/pwa.mjs', SCOPE_URL).href,
+  new URL('scripts/app/startup-recovery.mjs', SCOPE_URL).href,
   new URL('scripts/core/access.mjs', SCOPE_URL).href,
   new URL('scripts/core/auto-locate.mjs', SCOPE_URL).href,
   new URL('scripts/core/building-loader.mjs', SCOPE_URL).href,
@@ -170,6 +171,7 @@ const CDN_ASSETS = [
   'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js',
   'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/loaders/GLTFLoader.js',
   'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/utils/BufferGeometryUtils.js',
+  'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/utils/SkeletonUtils.js',
   'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm',
   'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm'
 ];

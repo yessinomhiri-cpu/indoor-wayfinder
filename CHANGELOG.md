@@ -3,6 +3,41 @@
 All notable changes to Indoor Wayfinder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.1.1] - 2027-01-02
+
+**The PC in first person again, and the faults found by a full review of 5.1.0.**
+No new library and no new service.
+
+### Changed
+
+- **The PC's 3D view goes into the walker's eyes** once the phone is
+  calibrated, as up to 4.7.1: what the phone sees, in the model. The figure
+  seen from behind stays one click away (*Voir le personnage*).
+
+### Fixed
+
+- « Sortie de secours » never ended: after another destination was chosen,
+  the next QR code scanned led to an exit again. Another destination, or ✕,
+  ends it; one « Annuler » gives it back.
+- Going back to an earlier version left the first page opened on « Application
+  interrompue » (the page of one version with the modules of the other): it
+  loads again by itself once its files are there
+  (`src/scripts/app/startup-recovery.mjs`), the phone page too.
+- Camera mode: reading the destination's own card goes back to the map, where
+  « Vous êtes arrivé » shows; the arrow stayed on its last direction.
+- Phone link: the same start chosen again after an arrival starts the walk
+  over; a phone page loaded again no longer gets the answers of the page
+  before it.
+- `SkeletonUtils.js`, imported by the glTF loader, is kept offline: the arrow
+  model also loads when the first AR guidance starts without a network.
+- `npm test` on Windows: `.gitattributes` keeps the line endings of
+  `arrow.gltf`, which a test compares byte for byte.
+
+### Known issue
+
+- A phone held more than about 0.6 m lower than at the start, close to a
+  staircase, may be placed on it.
+
 ## [5.1.0] - 2026-12-25
 
 **Scan, choose your trip on the phone, and see yourself walk on the PC.**

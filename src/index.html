@@ -6,8 +6,8 @@
   Team         : SUP'COM SIA – Indoor Wayfinder
   Authors      : Amin, Yassine, Oussema
   Created      : 2026-11-04
-  Modified     : 2026-12-25
-  Version      : 5.1.0 (menu: « Relier un téléphone », no trip needed, and a warning beside the QR when a phone cannot open its address; the walk: the figure or the view through its eyes; « Chargement en cours… » on a slow start; menu: « Installer l’application » once the browser offers it; the « Hors ligne » tag by the network dot; menu: « Visite de plusieurs lieux », 2 to 6 places in the shortest order, the route card shows the stage and the stops ahead; « Cartes QR à imprimer » (qr-cards.html); dock: the last position kept on the device, « Continuer » / « Rescanner »; route card: the route told by its QR cards and the next card to scan; camera mode: the next card, read by the camera itself; « Sortie de secours » on the map, in the camera mode and in AR; the phone's AR start never stalls; Scanner reads door plaques; phone link: AR guidance arrow; « QR du départ » sheet and icon button, phone link sheet; full-screen shell: search bar, map rail, bottom dock, first-person walk)
+  Modified     : 2027-01-02
+  Version      : 5.1.1 (menu: « Relier un téléphone », no trip needed, and a warning beside the QR when a phone cannot open its address; the walk: the figure or the view through its eyes; « Chargement en cours… » on a slow start; menu: « Installer l’application » once the browser offers it; the « Hors ligne » tag by the network dot; menu: « Visite de plusieurs lieux », 2 to 6 places in the shortest order, the route card shows the stage and the stops ahead; « Cartes QR à imprimer » (qr-cards.html); dock: the last position kept on the device, « Continuer » / « Rescanner »; route card: the route told by its QR cards and the next card to scan; camera mode: the next card, read by the camera itself; « Sortie de secours » on the map, in the camera mode and in AR; the phone's AR start never stalls; Scanner reads door plaques; phone link: AR guidance arrow; « QR du départ » sheet and icon button, phone link sheet; full-screen shell: search bar, map rail, bottom dock, first-person walk)
   Description  : Application shell. The WebGPU view fills the screen; the
                  interface floats over it and stays small:
                    - top: search bar ("Où allez-vous ?"), the red
@@ -100,7 +100,7 @@
               <div id="walk-sub" class="walk-sub"></div>
             </div>
           </div>
-          <button id="btn-walk-view" class="walk-view" type="button">👁 Voir par ses yeux</button>
+          <button id="btn-walk-view" class="walk-view" type="button">🧍 Voir le personnage</button>
           <button id="btn-walk-close" class="round-btn walk-close" type="button" aria-label="Quitter la visite 3D">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
@@ -116,7 +116,7 @@
           <div id="walk-connector-title" class="walk-connector-title">Escalier</div>
           <div id="walk-connector-levels" class="walk-connector-levels"></div>
         </div>
-        <div id="walk-follow" class="walk-follow" aria-live="polite">📱 Le personnage avance avec le téléphone</div>
+        <div id="walk-follow" class="walk-follow" aria-live="polite">📱 La vue suit le téléphone en réalité augmentée</div>
         <div id="walk-help" class="walk-help">
           <span><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher</span>
           <span><kbd>Maj</kbd> courir</span>

@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-13
- * Modified     : 2026-12-13
- * Version      : 5.0.0
+ * Modified     : 2027-01-02
+ * Version      : 5.1.1
  * Description  : Node tests of the Command pattern (core/commands.mjs):
  *                the history (undo, redo, limit, actions kept out), the
  *                navigation commands on the real SUP'COM building, and the
@@ -244,4 +244,24 @@ test('shortcuts: Ctrl+Z undo, Ctrl+Y and Ctrl+Shift+Z redo, never in a text fiel
   assert.equal(isEditableTarget({ tagName: 'DIV', isContentEditable: true }), true);
   assert.equal(isEditableTarget({ tagName: 'BUTTON' }), false);
   assert.equal(isEditableTarget(null), false);
+});
+
+test('navigation: another destination, or none, ends an evacuation in one step, undone in one', () => {
+  for (const command of [
+    (navigation) => new SelectDestinationCommand(navigation, 'B2-05', { strategyId: STRATEGY.SHORTEST }),
+    (navigation) => new CancelRouteCommand(navigation, { strategyId: STRATEGY.SHORTEST })
+  ]) {
+    const navigation = new NavigationService({ buildingMap, router });
+    const history = new CommandHistory();
+    history.execute(new SetStartCommand(navigation, 'A2-05', 'qr'));
+    navigation.selectDestination('ACCUEIL');
+    navigation.setStrategy(STRATEGY.EVACUATION);
+    assert.equal(history.execute(command(navigation)), true);
+    assert.equal(navigation.strategyId, STRATEGY.SHORTEST);
+    history.undo();
+    assert.equal(navigation.strategyId, STRATEGY.EVACUATION);
+    assert.equal(navigation.destinationId, 'ACCUEIL');
+    history.redo();
+    assert.equal(navigation.strategyId, STRATEGY.SHORTEST);
+  }
 });

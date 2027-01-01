@@ -4,7 +4,7 @@
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
 **Version :** 2.9 — Évaluation SUP'COM (2026/2027)
-**Dernière mise à jour :** 25 décembre 2026 (v5.1.0)
+**Dernière mise à jour :** 2 janvier 2027 (v5.1.1)
 
 ---
 
@@ -83,7 +83,7 @@ Tout asset tri-dimensionnel ou visuel importé doit être consigné ci-dessous.
     *   **Licence :** Aucune licence explicite fournie ; **aucune réutilisation** de leur code, géométrie ou texture
     *   **Modifications apportées par l'équipe :** Adaptation du **langage visuel** uniquement (tours circulaires, bandeaux de fenêtres, éclairage nocturne, place, palmiers, portail) avec des primitives Three.js originales, à partir des plans SUP'COM et d'OpenStreetMap déjà documentés ci-dessus — utilisé pour la vue Campus v3.6.0 ; en v3.7.0, seule la présence de l'arche et des tours a servi de recoupement, la maquette suivant la vidéo officielle
 
-*   **Asset :** Flèche de navigation AR, réticule et chevrons au sol (`createArrow()` et géométries dans `src/scripts/xr/ar-session.mjs`)
+*   **Asset :** Flèche de navigation AR, réticule et chevrons au sol (`createTurnArrow()`, `createGuideArrow()` et géométries dans `src/scripts/xr/ar-session.mjs`)
     *   **Source originale :** Aucune URL externe — formes 2D (`THREE.Shape`) extrudées avec `ExtrudeGeometry` / `ShapeGeometry`, anneau `RingGeometry`
     *   **Auteur / Créateur :** Équipe Indoor Wayfinder
     *   **Licence :** Code du projet
@@ -171,7 +171,7 @@ Rappel : L'usage des versions "latest" depuis les CDN est proscrit.
     *   **Version fixée :** 0.187.0 (r187)
     *   **Licence :** MIT (même dépôt Three.js)
     *   **Lien CDN de référence :** https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/
-    *   **Rôle dans le projet :** Chemin d'import `three/addons/` des modules complémentaires de Three.js r187. Depuis la v5.0.0 : `GLTFLoader` (`examples/jsm/loaders/GLTFLoader.js`), qui importe lui-même `BufferGeometryUtils` (`examples/jsm/utils/BufferGeometryUtils.js`), charge à la demande la flèche `src/assets/models/arrow.gltf` (`src/scripts/xr/arrow-model.mjs`) ; les deux fichiers sont mis en cache par `src/sw.mjs`
+    *   **Rôle dans le projet :** Chemin d'import `three/addons/` des modules complémentaires de Three.js r187. Depuis la v5.0.0 : `GLTFLoader` (`examples/jsm/loaders/GLTFLoader.js`), qui importe lui-même `BufferGeometryUtils` et `SkeletonUtils` (`examples/jsm/utils/`), charge à la demande la flèche `src/assets/models/arrow.gltf` (`src/scripts/xr/arrow-model.mjs`) ; les trois fichiers sont mis en cache par `src/sw.mjs`
 
 *   **Bibliothèque :** jsQR
     *   **Version fixée :** 1.4.0
@@ -201,7 +201,7 @@ Rappel : L'usage des versions "latest" depuis les CDN est proscrit.
     *   **Lien CDN de référence :** https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js (import map de `src/index.html`)
 
 *   **Service externe :** Brokers MQTT publics (relais du lien téléphone ↔ PC)
-    *   **Version fixée :** MQTT 3.1.1 sur WebSocket TLS — `wss://broker.emqx.io:8084/mqtt` (EMQX, service public gratuit), repli `wss://broker.hivemq.com:8884/mqtt` (HiveMQ, service public gratuit)
+    *   **Version fixée :** MQTT 3.1.1 sur WebSocket TLS — `wss://broker.emqx.io:8084/mqtt` (EMQX, service public gratuit) et `wss://broker.hivemq.com:8884/mqtt` (HiveMQ, service public gratuit), les deux à la fois depuis la v5.1.0
     *   **Lien CDN de référence :** Sans objet (aucun code chargé : le client MQTT est écrit dans `src/scripts/link/mqtt-socket.mjs`)
     *   **Rôle dans le projet :** Relayer en temps réel la pose WebXR du téléphone vers le PC et les consignes du PC vers le téléphone (`src/scripts/link/phone-link.mjs`) ; seuls des nombres (position, orientation, cap) et de courts textes de guidage transitent, sur un sujet propre à un code de salle aléatoire ; aucune donnée personnelle
 
@@ -218,7 +218,7 @@ Rappel : L'usage des versions "latest" depuis les CDN est proscrit.
 *   **Service externe :** GitHub Pages et GitHub Actions (publication du site, v5.0.0)
     *   **Version fixée :** actions officielles de GitHub, versions majeures fixées : `actions/checkout@v5`, `actions/setup-node@v5` (Node 26), `actions/configure-pages@v5`, `actions/upload-pages-artifact@v4`, `actions/deploy-pages@v4`
     *   **Lien CDN de référence :** Sans objet (rien n'est chargé par l'application)
-    *   **Rôle dans le projet :** `.github/workflows/pages.yml` lance `npm test` puis publie `src/` sur GitHub Pages, hébergement demandé par le cahier des charges ; à activer par le propriétaire du dépôt (Settings → Pages → GitHub Actions) ; pas encore lancé
+    *   **Rôle dans le projet :** `.github/workflows/pages.yml` lance `npm test` puis publie `src/` sur GitHub Pages, hébergement demandé par le cahier des charges ; à activer par le propriétaire du dépôt (Settings → Pages → GitHub Actions) ; les tests y tournent à chaque push, la publication attend cette activation. Le site est hébergé en attendant par **Vercel** (https://indoor-wayfinder-lyart.vercel.app, offre gratuite, fichiers statiques de `src/`)
 
 ---
 
@@ -256,7 +256,7 @@ Si un extrait tiers est ajouté plus tard, il devra être consigné ici avec le 
 
 L'utilisation d'IA est un outil de complétion. Elle doit être documentée et maîtrisée.
 
-**Outils utilisés par l'équipe :** Claude (Anthropic ; pour les sprints 8 à 13, Claude Code avec le modèle Claude Opus 5.5), Antigravity, OMP (agent de codage), GitHub Copilot (PR #22 et #23, voir plus bas). Aucun autre assistant IA n'est utilisé pour le code du dépôt à ce jour.
+**Outils utilisés par l'équipe :** Claude (Anthropic ; pour les sprints 8 à 13, Claude Code avec le modèle Claude Opus 5.5 ; pour le sprint 14 et la v5.1.1, Claude Opus 5.6), Antigravity, OMP (agent de codage), GitHub Copilot (PR #22 et #23, voir plus bas). Aucun autre assistant IA n'est utilisé pour le code du dépôt à ce jour.
 
 *   **Composant ou Shader concerné :** Shell PWA et design system (`src/index.html`)
     *   **Prompt ou usage principal :** Génération de la structure mobile-first, du système de design glassmorphism, des dialogues scanner/destination et des états d'accessibilité ; v3 : barre d'outils (étages, 3D/Plan, GPS, relevé), rose des vents, panneau de relevé
@@ -410,6 +410,10 @@ L'utilisation d'IA est un outil de complétion. Elle doit être documentée et m
 *   **Composant ou Shader concerné :** Téléphone relié v5.1.0 — sprint 14 (`src/scripts/link/phone-link.mjs`, `message-filter.mjs`, `phone-trip.mjs`, `src/scripts/ui/place-picker.mjs`, `phone-trip-panel.mjs`, `phone-pairing.mjs`, `src/scripts/guidance/figure-view.mjs`, `stair-route.mjs`, `src/scripts/core/router.mjs` — `avoid`, `src/scripts/core/stairwells.mjs` — sens des escaliers, `src/scripts/render/immersive/immersive-view.mjs`, `start-avatar.mjs`, `src/scripts/app/fresh-page.mjs`, `boot-guard.mjs`, `src/scripts/tools/precache-list.mjs` — empreinte sans les fins de ligne, `src/phone.html`, `src/index.html`)
     *   **Prompt ou usage principal :** Claude (Anthropic, Claude Code) : essai complet de la v5.0.0 avec deux navigateurs, puis correction — les deux relais publics à la fois (appairage bloqué quand les serveurs d'un relais ne se parlent plus), QR sans trajet choisi d'avance, départ et destination choisis sur le téléphone, personnage qui marche et monte les escaliers avec le téléphone, itinéraire par les vraies marches, deux escaliers remis dans le bon sens d'après les murs des plans, avis « Chargement en cours… »
     *   **Axe de vérification appliqué par l'étudiant :** Vérifications lancées pendant la session : 400 tests Node ; scénario complet avec deux Chrome et les vrais relais (QR lu à l’écran, trajet choisi sur le téléphone, escalier monté, second trajet ; personnage 0,06 s derrière le téléphone, écart moyen 0,07 m) ; captures regardées ; **essai sur un vrai téléphone, sens des escaliers dans le bâtiment et relecture par l'équipe à faire**
+
+*   **Composant ou Shader concerné :** Revue et corrections v5.1.1 (`src/scripts/render/immersive/immersive-view.mjs` et `src/index.html` — première personne par défaut, `src/scripts/core/commands.mjs` et `src/scripts/app/app.mjs` — fin de la sortie de secours, arrivée en mode caméra, même trajet rechoisi, `src/scripts/ui/phone-pairing.mjs` — réponses gardées, `src/scripts/app/startup-recovery.mjs`, `boot-guard.mjs`, `src/scripts/xr/phone-companion.mjs` — retour à une version précédente, `src/sw.mjs`, `.gitattributes`)
+    *   **Prompt ou usage principal :** Claude (Anthropic, Claude Code, modèle Claude Opus 5.6) : à la demande de l'équipe, comparaison de la v4.7.1 et de la v5.1.0 entre elles, avec le cahier des charges et avec les consignes du professeur, puis correction des écarts trouvés
+    *   **Axe de vérification appliqué par l'étudiant :** Vérifications lancées pendant la session : 403 tests Node ; Chrome : sortie de secours puis autre destination, arrivée en mode caméra, mise à jour depuis la v4.7.1 et retour à la v4.7.1 ; lien téléphone simulé pour les autres corrections ; **essai sur un vrai téléphone et relecture du code par l'équipe à faire**
 
 ---
 
