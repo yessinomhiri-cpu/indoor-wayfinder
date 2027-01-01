@@ -1,0 +1,2 @@
+# Same bytes on every computer (a test compares this file)
+*.gltf text eol=lf

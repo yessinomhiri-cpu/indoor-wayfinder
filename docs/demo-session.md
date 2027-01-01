@@ -1,6 +1,6 @@
 # Essai en séance : du bureau A2-05 à une salle de l'étage 2
 
-**Version :** 5.1.0 · **Public :** le professeur (essai libre) et l'équipe (préparation)
+**Version :** 5.1.1 · **Public :** le professeur (essai libre) et l'équipe (préparation)
 
 Un vrai trajet, que le professeur peut faire seul : départ de **son bureau
 (A2-05)**, arrivée dans une salle du **même étage**. Le PC reste au bureau et
@@ -73,8 +73,8 @@ bureau, destination choisie, prêt pour **Guidage**.
    passe de « Bougez doucement le téléphone… » à **Je suis au départ —
    auto dans 3 s**. Le toucher, ou attendre : le départ se fait seul
    (v4.7.1 ; au plus ~9 s après le démarrage, même si le sol n'est pas
-   vu). Sur le PC, le personnage se met à marcher, vu de dos ;
-   **👁 Voir par ses yeux** montre ce qu'il voit (v5.1.0).
+   vu). Sur le PC, la vue passe en **première personne** et suit le
+   téléphone ; **🧍 Voir le personnage** le montre de dos (v5.1.1).
    Si « Le PC ne répond pas » : la page du PC doit rester ouverte et
    visible (pas en veille), puis toucher le bouton à nouveau.
 6. **Marcher** normalement, téléphone devant soi. Sur la caméra : la

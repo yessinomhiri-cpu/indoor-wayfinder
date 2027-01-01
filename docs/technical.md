@@ -1,6 +1,6 @@
 # Documentation technique — Indoor Wayfinder
 
-**Version :** 5.1.0 — téléphone relié : QR d'abord, trajet choisi sur le téléphone, personnage qui marche dans la vue 3D, deux relais à la fois (§ 14) ; 5.0.0 — patrons du cahier des charges dans le code (Observer, Façade `NavigationService`, Commande), sortie de secours, cartes QR du trajet et à imprimer, visite de plusieurs lieux, dernière position, PWA installable et hors ligne, recherche tolérante, en-têtes et version vérifiés (§ 13) ; 4.3.0 — escaliers praticables, portes ajustées aux murs ; portes fermées qui s'ouvrent à l'approche, arrivée à la porte, navigation fiabilisée ; arborescence du superviseur, boucle d'animation, bâtiments génériques, états des portes, visite 3D à la première personne, intérieurs meublés, interface reconstruite
+**Version :** 5.1.1 — première personne par défaut sur le PC ; 5.1.0 — téléphone relié : QR d'abord, trajet choisi sur le téléphone, personnage qui marche dans la vue 3D, deux relais à la fois (§ 14) ; 5.0.0 — patrons du cahier des charges dans le code (Observer, Façade `NavigationService`, Commande), sortie de secours, cartes QR du trajet et à imprimer, visite de plusieurs lieux, dernière position, PWA installable et hors ligne, recherche tolérante, en-têtes et version vérifiés (§ 13) ; 4.3.0 — escaliers praticables, portes ajustées aux murs ; portes fermées qui s'ouvrent à l'approche, arrivée à la porte, navigation fiabilisée ; arborescence du superviseur, boucle d'animation, bâtiments génériques, états des portes, visite 3D à la première personne, intérieurs meublés, interface reconstruite
 **Équipe :** Yassine Mhiri, Oussema Harrabi, Amin Jarbaoui
 **Superviseur :** Mohamed-Becha Kaâniche — INDP3-SIA 26-27
 
@@ -21,7 +21,7 @@ augmentée WebXR orienté par la boussole.
 | Localisation | QR (`getUserMedia` + `BarcodeDetector` / jsQR 1.4.0), GPS extérieur (Geolocation) |
 | Orientation | DeviceOrientation absolu (`deviceorientationabsolute`) |
 | Données | `src/assets/buildings/<id>/` : profil `building.json` + plan `map.json` généré par `src/scripts/tools/import-plans.mjs` (`npm run import-plans`) |
-| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v5.1.0-<empreinte>` (empreinte des fichiers, `npm run precache`), page `src/offline.html` |
+| Hors ligne | Service Worker `src/sw.mjs` (module), cache `indoor-wayfinder-v5.1.1-<empreinte>` (empreinte des fichiers, `npm run precache`), page `src/offline.html` |
 | Installation | Manifeste (raccourcis « Sortie de secours » et « Scanner »), `beforeinstallprompt` gardé pour le menu |
 | Stockage local | `localStorage` : dernière position (12 h au plus), voix, états du bâtiment, relevés |
 | Patrons | Observer (`core/observable.mjs`), Strategy (`core/strategies.mjs`), Façade (`app/navigation-service.mjs`), Commande (`core/commands.mjs`) |
@@ -448,7 +448,7 @@ paquets testé en Node). Deux sujets par salle :
 | `ready` | PC → téléphone | départ (nom, étage), destination, itinéraire ou raison |
 | `trip` | téléphone → PC | départ et destination choisis sur le téléphone (v5.1.0) |
 | `trip-ok` | PC → téléphone | le trajet retenu par le PC, sa longueur (v5.1.0) |
-| `pose` | téléphone → PC, 15/s | position `p` (m) et orientation `q` du `XRViewerPose` |
+| `pose` | téléphone → PC, 10/s | position `p` (m) et orientation `q` du `XRViewerPose` |
 | `calibrate` | téléphone → PC | pose au départ + cap boussole (ou `null`) |
 | `calibrated` | PC → téléphone | source du calage |
 | `status` | PC → téléphone, 2/s | consigne, salle, étage, distance restante, arrivée ; `closed` : la visite est fermée sur le PC, la liaison reste |
@@ -914,8 +914,9 @@ recharge une fois.
 - `FigureCamera` : la caméra reste 3,4 m derrière le personnage, au-dessus
   de l'épaule droite. Ce qui passe entre les deux (mur, porte, dalle, volée)
   est coupé par le plan proche de la caméra ; le reste laisse voir sa
-  silhouette : il ne quitte jamais l'écran. *Voir par ses yeux* garde la vue
-  à la première personne ;
+  silhouette : il ne quitte jamais l'écran. Depuis la v5.1.1 la
+  vue à la première personne est celle par défaut (`ImmersiveView.eyes`) ;
+  *Voir le personnage* donne celle-ci ;
 - `standOnStairs` : dans un escalier, la hauteur du téléphone dit la marche,
   que le téléphone mesure bien, et sa position dit le côté du palier.
 

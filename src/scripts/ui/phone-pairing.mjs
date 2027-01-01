@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-25
- * Version      : 5.1.0 (the QR first: no trip needed, the phone chooses the start and the destination; the QR shown at once, both relays joined meanwhile; a warning when the page's address cannot work on a phone; QR checkpoints and emergency exit asked from the phone, answered once per request; link quality measured both ways; screen kept on while a phone is linked; the next QR card in the status; status carries the AR guide, sent at once when a step is reached; ar-started, tracking loss, relay lost / back)
+ * Modified     : 2027-01-02
+ * Version      : 5.1.1 (the QR first: no trip needed, the phone chooses the start and the destination; the QR shown at once, both relays joined meanwhile; a warning when the page's address cannot work on a phone; QR checkpoints and emergency exit asked from the phone, answered once per request; link quality measured both ways; screen kept on while a phone is linked; the next QR card in the status; status carries the AR guide, sent at once when a step is reached; ar-started, tracking loss, relay lost / back)
  * Description  : PC side of the phone ↔ PC link (« Relier un téléphone »):
  *                a sheet with a QR code (room code) that the phone scans to
  *                open phone.html; the steps (phone joined, trip chosen, AR
@@ -406,6 +406,8 @@ export class PhonePairing {
     const session = message.s ?? null;
     const repeated = this.joined && session === this.phoneSession;
     if (!repeated && this.calibration) this.#leftAr(); // the page was reloaded: its AR frame is gone
+    // Another page numbers its requests from 1 again: no old answer for them
+    if (session !== this.phoneSession) this.replies.clear();
     this.phoneSession = session;
     this.choosesTrip = message.choose === true;
     const facts = this.getTrip();

@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-04
- * Modified     : 2026-12-25
- * Version      : 5.1.0 (phone link: opened from the menu without a trip, the start and the destination chosen on the phone, the walk closed on the PC keeps the phone linked; « Installer l’application » in the menu, « prête hors ligne », the « Hors ligne » tag and the return of the network, « Scanner » home-screen shortcut (?scan=1), launch parameters applied once; « Visite de plusieurs lieux »: 2 to 6 places in the shortest order, each stop reached (QR card, AR or camera arrival) leads to the next one; the last position kept on the device: « Continuer » on the next visit, the way out from it; the route told by its QR cards on the route card; the camera mode reads the QR cards on the way and starts again from them; « Sortie de secours » on the map, from the home-screen shortcut (?urgence=1), in the camera mode, in AR and from the phone, by the nearest doorway; phone link: QR checkpoints and emergency exit from the phone, link quality, screen kept on while linked; NavigationService facade, Command pattern with « Annuler » / « Rétablir », Observer base class, screens split into ui/ modules; screen kept on again after the page was hidden; Dijkstra by default, ?astar for A*; start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
+ * Modified     : 2027-01-02
+ * Version      : 5.1.1 (phone link: opened from the menu without a trip, the start and the destination chosen on the phone, the walk closed on the PC keeps the phone linked; « Installer l’application » in the menu, « prête hors ligne », the « Hors ligne » tag and the return of the network, « Scanner » home-screen shortcut (?scan=1), launch parameters applied once; « Visite de plusieurs lieux »: 2 to 6 places in the shortest order, each stop reached (QR card, AR or camera arrival) leads to the next one; the last position kept on the device: « Continuer » on the next visit, the way out from it; the route told by its QR cards on the route card; the camera mode reads the QR cards on the way and starts again from them; « Sortie de secours » on the map, from the home-screen shortcut (?urgence=1), in the camera mode, in AR and from the phone, by the nearest doorway; phone link: QR checkpoints and emergency exit from the phone, link quality, screen kept on while linked; NavigationService facade, Command pattern with « Annuler » / « Rétablir », Observer base class, screens split into ui/ modules; screen kept on again after the page was hidden; Dijkstra by default, ?astar for A*; start by reading a door plaque in the Scanner; AR guidance arrow on the phone and the PC, steps reached; « QR du départ »: any start's QR, scanned links; phone ↔ PC link, doorway start; default start at the entrance, search focus; the user walks the building in first person; rebuilt UI; supervisor layout, animation loop, generic buildings, access states; routes through doors, clearer labels; daylight cut-away floors in 3D; opens on the Campus view; daylight SUP'COM exterior; guidance UI, voice, journey bar; camera mode; guide arrow HUD; diagnostic AR WebGPU; SUP'COM campus – WebGPU, multi-floor, compass, GPS)
  * Description  : Application controller. It wires the parts together and
  *                keeps no navigation state of its own:
  *                - NavigationService (app/navigation-service.mjs), the
@@ -74,7 +74,7 @@ import { HistoryControls } from '../ui/history-controls.mjs';
 import { ResumeBanner } from '../ui/resume-banner.mjs';
 import { VisitSheet } from '../ui/visit-sheet.mjs';
 
-const APP_VERSION = '5.1.0';
+const APP_VERSION = '5.1.1';
 
 // ---------------------------------------------------------------------------
 // DOM references
@@ -509,6 +509,18 @@ function announceDestination(place) {
 }
 
 /**
+ * afterEvacuation
+ * ---------------
+ * Another destination, or none, ends « Sortie de secours »: the trip is an
+ * ordinary one again (else every start given later leads back to an exit).
+ *
+ * @returns {{strategyId: string|null}} Option of the commands.
+ */
+function afterEvacuation() {
+  return { strategyId: navigation.strategyId === STRATEGY.EVACUATION ? STRATEGY.SHORTEST : null };
+}
+
+/**
  * chooseDestination
  * -----------------
  * @param {string} placeId – Destination place id.
@@ -517,7 +529,7 @@ function chooseDestination(placeId) {
   const place = buildingMap && buildingMap.getPlace(placeId);
   if (!place) return;
   SearchResults.remember(place.id);
-  history.execute(new SelectDestinationCommand(navigation, place.id));
+  history.execute(new SelectDestinationCommand(navigation, place.id, afterEvacuation()));
   destinationSheet.close();
   announceDestination(place);
   destinationSheet.renderList();
@@ -539,7 +551,7 @@ function chooseStart(placeId) {
 
 /** ✕ of the route card: the route is cleared (« Annuler » brings it back). */
 function cancelRoute() {
-  if (history.execute(new CancelRouteCommand(navigation))) {
+  if (history.execute(new CancelRouteCommand(navigation, afterEvacuation()))) {
     showStatusToast('Itinéraire effacé — ↶ Annuler pour le retrouver', 3500);
   } else {
     routePanel.hide();
@@ -1013,8 +1025,11 @@ function cameraCheckpoint(rawQrCode) {
     voiceAnnouncer.reset();
     return;
   }
+  // The card of the destination: the camera mode ends, « Vous êtes arrivé »
+  // shows on the map (a visit goes on to its next stop in the camera mode)
+  if (place.id === navigation.destinationId && !visitTour) stopCameraGuide();
   history.execute(new SetStartCommand(navigation, place.id, POSITION_SOURCE.QR));
-  if (navigation.isAtDestination) return; // « Vous êtes arrivé » (NAV_CHANGE.ARRIVED)
+  if (navigation.isAtDestination) return; // NAV_CHANGE.ARRIVED
   vibrate(HAPTIC.CHECKPOINT);
   showStatusToast(`📍 Carte QR lue : ${place.name} (${navigation.levelShort(place.level)}) — guidage recalé`, 4500);
   if (navigation.hasRoute) cameraGuide.setRoute(navigation.route);
@@ -1214,7 +1229,9 @@ function tripFromPhone({ start, destination }) {
   }
   if (newStart) history.execute(new SetStartCommand(navigation, startPlace.id, POSITION_SOURCE.MANUAL));
   if (newGoal) history.execute(new SelectDestinationCommand(navigation, goal.id));
-  if (newStart || newGoal) {
+  // The same start chosen again after the arrival: the walk starts over too
+  const again = startPlace && immersiveHud.view.active && immersiveHud.view.arrived;
+  if (newStart || newGoal || again) {
     if (immersiveHud.view.active) immersiveHud.close();
     showStatusToast(`📱 Choisi sur le téléphone : ${navigation.position ? navigation.position.name : '?'} → ${navigation.destination ? navigation.destination.name : '?'}`, 4000);
   }
@@ -1249,7 +1266,7 @@ function openLinkedWalk(pairing) {
         ? `📱 Placez-vous comme le personnage : ${anchor.name}, regardez dans le sens de la flèche. Puis sur le téléphone : « Démarrer la réalité augmentée » et « ${pairing.followed ? 'Je suis en place' : 'Je suis au départ'} ».`
         : pose && pose.stale
           ? '📱 Signal du téléphone perdu… (suivi AR en pause ?)'
-          : '📱 Le personnage avance avec le téléphone') + quality;
+          : immersiveHud.view.eyes ? '📱 La vue suit le téléphone en réalité augmentée' : '📱 Le personnage avance avec le téléphone') + quality;
       // The route ahead in the phone's AR coordinates and the steps: the
       // phone draws the arrow itself; a step reached shows on both
       const walk = immersiveHud.view;

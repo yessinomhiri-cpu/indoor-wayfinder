@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-25
- * Version      : 5.1.0 (phone link: the figure is seen walking with the phone, up and down the stairs, or the walk through its eyes, as the user prefers; relocate() at a QR card and changeDestination() for the emergency exit, the walk goes on, through the doors that open from inside; the phone's AR guidance arrow, same place and aim; start in the plan's doorway, damped pitch, start figure, phone FOV; climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
+ * Modified     : 2027-01-02
+ * Version      : 5.1.1 (phone link: the figure is seen walking with the phone, up and down the stairs, or the walk through its eyes, as the user prefers; relocate() at a QR card and changeDestination() for the emergency exit, the walk goes on, through the doors that open from inside; the phone's AR guidance arrow, same place and aim; start in the plan's doorway, damped pitch, start figure, phone FOV; climbs the real stair flights; route pull and way round obstacles, doors open as you come, arrival at the door; the user walks: ZQSD / mouse / joystick, collisions)
  * Description  : First-person walk through the building, driven by the user
  *                like a game: the same WebGPU scene as the map (building,
  *                furnished rooms, doors with name plates, ceilings, sky)
@@ -67,7 +67,7 @@ export class ImmersiveView {
     this.camera.rotation.order = 'YXZ';
     this.active = false;
     /** Phone link: through the figure's eyes (true) or the figure seen walking. */
-    this.eyes = false;
+    this.eyes = true;            // first person by default: the PC sees what the phone sees
     this.rise = 0;
     this.shift = 0;        // of the picture (figure-view.mjs), and the one drawn
     this.shownShift = 0;

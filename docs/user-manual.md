@@ -1,6 +1,6 @@
 # Manuel utilisateur — Indoor Wayfinder
 
-**Version :** 5.1.0 (trajet choisi sur le téléphone relié, personnage qui marche avec vous sur le PC, sortie de secours, visite de plusieurs lieux, annuler / rétablir, cartes QR, dernière position, installation et usage hors ligne)
+**Version :** 5.1.1 (vue du PC en première personne ; trajet choisi sur le téléphone relié, personnage qui marche avec vous sur le PC, sortie de secours, visite de plusieurs lieux, annuler / rétablir, cartes QR, dernière position, installation et usage hors ligne)
 **Public :** visiteurs, étudiants, candidats, personnel de SUP'COM
 
 ## Ce dont vous avez besoin
@@ -15,7 +15,7 @@
 
 **Vérifier son téléphone :** menu ☰ → **Diagnostic AR** en haut de
 l'application. La page *Diagnostic AR WebGPU* liste ce qui manque et comment
-le corriger, puis propose un test AR de 20 s (l'écran se teinte en vert quand
+le corriger, puis propose un test AR de 60 s (l'écran se teinte en vert quand
 le sol est détecté). Procédure complète pour l'équipe :
 [demo-phone-setup.md](demo-phone-setup.md).
 
@@ -191,9 +191,9 @@ téléphone.
    personnage, bougez doucement le téléphone jusqu'à ce que le bouton
    **Je suis au départ** s'active : touchez-le, ou attendez 3 s, le départ
    se fait seul. Gardez la page du PC ouverte et visible.
-5. Marchez : sur le PC, le personnage marche, tourne et **monte les
-   escaliers avec vous**. **👁 Voir par ses yeux** montre ce qu'il voit ;
-   **🧍 Voir le personnage** revient derrière lui. Le téléphone affiche la
+5. Marchez : sur le PC, la vue 3D avance, tourne et **monte les escaliers
+   avec vous**, à la première personne. **🧍 Voir le personnage** le montre
+   de dos ; **👁 Voir par ses yeux** revient à la première personne. Le téléphone affiche la
    consigne, le local et les mètres restants. **Recaler** (face au couloir)
    corrige une direction qui dérive.
 6. Sur l'image de la caméra : une **flèche 3D** devant vous montre où
@@ -329,6 +329,7 @@ QR et la sortie de secours marchent **sans réseau**.
 Aucune donnée personnelle n'est collectée : position, cap et relevés
 restent sur le téléphone ; la dernière position y est gardée 12 h au plus
 (pour **Continuer**). Seule exception : quand vous reliez un téléphone au
-PC, la pose du téléphone (des nombres) et de courts textes de guidage
-passent par un relais public (MQTT), rien d'autre. Il n'y a ni compte ni
+PC, la pose du téléphone (des nombres), les lieux choisis, le type
+d'appareil (Android, iPhone…) et de courts textes de guidage passent par
+deux relais publics (MQTT), rien d'autre. Il n'y a ni compte ni
 serveur applicatif.

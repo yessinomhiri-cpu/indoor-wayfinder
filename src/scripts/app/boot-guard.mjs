@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-11-28
- * Modified     : 2026-12-25
- * Version      : 5.1.0 (a slow start is told without alarm, and the notice goes when the app is ready)
+ * Modified     : 2027-01-02
+ * Version      : 5.1.1 (a page left without its own files by a return to an earlier version loads again; a slow start is told without alarm, and the notice goes when the app is ready)
  * Description  : First module of the page (loaded in <head> before
  *                main.mjs). Shows the recoverable "Application interrompue"
  *                fallback when a module cannot be loaded or the app throws,
@@ -16,6 +16,8 @@
  *                goes when the app is ready (markReady(), called by main.mjs).
  * ==========================================================================
  */
+
+import { reloadUnstartedPage } from './startup-recovery.mjs';
 
 const MESSAGES = {
   module: "Un module de l'application n'a pas pu être chargé. Vérifiez votre connexion, puis réinitialisez.",
@@ -41,6 +43,9 @@ export function showFallback(text) {
 }
 
 const isReady = () => document.documentElement.dataset.app === 'ready';
+
+// Back to an earlier version: the page starts once its own files are there
+reloadUnstartedPage({ isStarted: isReady });
 
 /**
  * markReady

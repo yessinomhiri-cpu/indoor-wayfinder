@@ -6,7 +6,7 @@ Pick any room on any of the four floors; walk to it yourself in first person
 augmented reality. WebGPU only, works offline, nothing to install (it can
 be added to the home screen from its menu).
 
-[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v5.1.0` ·
+[**Live demo**](https://indoor-wayfinder-lyart.vercel.app) · `v5.1.1` ·
 [Changelog](CHANGELOG.md) · [Attribution](ATTRIBUTION.md)
 
 | | |
@@ -78,9 +78,9 @@ Direct links: [Accueil → B2-05 (two floors up)](https://indoor-wayfinder-lyart
   scan the QR with the phone, choose « Où êtes-vous ? » and « Où
   allez-vous ? » **on the phone**; a figure on the PC shows where to stand
   and which way to face; start AR, stand like it, tap *Je suis au départ* (or
-  wait: it starts by itself after 3 s), then walk — the figure walks, turns
-  and climbs the stairs with you in the PC's 3D view (*Voir par ses yeux* for
-  the first-person view), and the phone shows the PC's guidance over the
+  wait: it starts by itself after 3 s), then walk — the PC's 3D view
+  moves, turns and climbs the stairs with you in first person (*Voir le
+  personnage* shows the figure from behind), and the phone shows the PC's guidance over the
   camera.
 - **WebXR feature lab** — menu ☰ → *Laboratoire WebXR*: one button starts the
   AR session and shows every WebXR Device API feature at work on the phone
@@ -127,7 +127,7 @@ project-root/
 │   ├── assets/              buildings/<id>/ (building.json, map.json), icons,
 │   │                        models/arrow.gltf, screenshots
 │   ├── scripts/
-│   │   ├── main.mjs         entry point (short): checks WebGPU, starts the app
+│   │   ├── main.mjs         entry point (short): starts the app
 │   │   ├── app/             controller, NavigationService (facade), PWA, offline page
 │   │   ├── core/            building, loader, router, strategies, access states,
 │   │   │                    observable, commands, evacuation, QR checkpoints,
@@ -244,7 +244,7 @@ checks everything ([setup guide](docs/demo-phone-setup.md)).
 - Room numbers come from the plan import (numbered clockwise around each
   block), not all checked on site: check that the door named in the app is
   the real one before a field test.
-- 5.0.0 was tried on a real phone outside SUP'COM only, 5.1.0 not yet: a walk
+- 5.0.0 was tried on a real phone outside SUP'COM only, 5.1.x not yet: a walk
   inside the building, installation, offline use, the *Scanner* shortcut and
   reopening the camera mode after *Quitter* (headless Chrome's fake camera
   cannot) are still to try there. GitHub Pages is

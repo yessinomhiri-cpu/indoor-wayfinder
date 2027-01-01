@@ -5,8 +5,8 @@
  * Team         : SUP'COM SIA – Indoor Wayfinder
  * Authors      : Amin, Yassine, Oussema
  * Created      : 2026-12-10
- * Modified     : 2026-12-25
- * Version      : 5.1.0 (« Où êtes-vous ? » and « Où allez-vous ? » chosen on the phone; the link tried again by itself for as long as the page is open; QR cards of the route scanned between two AR sessions, « Sortie de secours » in two taps, link quality, screen kept on; the AR start never stalls: automatic start after 3 s, calibration resent until the PC answers, waits explained)
+ * Modified     : 2027-01-02
+ * Version      : 5.1.1 (« Où êtes-vous ? » and « Où allez-vous ? » chosen on the phone; the link tried again by itself for as long as the page is open; QR cards of the route scanned between two AR sessions, « Sortie de secours » in two taps, link quality, screen kept on; the AR start never stalls: automatic start after 3 s, calibration resent until the PC answers, waits explained)
  * Description  : Phone side of the phone ↔ PC link (phone.html, opened by
  *                scanning the QR code shown on the PC). It joins the PC's
  *                room, then one explicit button « Démarrer la réalité
@@ -68,8 +68,9 @@ import { Compass } from '../sensors/geo.mjs';
 import { headingOfQuaternion } from '../guidance/phone-pose.mjs';
 import { guideInstances } from '../guidance/ar-guide.mjs';
 import { GuideRenderer } from './guide-renderer.mjs';
+import { reloadUnstartedPage } from '../app/startup-recovery.mjs';
 
-const APP_VERSION = '5.1.0';       // the same as phone.html's data-version (app/fresh-page.mjs)
+const APP_VERSION = '5.1.1';       // the same as phone.html's data-version (app/fresh-page.mjs)
 // 10 poses per second: measured, the public broker drops ~22 % of messages
 // at 15 per second (bursts of 0.4 s without a pose), none at 10
 const SEND_EVERY_MS = 100;
@@ -749,9 +750,12 @@ class PhoneCompanion {
 
 export function init() {
   document.documentElement.dataset.running = APP_VERSION; // read by app/fresh-page.mjs
+  let started = false;
+  reloadUnstartedPage({ isStarted: () => started });
   const companion = new PhoneCompanion();
   companion.bind();
   companion.prepare();
+  started = true;
   if (new URLSearchParams(location.search).has('debug')) window.__iwPhone = companion;
 }
 
